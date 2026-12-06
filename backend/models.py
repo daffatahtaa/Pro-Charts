@@ -98,6 +98,9 @@ class PriceAlertModel(BaseModel):
     note: str = ""
     active: bool = True
     triggered: bool = False
+    sound_enabled: bool = True
+    repeat_limit: int = 1
+    trigger_count: int = 0
     created_at: Optional[int] = None
 
 
