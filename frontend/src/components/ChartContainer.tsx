@@ -31,6 +31,7 @@ import {
   InteractiveTradeLayer,
 } from './InteractiveTradeLayer';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
+import { buildSavedToolDefault, persistLastUsedToolConfig } from '../utils/drawingDefaults';
 import { ChartNewsOverlay } from './ChartNewsOverlay';
 import {
   ChartContextMenu,
@@ -595,6 +596,7 @@ export const ChartContainer: React.FC = () => {
         persistOverlay(ov, true);
 
         if (ov && !isSystemOverlay(String(ov.id), String(ov.name))) {
+          persistLastUsedToolConfig(String(ov.name), ov?.styles, ov?.extendData);
           const lineStyleObj = ov?.styles?.line || {};
           const rawExt = ov.extendData;
           const label =
@@ -635,6 +637,7 @@ export const ChartContainer: React.FC = () => {
                 mode: effMagnet as any,
                 lock: cur.drawingsLocked,
                 visible: cur.drawingsVisible,
+                ...buildSavedToolDefault(toolName),
                 ...(toolName === 'iconStamp' ? { extendData: { iconGlyph: cur.activeIconGlyph } } : {}),
                 ...buildOverlayEvents(),
               });
@@ -2196,6 +2199,7 @@ export const ChartContainer: React.FC = () => {
       mode: effectiveMagnet as any,
       lock: cur.drawingsLocked,
       visible: cur.drawingsVisible,
+      ...buildSavedToolDefault(activeTool),
       ...(activeTool === 'iconStamp' ? { extendData: { iconGlyph: cur.activeIconGlyph } } : {}),
       ...events,
     });
