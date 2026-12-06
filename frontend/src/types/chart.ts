@@ -844,6 +844,7 @@ export interface ActiveIndicator {
   isMain: boolean;
   calcParams: Array<number | string | boolean>;
   visible: boolean;
+  revision?: number;
 }
 
 export interface ReplayState {
