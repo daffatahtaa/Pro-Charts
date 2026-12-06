@@ -468,10 +468,12 @@ interface ChartStore {
   bulkScope: 'all' | 'pair' | 'selected';
   bulkPairFilter: string;
   selectedTickets: number[];
+  showBulkChartSlider: boolean;
   setBulkScope: (s: 'all' | 'pair' | 'selected') => void;
   setBulkPairFilter: (s: string) => void;
   toggleBulkTicket: (ticket: number) => void;
   setBulkTickets: (tickets: number[]) => void;
+  setShowBulkChartSlider: (v: boolean) => void;
   placePaperOrder: (payload: {
     side: 'BUY' | 'SELL';
     order_mode: 'MARKET' | 'PENDING';
@@ -1110,28 +1112,61 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   },
 
   pushUndoSnapshot: (snapshot) =>
-    set((state) => ({
-      undoStack: [...state.undoStack.slice(-24), snapshot],
-      redoStack: [],
-    })),
+    set((state) => {
+      const cloned: DrawingItem[] = JSON.parse(JSON.stringify(snapshot || []));
+      return {
+        undoStack: [...state.undoStack.slice(-29), cloned],
+        redoStack: [],
+      };
+    }),
 
   undoDrawing: () => {
     const state = get();
     if (state.undoStack.length === 0) return;
-    const prev = state.undoStack[state.undoStack.length - 1];
+    const sym =
+      state.layoutMode !== '1' && state.activePaneId !== 'pane-1'
+        ? state.secondaryPanes[state.activePaneId as SecondaryPaneId]?.symbol || state.symbol
+        : state.symbol;
+    const current = state.drawingsBySymbol[sym] ?? state.drawingsList;
+    const prev: DrawingItem[] = JSON.parse(
+      JSON.stringify(state.undoStack[state.undoStack.length - 1])
+    );
+    const currentClone: DrawingItem[] = JSON.parse(JSON.stringify(current));
     const nextUndo = state.undoStack.slice(0, -1);
-    const nextRedo = [...state.redoStack, state.drawingsList];
-    set({ undoStack: nextUndo, redoStack: nextRedo, drawingsList: prev });
+    const nextRedo = [...state.redoStack, currentClone];
+    set({
+      undoStack: nextUndo,
+      redoStack: nextRedo,
+      drawingsList: prev,
+      drawingsBySymbol: { ...state.drawingsBySymbol, [sym]: prev },
+      selectedOverlay: null,
+      selectedOverlayIds: [],
+    });
     state.bridge.restoreDrawingsSnapshot?.(prev);
   },
 
   redoDrawing: () => {
     const state = get();
     if (state.redoStack.length === 0) return;
-    const next = state.redoStack[state.redoStack.length - 1];
+    const sym =
+      state.layoutMode !== '1' && state.activePaneId !== 'pane-1'
+        ? state.secondaryPanes[state.activePaneId as SecondaryPaneId]?.symbol || state.symbol
+        : state.symbol;
+    const current = state.drawingsBySymbol[sym] ?? state.drawingsList;
+    const next: DrawingItem[] = JSON.parse(
+      JSON.stringify(state.redoStack[state.redoStack.length - 1])
+    );
+    const currentClone: DrawingItem[] = JSON.parse(JSON.stringify(current));
     const nextRedo = state.redoStack.slice(0, -1);
-    const nextUndo = [...state.undoStack, state.drawingsList];
-    set({ undoStack: nextUndo, redoStack: nextRedo, drawingsList: next });
+    const nextUndo = [...state.undoStack, currentClone];
+    set({
+      undoStack: nextUndo,
+      redoStack: nextRedo,
+      drawingsList: next,
+      drawingsBySymbol: { ...state.drawingsBySymbol, [sym]: next },
+      selectedOverlay: null,
+      selectedOverlayIds: [],
+    });
     state.bridge.restoreDrawingsSnapshot?.(next);
   },
 
@@ -1508,8 +1543,16 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   markAlertTriggered: async (id) => {
     const existing = get().alerts.find((a) => a.id === id);
-    if (!existing || existing.triggered) return;
-    const updated: PriceAlertItem = { ...existing, triggered: true, active: false };
+    if (!existing || !existing.active) return;
+    const nextCount = (existing.trigger_count ?? 0) + 1;
+    const limit = existing.repeat_limit ?? 1;
+    const exhausted = limit > 0 && nextCount >= limit;
+    const updated: PriceAlertItem = {
+      ...existing,
+      trigger_count: nextCount,
+      triggered: exhausted,
+      active: !exhausted,
+    };
     set((state) => ({
       alerts: state.alerts.map((a) => (a.id === id ? updated : a)),
       triggeredAlertNotice: { alert: updated, triggeredAt: Date.now() },
@@ -1520,14 +1563,19 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   rearmAlert: async (id) => {
     const existing = get().alerts.find((a) => a.id === id);
     if (!existing) return;
-    const updated: PriceAlertItem = { ...existing, triggered: false, active: true };
+    const updated: PriceAlertItem = {
+      ...existing,
+      triggered: false,
+      active: true,
+      trigger_count: 0,
+    };
     set((state) => ({
       alerts: state.alerts.map((a) => (a.id === id ? updated : a)),
       triggeredAlertNotice:
         state.triggeredAlertNotice?.alert.id === id ? null : state.triggeredAlertNotice,
     }));
     api.saveAlert(updated).catch(() => {});
-    get().showToast('info', `🔔 Alert re-armed on ${updated.symbol} @ ${updated.price}`);
+    get().showToast('info', `🔔 Alert re-activated on ${updated.symbol} @ ${updated.price}`);
   },
 
   dismissTriggeredAlert: () => set({ triggeredAlertNotice: null }),
@@ -2392,6 +2440,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   bulkScope: 'pair',
   bulkPairFilter: '',
   selectedTickets: [],
+  showBulkChartSlider: true,
   setBulkScope: (s) => set({ bulkScope: s }),
   setBulkPairFilter: (s) => set({ bulkPairFilter: s }),
   toggleBulkTicket: (ticket) =>
@@ -2401,6 +2450,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
         : [...state.selectedTickets, ticket],
     })),
   setBulkTickets: (tickets) => set({ selectedTickets: tickets }),
+  setShowBulkChartSlider: (showBulkChartSlider) => set({ showBulkChartSlider }),
 
   bulkPaperClose: (ids) => {
     const state = get();
