@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, Settings, X } from 'lucide-react';
+import { Eye, EyeOff, Settings, X, AlertTriangle } from 'lucide-react';
 import { useChartStore } from '../store/useChartStore';
 import { ActiveIndicator, LiveTick, MT5Status } from '../types/chart';
-import { getSavedPineIndicators } from '../services/pineEngine';
+import {
+  getAllPineRuntimeDiagnostics,
+  getSavedPineIndicators,
+  PineRuntimeDiagnostic,
+  subscribePineDiagnostics,
+} from '../services/pineEngine';
 import { IndicatorSettingsModal } from './IndicatorSettingsModal';
 
 function getSymbolBadgeMeta(symbol: string): { bg: string; fg: string; text: string } {
@@ -111,6 +116,14 @@ export const ChartLegend: React.FC = () => {
   const [submitting, setSubmitting] = useState<'BUY' | 'SELL' | null>(null);
   const [lotDraft, setLotDraft] = useState<string>(defaultLot.toFixed(2));
   const [settingsIndicator, setSettingsIndicator] = useState<ActiveIndicator | null>(null);
+  const [pineDiags, setPineDiags] = useState<Record<string, PineRuntimeDiagnostic>>(() =>
+    getAllPineRuntimeDiagnostics()
+  );
+
+  useEffect(() => {
+    setPineDiags(getAllPineRuntimeDiagnostics());
+    return subscribePineDiagnostics(() => setPineDiags(getAllPineRuntimeDiagnostics()));
+  }, []);
 
   useEffect(() => {
     setLotDraft((prev) => {
@@ -428,6 +441,15 @@ export const ChartLegend: React.FC = () => {
                     <span className="font-medium">{displayName}</span>
                     {paramSummary && <span className="text-[#787b86]">{paramSummary}</span>}
                   </button>
+                  {pineDiags[ind.name] && (
+                    <span
+                      title={`Pine Runtime Error${pineDiags[ind.name].line ? ` (Line ${pineDiags[ind.name].line})` : ''}: ${pineDiags[ind.name].message}`}
+                      className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-[#f23645]/20 border border-[#f23645]/40 text-[#f23645] text-[9.5px] font-medium max-w-[160px] truncate"
+                    >
+                      <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                      <span className="truncate">Runtime Error</span>
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSettingsIndicator(ind)}
