@@ -19,8 +19,12 @@ import {
   Pencil,
   GripVertical,
   Copy,
+  Volume2,
+  VolumeX,
+  RotateCcw,
 } from 'lucide-react';
 import { api } from '../services/api';
+import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
 import { AlertCondition, DrawingItem } from '../types/chart';
 
@@ -57,6 +61,7 @@ export const RightWatchlist: React.FC = () => {
     toggleSelectedOverlayId,
     alerts,
     addAlert,
+    rearmAlert,
     removeAlert,
     bridge,
   } = useChartStore();
@@ -64,6 +69,8 @@ export const RightWatchlist: React.FC = () => {
   const [alertPrice, setAlertPrice] = useState('');
   const [alertCond, setAlertCond] = useState<AlertCondition>('CROSSING');
   const [alertNote, setAlertNote] = useState('');
+  const [alertSound, setAlertSound] = useState(true);
+  const [alertRepeatLimit, setAlertRepeatLimit] = useState<number>(1);
   const [editingSecIdx, setEditingSecIdx] = useState<number | null>(null);
   const [editingSecText, setEditingSecText] = useState('');
   const [collapsedObjGroups, setCollapsedObjGroups] = useState<Record<string, boolean>>({});
@@ -168,6 +175,7 @@ export const RightWatchlist: React.FC = () => {
 
   const handleCreateAlert = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudio();
     const priceNum = parseFloat(alertPrice);
     if (Number.isNaN(priceNum) || priceNum <= 0) return;
     await addAlert({
@@ -178,6 +186,9 @@ export const RightWatchlist: React.FC = () => {
       note: alertNote.trim(),
       active: true,
       triggered: false,
+      sound_enabled: alertSound,
+      repeat_limit: Math.max(0, Math.trunc(alertRepeatLimit)),
+      trigger_count: 0,
     });
     setAlertNote('');
   };
@@ -985,6 +996,38 @@ export const RightWatchlist: React.FC = () => {
               placeholder="Note (e.g. H4 OB touched)"
               className="w-full px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] text-[#d1d4dc] placeholder-[#787b86] outline-none focus:border-[#2962ff]"
             />
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <label className="flex items-center gap-1.5 text-[#d1d4dc] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={alertSound}
+                  onChange={(e) => setAlertSound(e.target.checked)}
+                  className="accent-[#f59e0b]"
+                />
+                {alertSound ? (
+                  <Volume2 className="w-3.5 h-3.5 text-[#f59e0b]" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5 text-[#787b86]" />
+                )}
+                <span>Sound</span>
+              </label>
+              <div className="flex items-center gap-1">
+                <span className="text-[#787b86]">Repeat:</span>
+                <select
+                  value={alertRepeatLimit}
+                  onChange={(e) => setAlertRepeatLimit(Number(e.target.value))}
+                  title="Auto-deactivate after X triggers (0 = Unlimited)"
+                  className="px-1.5 py-0.5 rounded bg-[#131722] border border-[#2a2e39] text-[11px] text-[#d1d4dc] outline-none"
+                >
+                  <option value={1}>1× (Once)</option>
+                  <option value={2}>2×</option>
+                  <option value={3}>3×</option>
+                  <option value={5}>5×</option>
+                  <option value={10}>10×</option>
+                  <option value={0}>∞ Unlimited</option>
+                </select>
+              </div>
+            </div>
             <button
               type="submit"
               className="w-full py-1.5 rounded bg-[#f59e0b] hover:bg-[#d97706] text-[#131722] font-semibold text-[11.5px] transition-colors"
@@ -999,48 +1042,80 @@ export const RightWatchlist: React.FC = () => {
                 No price alerts configured.
               </div>
             ) : (
-              alerts.map((a) => (
-                <div
-                  key={a.id}
-                  onClick={() => {
-                    if (a.symbol !== symbol) setSymbol(a.symbol);
-                  }}
-                  className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-[#2a2e39]/60 cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[12px] font-semibold text-[#d1d4dc]">
-                        {a.symbol}
-                      </span>
-                      <span className="font-mono-num text-[11.5px] text-[#f59e0b]">
-                        @ {a.price}
-                      </span>
-                      <span
-                        className={`px-1 py-0.5 rounded text-[9.5px] font-semibold ${
-                          a.triggered
-                            ? 'bg-[#787b86]/20 text-[#787b86]'
-                            : 'bg-[#089981]/20 text-[#089981]'
-                        }`}
-                      >
-                        {a.triggered ? 'TRIGGERED' : 'ACTIVE'}
-                      </span>
+              alerts.map((a) => {
+                const limit = a.repeat_limit ?? 1;
+                const count = a.trigger_count ?? 0;
+                const isInactive = !a.active;
+                return (
+                  <div
+                    key={a.id}
+                    onClick={() => {
+                      if (a.symbol !== symbol) setSymbol(a.symbol);
+                    }}
+                    className={`px-3 py-2 flex items-center justify-between gap-2 hover:bg-[#2a2e39]/60 cursor-pointer ${
+                      isInactive ? 'opacity-65' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[12px] font-semibold text-[#d1d4dc]">
+                          {a.symbol}
+                        </span>
+                        <span className="font-mono-num text-[11.5px] text-[#f59e0b]">
+                          @ {a.price}
+                        </span>
+                        <span
+                          className={`px-1 py-0.5 rounded text-[9.5px] font-semibold ${
+                            isInactive
+                              ? 'bg-[#787b86]/20 text-[#787b86]'
+                              : 'bg-[#089981]/20 text-[#089981]'
+                          }`}
+                        >
+                          {isInactive ? 'DEACTIVATED' : 'ACTIVE'}
+                        </span>
+                        <span
+                          className="px-1 py-0.5 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-[9.5px] text-[#9598a1]"
+                          title="Triggered count / Repeat limit"
+                        >
+                          {limit === 0 ? `${count}/∞` : `${count}/${limit}`}
+                        </span>
+                        {a.sound_enabled === false && (
+                          <VolumeX className="w-3 h-3 text-[#787b86]" aria-label="Muted" />
+                        )}
+                      </div>
+                      <div className="text-[10.5px] text-[#787b86] truncate">
+                        {a.condition} {a.note ? `· ${a.note}` : ''}
+                      </div>
                     </div>
-                    <div className="text-[10.5px] text-[#787b86] truncate">
-                      {a.condition} {a.note ? `· ${a.note}` : ''}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isInactive && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            unlockAudio();
+                            rearmAlert(a.id);
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-[#f59e0b]/20 hover:bg-[#f59e0b]/35 text-[#f59e0b] text-[10px] font-semibold flex items-center gap-0.5 cursor-pointer"
+                          title="Re-activate Alert"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reactivate</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeAlert(a.id);
+                        }}
+                        className="p-1 rounded text-[#787b86] hover:text-[#f23645]"
+                        title="Delete Alert"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeAlert(a.id);
-                    }}
-                    className="p-1 rounded text-[#787b86] hover:text-[#f23645]"
-                    title="Delete Alert"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

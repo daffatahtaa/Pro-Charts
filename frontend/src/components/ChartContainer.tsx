@@ -2065,7 +2065,7 @@ export const ChartContainer: React.FC = () => {
               (alert.condition === 'CROSSING_DOWN' && crossedDown);
 
             if (hit) {
-              playAlertSound();
+              if (alert.sound_enabled !== false) playAlertSound();
               markAlertTriggered(alert.id);
               showToast(
                 'info',
