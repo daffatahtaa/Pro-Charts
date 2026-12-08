@@ -19,6 +19,7 @@ import {
   Timeframe,
 } from '../types/chart';
 import { formatTradePrice } from '../utils/formatPrice';
+import { buildSavedToolDefault, persistLastUsedToolConfig } from '../utils/drawingDefaults';
 
 const PANE_TFS: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1D'];
 
@@ -215,6 +216,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         persistSecondaryOverlay(ov, true);
 
         if (ov && !isSystemOverlay(String(ov.id), String(ov.name))) {
+          persistLastUsedToolConfig(String(ov.name), ov?.styles, ov?.extendData);
           const lineStyleObj = ov?.styles?.line || {};
           const rawExt = (ov.extendData || {}) as Record<string, any>;
           st.setSelectedOverlay({
@@ -246,6 +248,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
                 mode: effMagnet as any,
                 lock: cur.drawingsLocked,
                 visible: cur.drawingsVisible,
+                ...buildSavedToolDefault(toolName),
                 ...(toolName === 'iconStamp'
                   ? { extendData: { iconGlyph: cur.activeIconGlyph } }
                   : {}),
@@ -1183,6 +1186,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       mode: effectiveMagnet as any,
       lock: cur.drawingsLocked,
       visible: cur.drawingsVisible,
+      ...buildSavedToolDefault(activeTool),
       ...(activeTool === 'iconStamp' ? { extendData: { iconGlyph: cur.activeIconGlyph } } : {}),
       ...events,
     });
