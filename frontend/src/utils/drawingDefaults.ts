@@ -7,7 +7,7 @@ export interface ToolDefaultConfig {
 
 const INSTANCE_ONLY_EXT_KEYS = new Set(['groupId', 'groupName', 'customTitle', 'label']);
 
-function sanitizeExtendDataForDefault(ext?: Record<string, any>): Record<string, any> | undefined {
+function sanitizeExtendDataForDefault(ext?: Record<string, any> | null): Record<string, any> | undefined {
   if (!ext || typeof ext !== 'object') return undefined;
   const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(ext)) {
@@ -45,8 +45,8 @@ export function getToolDefaultConfig(toolName: string): ToolDefaultConfig | null
 
 export function saveToolDefaultConfig(
   toolName: string,
-  styles?: Record<string, any>,
-  extendData?: Record<string, any>
+  styles?: Record<string, any> | null,
+  extendData?: Record<string, any> | null
 ): void {
   if (!toolName) return;
   const all = loadAllToolDefaults();
@@ -85,11 +85,11 @@ export function buildSavedToolDefault(toolName: string): {
   };
 }
 
-/** Persist the last-used config of a user-drawn overlay as the tool default (#28). */
+/** Persist the last-used config of a user-drawn overlay as the tool default (#28, #38). */
 export function persistLastUsedToolConfig(
   toolName: string,
-  styles?: Record<string, any>,
-  extendData?: Record<string, any>
+  styles?: Record<string, any> | null,
+  extendData?: Record<string, any> | null
 ): void {
   if (!toolName || toolName === 'iconStamp') return;
   saveToolDefaultConfig(toolName, styles, extendData);

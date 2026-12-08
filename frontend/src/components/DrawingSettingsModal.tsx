@@ -8,6 +8,7 @@ import {
   FibLevelItem,
   TIMEFRAMES,
 } from '../types/chart';
+import { persistLastUsedToolConfig } from '../utils/drawingDefaults';
 
 const LS_TEMPLATES_KEY = 'tv_drawing_templates_v1';
 
@@ -292,6 +293,8 @@ export const DrawingSettingsModal: React.FC = () => {
 
   const handleOk = () => {
     pushLivePreview(points, styles, ext, true, coordsDirtyRef.current);
+    // Issue #38: settings-panel edits become the tool default for the next draw
+    persistLastUsedToolConfig(toolName, styles, ext);
     setOverlayId(null);
     showToast('success', `${displayTitle} settings saved.`);
   };
