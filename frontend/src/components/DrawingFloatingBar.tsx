@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useChartStore } from '../store/useChartStore';
 import { resolveRiskRewardPrices } from '../overlays/riskRewardOverlay';
+import { resetToolDefaultConfig, saveToolDefaultConfig } from '../utils/drawingDefaults';
 
 const COLORS = [
   '#2962ff',
@@ -418,6 +419,40 @@ export const DrawingFloatingBar: React.FC = () => {
           title="Toggle Solid / Dashed"
         >
           {selectedOverlay.lineStyle === 'solid' ? 'Solid' : 'Dashed'}
+        </button>
+
+        <div className="w-[1px] h-4 bg-[#2a2e39]" />
+
+        {/* Tool Default Persistence (Issue #28) */}
+        <button
+          onClick={() => {
+            saveToolDefaultConfig(
+              selectedOverlay.name,
+              singleDrawing?.styles,
+              singleDrawing?.extendData
+            );
+            useChartStore.getState().showToast(
+              'success',
+              `Default saved for ${selectedOverlay.name}`
+            );
+          }}
+          title="Set as Default — new drawings of this tool start with this style"
+          className="px-2 h-6 rounded text-[11px] text-[#d1d4dc] hover:bg-[#2a2e39]"
+        >
+          Default
+        </button>
+        <button
+          onClick={() => {
+            resetToolDefaultConfig(selectedOverlay.name);
+            useChartStore.getState().showToast(
+              'info',
+              `Default reset for ${selectedOverlay.name}`
+            );
+          }}
+          title="Reset to factory default style"
+          className="px-2 h-6 rounded text-[11px] text-[#d1d4dc] hover:bg-[#2a2e39]"
+        >
+          Reset
         </button>
 
         <div className="w-[1px] h-4 bg-[#2a2e39]" />
