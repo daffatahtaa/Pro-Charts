@@ -3,7 +3,7 @@ import { Chart } from 'klinecharts';
 import { Calendar, Clock, ExternalLink, Newspaper, Zap } from 'lucide-react';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
-import { EconomicEventItem, NewsImpactLevel } from '../types/chart';
+import { Candle, EconomicEventItem, NewsImpactLevel } from '../types/chart';
 
 interface ChartNewsOverlayProps {
   chartRef: React.RefObject<Chart | null>;
@@ -11,6 +11,9 @@ interface ChartNewsOverlayProps {
   yAxisWidth: number;
   xAxisHeight: number;
   coordTick: number;
+  /** Optional per-pane overrides for multi-chart secondary panes (Issue #22) */
+  symbol?: string;
+  candles?: Candle[];
 }
 
 interface EventCluster {
@@ -71,16 +74,25 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
   yAxisWidth,
   xAxisHeight,
   coordTick,
+  symbol: symbolProp,
+  candles: candlesProp,
 }) => {
   const {
-    symbol,
-    candles,
+    symbol: storeSymbol,
+    candles: storeCandles,
     chartSettings,
     timezone,
     replay,
-    chartNewsEvents,
+    chartNewsEvents: storeNewsEvents,
     setChartNews,
   } = useChartStore();
+
+  const isPaneScoped = symbolProp !== undefined;
+  const symbol = symbolProp ?? storeSymbol;
+  const candles = candlesProp ?? storeCandles;
+
+  const [localNewsEvents, setLocalNewsEvents] = useState<EconomicEventItem[]>([]);
+  const chartNewsEvents = isPaneScoped ? localNewsEvents : storeNewsEvents;
 
   const [hoveredClusterKey, setHoveredClusterKey] = useState<string | null>(null);
   const [pinnedClusterKey, setPinnedClusterKey] = useState<string | null>(null);
@@ -107,7 +119,11 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
     if (showCal) types.push('calendar');
     if (showHeadlines) types.push('news');
     if (types.length === 0) {
-      setChartNews([], [], '');
+      if (isPaneScoped) {
+        setLocalNewsEvents([]);
+      } else {
+        setChartNews([], [], '');
+      }
       return;
     }
 
@@ -121,7 +137,11 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
       })
       .then((res) => {
         if (!cancelled) {
-          setChartNews(res.events || [], res.resolved_currencies || [], res.correlation_label || '');
+          if (isPaneScoped) {
+            setLocalNewsEvents(res.events || []);
+          } else {
+            setChartNews(res.events || [], res.resolved_currencies || [], res.correlation_label || '');
+          }
         }
       })
       .catch(() => {});
@@ -129,7 +149,7 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [symbol, showNews, scope, impactsKey, customCurrKey, showCal, showHeadlines, setChartNews]);
+  }, [symbol, isPaneScoped, showNews, scope, impactsKey, customCurrKey, showCal, showHeadlines, setChartNews]);
 
   // Reference clock: respects Bar Replay clock for zero-lookahead backtesting!
   const refNowMs = replay.isActive && replay.replayTimeMs > 0 ? replay.replayTimeMs : nowMs;
@@ -241,9 +261,10 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
         }
       : clusters.find((c) => c.key === activeClusterKey) || null;
 
-  const usableW = Math.max(240, (containerRef.current?.clientWidth ?? 800) - yAxisWidth);
+  const usableW = Math.max(200, (containerRef.current?.clientWidth ?? 800) - yAxisWidth);
+  const popoverWidth = Math.min(310, Math.max(200, usableW - 16));
   const popoverLeft = activeCluster
-    ? Math.max(8, Math.min(usableW - 318, activeCluster.x - 155))
+    ? Math.max(8, Math.min(usableW - popoverWidth - 8, activeCluster.x - popoverWidth / 2))
     : 8;
 
   return (
@@ -361,8 +382,9 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
           style={{
             left: `${popoverLeft}px`,
             bottom: `${xAxisHeight + 34}px`,
+            width: `${popoverWidth}px`,
           }}
-          className="absolute w-[310px] max-h-[260px] overflow-y-auto pointer-events-auto rounded-md bg-[#1e222d] border border-[#363a45] shadow-2xl p-2.5 text-[11.5px] text-[#d1d4dc] z-30 space-y-2"
+          className="absolute max-h-[260px] overflow-y-auto pointer-events-auto rounded-md bg-[#1e222d] border border-[#363a45] shadow-2xl p-2.5 text-[11.5px] text-[#d1d4dc] z-30 space-y-2"
         >
           <div className="flex items-center justify-between border-b border-[#2a2e39] pb-1.5">
             <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#787b86]">

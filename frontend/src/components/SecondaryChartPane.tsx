@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { init, dispose, Chart, OverlayEvent } from 'klinecharts';
+import { ActionType, init, dispose, Chart, OverlayEvent } from 'klinecharts';
 import { api } from '../services/api';
+import { hasPineForceOverlay } from '../services/pineEngine';
+import { ChartNewsOverlay } from './ChartNewsOverlay';
 import { marketWs } from '../services/ws';
 import { sliceCandlesAtReplayTime } from '../services/replayEngine';
 import {
@@ -30,6 +32,18 @@ function isSystemOverlay(id: string, name: string): boolean {
   return id.startsWith('sys_') || SYSTEM_OVERLAY_NAMES.has(name);
 }
 
+/**
+ * Strip stale cross-timeframe `dataIndex` when `timestamp` is present so
+ * KLineCharts resolves bar alignment cleanly by timestamp on this pane's TF.
+ */
+function sanitizePointsForPane(points: DrawingItem['points']): any[] {
+  return (points || []).map((p) =>
+    typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
+      ? { timestamp: p.timestamp, value: p.value }
+      : { dataIndex: p.dataIndex, value: p.value }
+  );
+}
+
 interface SecondaryChartPaneProps {
   paneId: SecondaryPaneId;
 }
@@ -40,6 +54,22 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
   const digitsRef = useRef<number>(2);
   const inProgressOverlayIdRef = useRef<string | null>(null);
   const localMutatingRef = useRef<boolean>(false);
+  const unselectedDragBlockedIdRef = useRef<string | null>(null);
+  const pendingMoveUndoSnapshotRef = useRef<DrawingItem[] | null>(null);
+  const restoreSeqRef = useRef<number>(0);
+  const mountedIndicatorsRef = useRef<
+    Map<
+      string,
+      {
+        name: string;
+        paneId: string;
+        visible: boolean;
+        isMain: boolean;
+        revision?: number;
+        hasCompanionOverlay?: boolean;
+      }
+    >
+  >(new Map());
 
   const {
     symbol,
@@ -51,6 +81,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
     chartType,
     chartSettings,
     timezone,
+    activeIndicators,
     drawingsBySymbol,
     setDrawingsForSymbol,
     registerPaneBridge,
@@ -73,6 +104,13 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
   const paneDrawings = drawingsBySymbol[paneSymbol] || [];
 
   const [syncX, setSyncX] = useState<number | null>(null);
+  const [paneCandles, setPaneCandles] = useState<Candle[]>([]);
+  const [candlesLoadedTick, setCandlesLoadedTick] = useState<number>(0);
+  const [coordTick, setCoordTick] = useState<number>(0);
+  const [axisDims, setAxisDims] = useState<{ yAxisWidth: number; xAxisHeight: number }>({
+    yAxisWidth: 68,
+    xAxisHeight: 28,
+  });
   const [paneTick, setPaneTick] = useState<{
     bid: number;
     ask: number;
@@ -221,10 +259,91 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         }
         return false;
       },
+      onPressedMoveStart: (event: OverlayEvent) => {
+        const movedOv: any = event.overlay;
+        const chart = chartRef.current;
+        pendingMoveUndoSnapshotRef.current = null;
+        unselectedDragBlockedIdRef.current = null;
+        if (!movedOv || !chart || isSystemOverlay(String(movedOv.id), String(movedOv.name))) {
+          return false;
+        }
+        const st = useChartStore.getState();
+        if (movedOv.lock || st.drawingsLocked) return false;
+        const movedId = String(movedOv.id);
+        const isAlreadySelected =
+          st.selectedOverlay?.id === movedId || st.selectedOverlayIds.includes(movedId);
+        if (!isAlreadySelected) {
+          unselectedDragBlockedIdRef.current = movedId;
+          queueMicrotask(() => {
+            try {
+              (chart as any)._chartStore?.getOverlayStore?.()?.setPressedInstanceInfo?.({
+                paneId: 'candle_pane',
+                instance: null,
+                figureType: 0,
+                figureKey: '',
+                figureIndex: -1,
+                attrsIndex: -1,
+              });
+            } catch {}
+          });
+          return false;
+        }
+        const currentList = st.drawingsBySymbol[paneSymbol] || [];
+        pendingMoveUndoSnapshotRef.current = JSON.parse(JSON.stringify(currentList));
+        return false;
+      },
+      onPressedMoving: (event: OverlayEvent) => {
+        const movedOv: any = event.overlay;
+        const chart = chartRef.current;
+        if (movedOv && unselectedDragBlockedIdRef.current === String(movedOv.id)) {
+          try {
+            (chart as any)?._chartStore?.getOverlayStore?.()?.setPressedInstanceInfo?.({
+              paneId: 'candle_pane',
+              instance: null,
+              figureType: 0,
+              figureKey: '',
+              figureIndex: -1,
+              attrsIndex: -1,
+            });
+          } catch {}
+          return true;
+        }
+        return false;
+      },
       onPressedMoveEnd: (event: OverlayEvent) => {
         const movedOv: any = event.overlay;
         const st = useChartStore.getState();
-        if (!movedOv || movedOv.lock || st.drawingsLocked) return false;
+        if (movedOv && unselectedDragBlockedIdRef.current === String(movedOv.id)) {
+          unselectedDragBlockedIdRef.current = null;
+          pendingMoveUndoSnapshotRef.current = null;
+          return false;
+        }
+        if (!movedOv || movedOv.lock || st.drawingsLocked) {
+          pendingMoveUndoSnapshotRef.current = null;
+          return false;
+        }
+        const moveSnap = pendingMoveUndoSnapshotRef.current;
+        pendingMoveUndoSnapshotRef.current = null;
+        if (moveSnap) {
+          const movedId = String(movedOv.id);
+          const prevEntry = moveSnap.find((d) => d.id === movedId);
+          const curPts = movedOv.points || [];
+          const pointsChanged =
+            !prevEntry ||
+            prevEntry.points.length !== curPts.length ||
+            curPts.some((pt: any, i: number) => {
+              const old = prevEntry.points[i];
+              if (!old) return true;
+              return (
+                old.timestamp !== pt.timestamp ||
+                old.dataIndex !== pt.dataIndex ||
+                Math.abs((old.value ?? 0) - (pt.value ?? 0)) > 1e-10
+              );
+            });
+          if (pointsChanged) {
+            st.pushUndoSnapshot(moveSnap);
+          }
+        }
         persistSecondaryOverlay(movedOv, false);
         return false;
       },
@@ -315,11 +434,33 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
     if (!chart) return;
     chartRef.current = chart;
 
-    const ro = new ResizeObserver(() => chart.resize());
+    const syncAxisAndCoords = () => {
+      try {
+        const yBox = chart.getSize('candle_pane', 'yAxis' as any);
+        const xBox = chart.getSize('x_axis_pane');
+        const nextW = yBox && yBox.width > 20 ? Math.round(yBox.width) : 68;
+        const nextH = xBox && xBox.height > 14 ? Math.round(xBox.height) : 28;
+        setAxisDims((prev) =>
+          prev.yAxisWidth === nextW && prev.xAxisHeight === nextH
+            ? prev
+            : { yAxisWidth: nextW, xAxisHeight: nextH }
+        );
+      } catch {}
+      setCoordTick((n) => (n + 1) % 1000000);
+    };
+
+    chart.subscribeAction(ActionType.OnScroll, syncAxisAndCoords);
+    chart.subscribeAction(ActionType.OnZoom, syncAxisAndCoords);
+
+    const ro = new ResizeObserver(() => {
+      chart.resize();
+      syncAxisAndCoords();
+    });
     ro.observe(el);
 
     return () => {
       ro.disconnect();
+      mountedIndicatorsRef.current.clear();
       dispose(el);
       chartRef.current = null;
     };
@@ -372,7 +513,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         chart.overrideOverlay(overridePayload);
         useChartStore.getState().setSelectedOverlay(next);
         const ov = chart.getOverlayById(sel.id);
-        if (ov) persistSecondaryOverlay(ov, false);
+        if (ov) persistSecondaryOverlay(ov, true);
       },
       updateSelectedOverlayLabel: (label, labelPosition) => {
         const sel = useChartStore.getState().selectedOverlay;
@@ -386,7 +527,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         });
         useChartStore.getState().setSelectedOverlay({ ...sel, label, labelPosition: nextPos });
         const updatedOv = chart.getOverlayById(sel.id);
-        if (updatedOv) persistSecondaryOverlay(updatedOv, false);
+        if (updatedOv) persistSecondaryOverlay(updatedOv, true);
       },
       updateOverlayConfig: (id, patch, persist = false) => {
         const overridePayload: any = { id };
@@ -398,7 +539,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         chart.overrideOverlay(overridePayload);
         const updatedOv: any = chart.getOverlayById(id);
         if (updatedOv && persist) {
-          persistSecondaryOverlay(updatedOv, false);
+          persistSecondaryOverlay(updatedOv, true);
         }
       },
       getOverlayPoints: (id) => {
@@ -423,7 +564,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         const ov: any = chart.getOverlayById(id);
         if (ov) {
           ov.lock = nextLocked;
-          persistSecondaryOverlay(ov, false);
+          persistSecondaryOverlay(ov, true);
         }
         if (st.selectedOverlay?.id === id) {
           st.setSelectedOverlay({ ...st.selectedOverlay, locked: nextLocked });
@@ -439,8 +580,58 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         const ov: any = chart.getOverlayById(id);
         if (ov) {
           ov.visible = nextVis;
-          persistSecondaryOverlay(ov, false);
+          persistSecondaryOverlay(ov, true);
         }
+      },
+      restoreDrawingsSnapshot: (items) => {
+        const state = useChartStore.getState();
+        const events = buildSecondaryOverlayEvents();
+        localMutatingRef.current = true;
+        try {
+          const allOvs: any[] =
+            (chart as any)._chartStore?.getOverlayStore?.()?.getInstances?.('candle_pane') || [];
+          for (const ov of [...allOvs]) {
+            const oid = String(ov.id);
+            if (!isSystemOverlay(oid, String(ov.name))) {
+              chart.removeOverlay({ id: oid });
+            }
+          }
+        } catch {
+          for (const d of items) {
+            try {
+              chart.removeOverlay({ id: d.id });
+            } catch {}
+          }
+        }
+        items.forEach((d, idx) => {
+          try {
+            chart.createOverlay({
+              id: d.id,
+              name: d.name,
+              points: sanitizePointsForPane(d.points),
+              styles: d.styles,
+              extendData: d.extendData,
+              lock: state.drawingsLocked || Boolean(d.locked),
+              visible: state.drawingsVisible && d.visible !== false,
+              zLevel: d.sort_order ?? idx + 1,
+              ...events,
+            });
+          } catch {}
+        });
+        window.setTimeout(() => {
+          localMutatingRef.current = false;
+        }, 30);
+        const seq = ++restoreSeqRef.current;
+        api
+          .deleteDrawingsForSymbol(paneSymbol)
+          .then(async () => {
+            if (restoreSeqRef.current !== seq) return;
+            for (const d of items) {
+              if (restoreSeqRef.current !== seq) return;
+              await api.saveDrawing(d).catch(() => {});
+            }
+          })
+          .catch(() => {});
       },
       deleteSelectedOverlay: () => {
         const st = useChartStore.getState();
@@ -453,6 +644,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
           st.showToast('info', 'Drawing is locked — unlock it first to delete');
           return;
         }
+        st.pushUndoSnapshot(list);
         chart.removeOverlay({ id: sel.id });
         api.deleteDrawing(sel.id).catch(() => {});
         setDrawingsForSymbol(
@@ -470,6 +662,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
           st.showToast('info', 'Drawing is locked — unlock it first to delete');
           return;
         }
+        st.pushUndoSnapshot(list);
         chart.removeOverlay({ id });
         api.deleteDrawing(id).catch(() => {});
         setDrawingsForSymbol(
@@ -496,7 +689,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         });
       },
     });
-  }, [paneId, paneSymbol, persistSecondaryOverlay, registerPaneBridge, setDrawingsForSymbol]);
+  }, [paneId, paneSymbol, persistSecondaryOverlay, buildSecondaryOverlayEvents, registerPaneBridge, setDrawingsForSymbol]);
 
   // Apply theme styles & timezone
   useEffect(() => {
@@ -620,6 +813,9 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         const data =
           chartType === 'heikin_ashi' ? computeHeikinAshi(base, res.digits) : base;
         chart.applyNewData(data, isSyncedReplay ? false : res.has_more);
+        setPaneCandles(data);
+        setCandlesLoadedTick((n) => (n + 1) % 1000000);
+        setCoordTick((n) => (n + 1) % 1000000);
       })
       .catch(() => {});
     return () => {
@@ -627,11 +823,9 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
     };
   }, [paneSymbol, paneTf, chartType, replay.isActive, replay.isSelectingCut, symbol]);
 
-  // Fetch saved drawings for paneSymbol if not yet loaded in drawingsBySymbol
+  // Fetch saved drawings for paneSymbol (do not skip empty/stale cache entries)
   useEffect(() => {
     let cancelled = false;
-    const existing = useChartStore.getState().drawingsBySymbol[paneSymbol];
-    if (existing !== undefined) return;
     api
       .getDrawings(paneSymbol)
       .then((list) => {
@@ -662,6 +856,9 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         ? computeHeikinAshi(visible, digitsRef.current)
         : visible;
     chart.applyNewData(data, false);
+    setPaneCandles(data);
+    setCandlesLoadedTick((n) => (n + 1) % 1000000);
+    setCoordTick((n) => (n + 1) % 1000000);
   }, [
     replay.isActive,
     replay.isSelectingCut,
@@ -790,6 +987,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
     paneSymbol,
     symbol,
     replay.isActive,
+    coordTick,
     chartSettings.showBidAskLines,
     chartSettings.bidLineColor,
     chartSettings.askLineColor,
@@ -834,7 +1032,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         chart.createOverlay({
           id: d.id,
           name: d.name,
-          points: d.points,
+          points: sanitizePointsForPane(d.points),
           styles: d.styles,
           extendData: d.extendData,
           lock: st.drawingsLocked || Boolean(d.locked),
@@ -845,7 +1043,124 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         });
       } catch {}
     });
-  }, [paneDrawings, paneSymbol, drawingsLocked, drawingsVisible, magnetMode, ctrlMagnetPressed, buildSecondaryOverlayEvents]);
+  }, [
+    paneDrawings,
+    paneSymbol,
+    paneTf,
+    candlesLoadedTick,
+    drawingsLocked,
+    drawingsVisible,
+    magnetMode,
+    ctrlMagnetPressed,
+    buildSecondaryOverlayEvents,
+  ]);
+
+  // Sync Active Indicators (including compiled Pine Scripts) onto secondary chart pane (Issue #32)
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const mounted = mountedIndicatorsRef.current;
+    const activeMap = new Map(activeIndicators.map((i) => [i.id, i]));
+
+    for (const [id, info] of mounted.entries()) {
+      const target = activeMap.get(id);
+      if (
+        !target ||
+        !target.visible ||
+        target.isMain !== info.isMain ||
+        target.revision !== info.revision ||
+        Boolean(info.hasCompanionOverlay) !== (!target.isMain && hasPineForceOverlay(target.name))
+      ) {
+        try {
+          chart.removeIndicator(info.paneId, info.name);
+        } catch {}
+        if (info.hasCompanionOverlay) {
+          try {
+            chart.removeIndicator('candle_pane', `${info.name}__FORCE_OVERLAY`);
+          } catch {}
+        }
+        mounted.delete(id);
+      }
+    }
+
+    for (const ind of activeIndicators) {
+      if (!ind.visible) continue;
+      const existing = mounted.get(ind.id);
+      const needsCompanion = !ind.isMain && hasPineForceOverlay(ind.name);
+      if (!existing) {
+        try {
+          if (ind.isMain) {
+            chart.createIndicator(
+              {
+                name: ind.name,
+                calcParams: ind.calcParams as any[],
+                styles: { tooltip: { showRule: 'none' } } as any,
+              },
+              true,
+              { id: 'candle_pane' }
+            );
+            mounted.set(ind.id, {
+              name: ind.name,
+              paneId: 'candle_pane',
+              visible: true,
+              isMain: true,
+              revision: ind.revision,
+            });
+          } else {
+            const subPaneId = chart.createIndicator(
+              { name: ind.name, calcParams: ind.calcParams as any[] },
+              false,
+              { height: 95, dragEnabled: true }
+            );
+            if (needsCompanion) {
+              try {
+                chart.createIndicator(
+                  {
+                    name: `${ind.name}__FORCE_OVERLAY`,
+                    calcParams: ind.calcParams as any[],
+                    styles: { tooltip: { showRule: 'none' } } as any,
+                  },
+                  true,
+                  { id: 'candle_pane' }
+                );
+              } catch {}
+            }
+            if (subPaneId) {
+              mounted.set(ind.id, {
+                name: ind.name,
+                paneId: subPaneId,
+                visible: true,
+                isMain: false,
+                revision: ind.revision,
+                hasCompanionOverlay: needsCompanion,
+              });
+            }
+          }
+        } catch {}
+      } else {
+        try {
+          chart.overrideIndicator(
+            {
+              name: ind.name,
+              calcParams: ind.calcParams as any[],
+              ...(ind.isMain ? { styles: { tooltip: { showRule: 'none' } } as any } : {}),
+            },
+            existing.paneId
+          );
+          if (existing.hasCompanionOverlay) {
+            chart.overrideIndicator(
+              {
+                name: `${ind.name}__FORCE_OVERLAY`,
+                calcParams: ind.calcParams as any[],
+                styles: { tooltip: { showRule: 'none' } } as any,
+              },
+              'candle_pane'
+            );
+          }
+        } catch {}
+      }
+    }
+  }, [activeIndicators]);
 
   // Activate drawing tool directly on this secondary pane when IT is the focused active pane (Issue #1)
   useEffect(() => {
@@ -983,6 +1298,17 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       )}
 
       <div ref={containerRef} className="w-full h-full" />
+
+      {/* Pair-Correlated News & Economic Events Strip for this secondary pane (Issue #22) */}
+      <ChartNewsOverlay
+        chartRef={chartRef}
+        containerRef={containerRef}
+        yAxisWidth={axisDims.yAxisWidth}
+        xAxisHeight={axisDims.xAxisHeight}
+        coordTick={coordTick}
+        symbol={paneSymbol}
+        candles={paneCandles}
+      />
 
       {/* Compact Y-Axis Bid / Ask Price Pills on Secondary Pane (Issue #1) */}
       {chartSettings.showBidAskLabels &&
