@@ -120,32 +120,25 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
     closePaperTrade,
     cancelPaperTrade,
     bulkScope,
-    bulkPairFilter,
     selectedTickets,
+    showBulkChartSlider,
+    setShowBulkChartSlider,
   } = useChartStore();
 
   const [dragState, setDragState] = useState<DragState | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
   dragStateRef.current = dragState;
 
-  // Bulk drag targets: active only when the dock has an explicit bulk scope
-  // (pair or selected), ALWAYS restricted to the active chart symbol so dragging
-  // SL/TP on one pair can never overwrite another symbol's positions!
-  const bulkTargets = React.useMemo(() => {
-    if (bulkScope === 'pair') {
-      const targetPair = bulkPairFilter || symbol;
-      if (targetPair !== symbol) return [];
-      return positions.filter((p) => p.symbol === symbol).map((p) => p.ticket);
-    }
-    if (bulkScope === 'selected') {
-      return selectedTickets.filter((t) =>
-        positions.some((p) => p.ticket === t && p.symbol === symbol)
-      );
-    }
-    return [];
-  }, [bulkScope, bulkPairFilter, selectedTickets, positions, symbol]);
-  const bulkTargetsRef = useRef<number[]>([]);
-  bulkTargetsRef.current = bulkTargets;
+  // Dedicated On-Chart Bulk SL/TP Slider drag state (Issue #25)
+  const [bulkDragState, setBulkDragState] = useState<{
+    kind: 'sl' | 'tp';
+    curPrice: number;
+    startClientY: number;
+    moved: boolean;
+  } | null>(null);
+  const bulkDragStateRef = useRef(bulkDragState);
+  bulkDragStateRef.current = bulkDragState;
+
   const wasSelectedBeforeDownRef = useRef<boolean>(false);
   const lastDragMovedRef = useRef<boolean>(false);
   const dragCooldownRef = useRef<boolean>(false);
@@ -160,7 +153,8 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
   const alertDragRef = useRef(alertDrag);
   alertDragRef.current = alertDrag;
 
-  dragActiveRef.current = dragState !== null || alertDrag !== null || dragCooldownRef.current;
+  dragActiveRef.current =
+    dragState !== null || bulkDragState !== null || alertDrag !== null || dragCooldownRef.current;
 
   const digits = symbolInfo.digits ?? 2;
   const point = symbolInfo.point || 0.01;
@@ -283,6 +277,11 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
   // Register Esc / Right-Click drag cancel callback
   useEffect(() => {
     cancelDragRef.current = () => {
+      if (bulkDragStateRef.current) {
+        setBulkDragState(null);
+        showToast('info', 'Bulk SL/TP drag cancelled.');
+        return;
+      }
       if (alertDragRef.current) {
         setAlertDrag(null);
         showToast('info', 'Alert drag cancelled.');
@@ -383,51 +382,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
       const newSl = cur.curSl;
       const newTp = cur.curTp;
 
-      // Bulk branch: SL/TP line drag applies to all bulk targets when active
-      if (!tr.isPending && (cur.kind === 'sl' || cur.kind === 'tp')) {
-        if (tr.mode === 'paper') {
-          const paperIds = paperAccount.trades
-            .filter((t) => t.symbol === symbol && t.status === 'OPEN')
-            .map((t) => t.id);
-          if (paperIds.length > 1) {
-            bulkPaperModify(paperIds, {
-              sl: cur.kind === 'sl' ? newSl : undefined,
-              tp: cur.kind === 'tp' ? newTp : undefined,
-            });
-            showToast('success', `Bulk updated ${paperIds.length} paper trades`);
-            return;
-          }
-        } else {
-          const targets = bulkTargetsRef.current;
-          // Guard: only bulk-apply when the dragged trade itself is in the same-symbol target set
-          if (targets.length > 0 && targets.includes(Number(tr.id))) {
-            try {
-              const payload: { tickets: number[]; sl?: number; tp?: number; symbol: string } = {
-                tickets: targets,
-                symbol: tr.symbol,
-              };
-              if (cur.kind === 'sl') payload.sl = Number(newSl.toFixed(digits));
-              if (cur.kind === 'tp') payload.tp = Number(newTp.toFixed(digits));
-              const res = await api.bulkModifyTrade(payload);
-              if (res.success) {
-                showToast('success', `Bulk updated ${targets.length} ${tr.symbol} position(s)`);
-                await refreshTradeState();
-              } else {
-                const fails = res.results.filter((r) => !r.success);
-                const detail = fails.length
-                  ? ` — ${fails.slice(0, 2).map((f) => `#${f.order_ticket}: ${f.message}`).join(' | ')}`
-                  : '';
-                showToast('error', `${res.message}${detail}`);
-                await refreshTradeState();
-              }
-            } catch (err: any) {
-              showToast('error', err?.message || 'Bulk modify failed');
-            }
-            return;
-          }
-        }
-      }
-
+      // Single-position SL/TP handles ALWAYS modify ONLY this specific position (#ticket) (Issue #25)
       if (tr.mode === 'paper') {
         modifyPaperTrade(String(tr.id), {
           entry_price: tr.isPending ? newEntry : undefined,
@@ -555,6 +510,93 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
       }
     }
   }
+
+  // Dedicated On-Chart Bulk SL/TP target positions (open positions on active symbol)
+  const openSymbolTrades = visibleTrades.filter((t) => !t.isPending);
+  const bulkTargetTrades = React.useMemo(() => {
+    if (openSymbolTrades.length < 2) return [];
+    if (!replay.isActive && bulkScope === 'selected' && selectedTickets.length > 0) {
+      const sel = openSymbolTrades.filter((t) => selectedTickets.includes(Number(t.id)));
+      if (sel.length >= 2) return sel;
+    }
+    return openSymbolTrades;
+  }, [openSymbolTrades, replay.isActive, bulkScope, selectedTickets]);
+  const bulkTargetTradesRef = useRef<NormalizedTrade[]>([]);
+  bulkTargetTradesRef.current = bulkTargetTrades;
+
+  // Global mousemove / mouseup for dedicated On-Chart Bulk SL/TP Slider
+  useEffect(() => {
+    if (!bulkDragState) return;
+    const onMove = (e: MouseEvent) => {
+      const cur = bulkDragStateRef.current;
+      const el = containerRef.current;
+      if (!cur || !el) return;
+      if (!cur.moved && Math.abs(e.clientY - cur.startClientY) < 4) return;
+      const rect = el.getBoundingClientRect();
+      const yPx = Math.max(12, Math.min(rect.height - 28, e.clientY - rect.top));
+      const raw = yToPrice(yPx);
+      if (raw === null) return;
+      setBulkDragState({ ...cur, curPrice: Number(raw.toFixed(digits)), moved: true });
+    };
+    const onUp = async () => {
+      const cur = bulkDragStateRef.current;
+      dragCooldownRef.current = true;
+      setBulkDragState(null);
+      window.setTimeout(() => {
+        dragCooldownRef.current = false;
+      }, 120);
+      if (!cur || !cur.moved) return;
+
+      const targets = bulkTargetTradesRef.current;
+      if (targets.length === 0) return;
+      const priceVal = Number(cur.curPrice.toFixed(digits));
+
+      if (targets[0].mode === 'paper') {
+        const ids = targets.map((t) => String(t.id));
+        bulkPaperModify(ids, {
+          sl: cur.kind === 'sl' ? priceVal : undefined,
+          tp: cur.kind === 'tp' ? priceVal : undefined,
+        });
+        showToast(
+          'success',
+          `Bulk ${cur.kind.toUpperCase()} set @ ${formatTradePrice(priceVal, digits)} for ${ids.length} paper trade(s)`
+        );
+        return;
+      }
+
+      try {
+        const payload: { tickets: number[]; sl?: number; tp?: number; symbol: string } = {
+          tickets: targets.map((t) => Number(t.id)),
+          symbol,
+        };
+        if (cur.kind === 'sl') payload.sl = priceVal;
+        if (cur.kind === 'tp') payload.tp = priceVal;
+        const res = await api.bulkModifyTrade(payload);
+        if (res.success) {
+          showToast(
+            'success',
+            `Bulk ${cur.kind.toUpperCase()} @ ${formatTradePrice(priceVal, digits)} applied to ${targets.length} ${symbol} position(s)`
+          );
+          await refreshTradeState();
+        } else {
+          const fails = res.results.filter((r) => !r.success);
+          const detail = fails.length
+            ? ` — ${fails.slice(0, 2).map((f) => `#${f.order_ticket}: ${f.message}`).join(' | ')}`
+            : '';
+          showToast('error', `${res.message}${detail}`);
+          await refreshTradeState();
+        }
+      } catch (err: any) {
+        showToast('error', err?.message || 'Bulk modify failed');
+      }
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [bulkDragState !== null]);
 
   const startDrag = (
     e: React.MouseEvent,
@@ -1019,6 +1061,142 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
           </React.Fragment>
         );
       })}
+
+      {/* Dedicated On-Chart Bulk SL/TP Slider (Issue #25) */}
+      {chartSettings.showPositionLines && showBulkChartSlider && bulkTargetTrades.length >= 2 && (() => {
+        const n = bulkTargetTrades.length;
+        const totalVol = bulkTargetTrades.reduce((acc, t) => acc + t.volume, 0);
+        const avgEntry =
+          totalVol > 0
+            ? bulkTargetTrades.reduce((acc, t) => acc + t.entryPrice * t.volume, 0) / totalVol
+            : bulkTargetTrades[0].entryPrice;
+        const totalProfit = bulkTargetTrades.reduce((acc, t) => acc + t.profit, 0);
+        const currency = bulkTargetTrades[0].mode === 'paper' ? 'USD' : account?.currency || 'USD';
+        const rawAvgY = priceToY(avgEntry);
+        const clampedAvgY =
+          rawAvgY !== null ? Math.max(26, Math.min(paneHeight - 40, rawAvgY)) : 48;
+
+        const bulkPreviewY = bulkDragState ? priceToY(bulkDragState.curPrice) : null;
+        const bulkEstTotal = bulkDragState
+          ? bulkTargetTrades.reduce((sum, tr) => {
+              const est = estimateTradeMoney({
+                side: tr.side,
+                entryPrice: tr.entryPrice,
+                targetPrice: bulkDragState.curPrice,
+                volume: tr.volume,
+                tickSize: tr.tickSize ?? symbolInfo.tick_size,
+                tickValue: tr.tickValue ?? symbolInfo.tick_value,
+                tickValueProfit: tr.tickValueProfit ?? symbolInfo.tick_value_profit,
+                tickValueLoss: tr.tickValueLoss ?? symbolInfo.tick_value_loss,
+                contractSize: tr.contractSize ?? symbolInfo.contract_size,
+              });
+              return sum + (est ?? 0);
+            }, 0)
+          : null;
+
+        const startBulkDrag = (e: React.MouseEvent, kind: 'sl' | 'tp') => {
+          e.stopPropagation();
+          e.preventDefault();
+          setBulkDragState({
+            kind,
+            curPrice: Number(avgEntry.toFixed(digits)),
+            startClientY: e.clientY,
+            moved: false,
+          });
+        };
+
+        return (
+          <>
+            {/* Volume-weighted average entry reference line */}
+            {rawAvgY !== null && rawAvgY >= 8 && rawAvgY <= paneHeight - 26 && (
+              <div
+                className="absolute left-0 -translate-y-1/2 pointer-events-none z-[13]"
+                style={{
+                  top: `${rawAvgY}px`,
+                  right: `${yAxisWidth}px`,
+                  borderTop: '1px dashed rgba(99, 102, 241, 0.7)',
+                }}
+              />
+            )}
+
+            {/* Dedicated Bulk Control Pill with + Bulk SL (N) / + Bulk TP (N) Drag Handles */}
+            <div
+              onMouseEnter={() => setHoveringTradePill(true)}
+              onMouseLeave={() => setHoveringTradePill(false)}
+              onClick={(e) => e.stopPropagation()}
+              style={{ top: `${clampedAvgY}px` }}
+              className="absolute left-3 -translate-y-1/2 pointer-events-auto z-[17] flex items-center gap-1 px-2 py-[3px] rounded bg-[#1e222d]/95 border border-[#6366f1]/80 text-[#d1d4dc] font-mono-num text-[10.5px] font-bold shadow-tv select-none"
+            >
+              <span className="text-[#a5b4fc]">
+                BULK ({n} · {totalVol.toFixed(2)}L)
+              </span>
+              <span className={totalProfit >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+                {formatAccountMoney(totalProfit, currency, { signed: true })}
+              </span>
+              <button
+                type="button"
+                onMouseDown={(e) => startBulkDrag(e, 'sl')}
+                onClick={(e) => e.stopPropagation()}
+                title={`Drag vertically to set SL for all ${n} ${symbol} positions`}
+                className="ml-1 px-1.5 py-[2px] rounded bg-[#f23645] hover:bg-[#d92638] text-white text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
+              >
+                + Bulk SL ({n})
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => startBulkDrag(e, 'tp')}
+                onClick={(e) => e.stopPropagation()}
+                title={`Drag vertically to set TP for all ${n} ${symbol} positions`}
+                className="px-1.5 py-[2px] rounded bg-[#089981] hover:bg-[#067a66] text-white text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
+              >
+                + Bulk TP ({n})
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowBulkChartSlider(false);
+                }}
+                title="Hide On-Chart Bulk Slider"
+                className="ml-0.5 p-0.5 rounded text-[#787b86] hover:text-white hover:bg-[#2a2e39] cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+
+            {/* Active Bulk Drag Preview Line + Aggregate P/L Readout */}
+            {bulkDragState && bulkPreviewY !== null && bulkPreviewY >= 8 && bulkPreviewY <= paneHeight - 26 && (
+              <div
+                className="absolute left-0 -translate-y-1/2 flex items-center pointer-events-none z-[18]"
+                style={{ top: `${bulkPreviewY}px`, right: `${yAxisWidth}px` }}
+              >
+                <div
+                  className="w-full"
+                  style={{
+                    borderTop: `2px dashed ${bulkDragState.kind === 'sl' ? '#f23645' : '#089981'}`,
+                  }}
+                />
+                <div
+                  className="absolute left-3 flex items-center gap-1.5 px-2.5 py-0.5 rounded text-white font-mono-num text-[10.5px] font-bold shadow-tv whitespace-nowrap"
+                  style={{
+                    backgroundColor: bulkDragState.kind === 'sl' ? '#f23645' : '#089981',
+                  }}
+                >
+                  <ArrowUpDown className="w-3 h-3 opacity-85 shrink-0" />
+                  <span>
+                    BULK {bulkDragState.kind.toUpperCase()} ({n}):{' '}
+                    {formatTradePrice(bulkDragState.curPrice, digits)}
+                    {bulkEstTotal !== null
+                      ? ` | Est. Total: ${formatAccountMoney(bulkEstTotal, currency, { signed: true })}`
+                      : ''}
+                  </span>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       {/* Draggable Price Alert Lines (Active + Triggered so alerts never vanish silently) */}
       {!replay.isActive &&

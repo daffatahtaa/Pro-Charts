@@ -44,10 +44,12 @@ export const BottomTradingDock: React.FC = () => {
     bulkScope,
     bulkPairFilter,
     selectedTickets,
+    showBulkChartSlider,
     setBulkScope,
     setBulkPairFilter,
     toggleBulkTicket,
     setBulkTickets,
+    setShowBulkChartSlider,
     setAccountModalOpen,
     setBacktestModalOpen,
     openAnalyticsHub,
@@ -60,6 +62,36 @@ export const BottomTradingDock: React.FC = () => {
   const [bulkEditorOpen, setBulkEditorOpen] = useState(false);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; kind: 'live' | 'paper'; symbol: string } | null>(null);
+
+  // Adjustable trading panel height (Issue #21)
+  const [dockHeight, setDockHeight] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('tv_trading_dock_height_v1'));
+      if (Number.isFinite(saved) && saved >= 100 && saved <= 560) return saved;
+    } catch {}
+    return 180;
+  });
+  const startResizeDock = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startY = e.clientY;
+    const startH = dockHeight;
+    let latestH = startH;
+    const onMove = (ev: MouseEvent) => {
+      const maxH = Math.max(220, window.innerHeight - 180);
+      latestH = Math.max(100, Math.min(maxH, startH + (startY - ev.clientY)));
+      setDockHeight(latestH);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      try {
+        localStorage.setItem('tv_trading_dock_height_v1', String(Math.round(latestH)));
+      } catch {}
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const isPaper = replay.isActive;
   const paperOpen = paperAccount.trades.filter((t) => t.status === 'OPEN');
@@ -262,7 +294,15 @@ export const BottomTradingDock: React.FC = () => {
   };
 
   return (
-    <section className="bg-[#1e222d] border-t border-[#2a2e39] flex flex-col shrink-0 z-20">
+    <section className="bg-[#1e222d] border-t border-[#2a2e39] flex flex-col shrink-0 z-20 relative">
+      {/* Top-edge resize handle when trading dock is open (Issue #21) */}
+      {tradeDockOpen && (
+        <div
+          onMouseDown={startResizeDock}
+          title="Drag up/down to resize trading panel"
+          className="h-[5px] -mt-[3px] w-full cursor-ns-resize hover:bg-[#2962ff]/70 active:bg-[#2962ff] transition-colors z-30"
+        />
+      )}
       {/* Always-visible 32px Header Bar */}
       <div className="h-[32px] px-3 flex items-center justify-between border-b border-[#2a2e39]/60 select-none">
         {/* Left: Collapse Toggle + Title + Tabs */}
@@ -382,9 +422,9 @@ export const BottomTradingDock: React.FC = () => {
         </div>
       </div>
 
-      {/* Collapsible 180px Body Table */}
+      {/* Collapsible Resizable Body Table */}
       {tradeDockOpen && (
-        <div className="h-[180px] overflow-auto bg-[#131722]">
+        <div style={{ height: `${dockHeight}px` }} className="overflow-auto bg-[#131722]">
           {isPaper ? (
             activeTab === 'positions' ? (
               paperOpen.length === 0 ? (
@@ -584,6 +624,19 @@ export const BottomTradingDock: React.FC = () => {
                 >
                   Close ({bulkCount})
                 </button>
+                {positions.filter((p) => p.symbol === symbol).length >= 2 && (
+                  <button
+                    onClick={() => setShowBulkChartSlider(!showBulkChartSlider)}
+                    title="Toggle dedicated On-Chart Bulk SL/TP Slider"
+                    className={`ml-auto px-2 py-0.5 rounded text-[10.5px] font-sans font-semibold border transition-colors ${
+                      showBulkChartSlider
+                        ? 'bg-[#6366f1]/20 border-[#6366f1]/50 text-[#a5b4fc]'
+                        : 'bg-[#131722] border-[#2a2e39] text-[#787b86] hover:text-[#d1d4dc]'
+                    }`}
+                  >
+                    Chart Bulk Slider {showBulkChartSlider ? 'ON' : 'OFF'}
+                  </button>
+                )}
               </div>
               <table className="w-full text-left border-collapse text-[11.5px]">
                 <thead className="sticky top-0 bg-[#1e222d] text-[#787b86] border-b border-[#2a2e39]">
