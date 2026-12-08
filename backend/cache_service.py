@@ -115,10 +115,19 @@ class CacheService:
                     note VARCHAR DEFAULT '',
                     active BOOLEAN DEFAULT TRUE,
                     triggered BOOLEAN DEFAULT FALSE,
+                    sound_enabled BOOLEAN DEFAULT TRUE,
+                    repeat_limit INTEGER DEFAULT 1,
+                    trigger_count INTEGER DEFAULT 0,
                     created_at BIGINT NOT NULL
                 );
                 """
             )
+            for col_sql in (
+                "ALTER TABLE price_alerts ADD COLUMN IF NOT EXISTS sound_enabled BOOLEAN DEFAULT TRUE",
+                "ALTER TABLE price_alerts ADD COLUMN IF NOT EXISTS repeat_limit INTEGER DEFAULT 1",
+                "ALTER TABLE price_alerts ADD COLUMN IF NOT EXISTS trigger_count INTEGER DEFAULT 0",
+            ):
+                self.conn.execute(col_sql)
             self.conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS economic_events (
@@ -776,7 +785,9 @@ class CacheService:
             if symbol:
                 rows = self.conn.execute(
                     """
-                    SELECT id, symbol, price, condition, note, active, triggered, created_at
+                    SELECT id, symbol, price, condition, note, active, triggered,
+                           COALESCE(sound_enabled, TRUE), COALESCE(repeat_limit, 1),
+                           COALESCE(trigger_count, 0), created_at
                     FROM price_alerts
                     WHERE symbol = ?
                     ORDER BY created_at DESC
@@ -786,7 +797,9 @@ class CacheService:
             else:
                 rows = self.conn.execute(
                     """
-                    SELECT id, symbol, price, condition, note, active, triggered, created_at
+                    SELECT id, symbol, price, condition, note, active, triggered,
+                           COALESCE(sound_enabled, TRUE), COALESCE(repeat_limit, 1),
+                           COALESCE(trigger_count, 0), created_at
                     FROM price_alerts
                     ORDER BY created_at DESC
                     """
@@ -801,7 +814,10 @@ class CacheService:
                 "note": r[4] or "",
                 "active": bool(r[5]),
                 "triggered": bool(r[6]),
-                "created_at": int(r[7]),
+                "sound_enabled": bool(r[7]),
+                "repeat_limit": int(r[8]),
+                "trigger_count": int(r[9]),
+                "created_at": int(r[10]),
             }
             for r in rows
         ]
@@ -812,8 +828,9 @@ class CacheService:
             self.conn.execute(
                 """
                 INSERT OR REPLACE INTO price_alerts
-                    (id, symbol, price, condition, note, active, triggered, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, symbol, price, condition, note, active, triggered,
+                     sound_enabled, repeat_limit, trigger_count, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     alert.id,
@@ -823,6 +840,9 @@ class CacheService:
                     alert.note or "",
                     bool(alert.active),
                     bool(alert.triggered),
+                    bool(alert.sound_enabled),
+                    int(alert.repeat_limit),
+                    int(alert.trigger_count),
                     int(created_ms),
                 ),
             )
