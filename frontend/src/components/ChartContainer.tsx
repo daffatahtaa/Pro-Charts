@@ -14,6 +14,7 @@ import {
   setOverlayShiftPressed,
   toHairlineSize,
 } from '../overlays';
+import { buildDefaultRRPoints } from '../overlays/riskRewardOverlay';
 import { useChartStore } from '../store/useChartStore';
 import {
   Candle,
@@ -628,6 +629,8 @@ export const ChartContainer: React.FC = () => {
 
         if (state.keepDrawingMode && state.activeTool) {
           const toolName = state.activeTool;
+          // Issue #39: RR tools place a complete overlay per click — keep the tool armed
+          if (toolName === 'riskRewardLong' || toolName === 'riskRewardShort') return false;
           window.setTimeout(() => {
             const cur = useChartStore.getState();
             if (cur.keepDrawingMode && cur.activeTool === toolName && chartRef.current) {
@@ -2194,6 +2197,9 @@ export const ChartContainer: React.FC = () => {
       inProgressOverlayIdRef.current = null;
     }
     if (!activeTool || !isPrimaryPaneFocused) return;
+    // Issue #39: Long/Short position tools place a complete overlay on chart click —
+    // no in-progress overlay is pre-created for them.
+    if (activeTool === 'riskRewardLong' || activeTool === 'riskRewardShort') return;
 
     const cur = useChartStore.getState();
     const events = buildOverlayEvents();
@@ -3097,8 +3103,7 @@ export const ChartContainer: React.FC = () => {
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
     // 1. Pick SL/TP price directly on chart canvas
-    if (pickMode && chartRef.current && containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
+    if (pickMode && chartRef.current && containerRef.current) {      const rect = containerRef.current.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       try {
@@ -3111,6 +3116,41 @@ export const ChartContainer: React.FC = () => {
           else setTpDraft(formatted);
           setPickMode(null);
           showToast('info', `${pickMode.toUpperCase()} set to ${formatted} from chart.`);
+          return;
+        }
+      } catch {}
+    }
+
+    // 1b. Issue #39: single-click placement for Long/Short position tools (default 1:1)
+    const stRR = useChartStore.getState();
+    if (
+      (stRR.activeTool === 'riskRewardLong' || stRR.activeTool === 'riskRewardShort') &&
+      chartRef.current &&
+      containerRef.current
+    ) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      try {
+        const res: any = chartRef.current.convertFromPixel([{ x, y }], { paneId: 'candle_pane' });
+        const pt = Array.isArray(res) ? res[0] : res;
+        if (pt && typeof pt.value === 'number' && Number.isFinite(pt.value)) {
+          const events = buildOverlayEvents();
+          const points = buildDefaultRRPoints(pt.value, pt.dataIndex, pt.timestamp);
+          const createdId = chartRef.current.createOverlay({
+            name: stRR.activeTool,
+            mode: (stRR.ctrlMagnetPressed ? 'strong_magnet' : stRR.magnetMode) as any,
+            lock: stRR.drawingsLocked,
+            visible: stRR.drawingsVisible,
+            points: points as any,
+            ...events,
+          });
+          const ov =
+            typeof createdId === 'string' ? chartRef.current.getOverlayById(createdId) : null;
+          if (ov) {
+            inProgressOverlayIdRef.current = null;
+            events.onDrawEnd?.({ overlay: ov } as any);
+          }
           return;
         }
       } catch {}
