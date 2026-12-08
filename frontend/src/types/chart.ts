@@ -299,6 +299,9 @@ export interface PriceAlertItem {
   note: string;
   active: boolean;
   triggered: boolean;
+  sound_enabled?: boolean;
+  repeat_limit?: number; // 0 = unlimited, >= 1 = auto-deactivate after X triggers
+  trigger_count?: number;
   created_at?: number;
 }
 

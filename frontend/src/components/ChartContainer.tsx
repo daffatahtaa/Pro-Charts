@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { init, dispose, Chart, ActionType, OverlayEvent } from 'klinecharts';
 import { Scissors, Loader2, Settings, X, Crosshair, GripHorizontal, ChevronsRight } from 'lucide-react';
 import { api } from '../services/api';
+import { hasPineForceOverlay } from '../services/pineEngine';
 import { marketWs } from '../services/ws';
 import { playAlertSound } from '../services/sound';
 import {
@@ -175,7 +176,17 @@ export const ChartContainer: React.FC = () => {
   const isFetchingMoreRef = useRef(false);
   const prevTickBidRef = useRef<number | null>(null);
   const mountedIndicatorsRef = useRef<
-    Map<string, { name: string; paneId: string; visible: boolean }>
+    Map<
+      string,
+      {
+        name: string;
+        paneId: string;
+        visible: boolean;
+        isMain: boolean;
+        revision?: number;
+        hasCompanionOverlay?: boolean;
+      }
+    >
   >(new Map());
   const scissorHoverRef = useRef<{ x: number; dataIndex: number } | null>(null);
   const inProgressOverlayIdRef = useRef<string | null>(null);
@@ -183,6 +194,9 @@ export const ChartContainer: React.FC = () => {
   const dragActiveRef = useRef<boolean>(false);
   const cancelDragRef = useRef<(() => void) | null>(null);
   const prevLogScaleRef = useRef<boolean>(useChartStore.getState().logScale);
+  const unselectedDragBlockedIdRef = useRef<string | null>(null);
+  const pendingMoveUndoSnapshotRef = useRef<DrawingItem[] | null>(null);
+  const restoreSeqRef = useRef<number>(0);
 
   const [scissorHover, setScissorHover] = useState<{ x: number; dataIndex: number } | null>(null);
   const [countdown, setCountdown] = useState<string>('00:00');
@@ -636,11 +650,38 @@ export const ChartContainer: React.FC = () => {
         const movedOv: any = event.overlay;
         const chart = chartRef.current;
         groupDragSessionRef.current = null;
+        pendingMoveUndoSnapshotRef.current = null;
+        unselectedDragBlockedIdRef.current = null;
         if (!movedOv || !chart || isSystemOverlay(String(movedOv.id), String(movedOv.name))) {
           return false;
         }
         const st = useChartStore.getState();
         if (movedOv.lock || st.drawingsLocked) return false;
+
+        const movedId = String(movedOv.id);
+        const isAlreadySelected =
+          st.selectedOverlay?.id === movedId || st.selectedOverlayIds.includes(movedId);
+
+        // Require select-before-move so dragging on top of an unselected drawing pans the chart smoothly (Issue #29)
+        if (!isAlreadySelected) {
+          unselectedDragBlockedIdRef.current = movedId;
+          queueMicrotask(() => {
+            try {
+              (chart as any)._chartStore?.getOverlayStore?.()?.setPressedInstanceInfo?.({
+                paneId: 'candle_pane',
+                instance: null,
+                figureType: 0,
+                figureKey: '',
+                figureIndex: -1,
+                attrsIndex: -1,
+              });
+            } catch {}
+          });
+          return false;
+        }
+
+        // Capture immutable pre-move/pre-resize snapshot for Ctrl+Z Undo (Issue #29)
+        pendingMoveUndoSnapshotRef.current = JSON.parse(JSON.stringify(st.drawingsList));
 
         // Only shift group/multi-selected siblings when dragging the WHOLE body — NOT a single anchor handle! (Issue #9)
         const figureKey = String((event as any)?.figureKey || '');
@@ -648,7 +689,6 @@ export const ChartContainer: React.FC = () => {
           return false;
         }
 
-        const movedId = String(movedOv.id);
         const movedExt = (movedOv.extendData || {}) as Record<string, any>;
         const movedGroupId = movedExt.groupId as string | undefined;
         const siblingSet = new Set<string>();
@@ -687,9 +727,22 @@ export const ChartContainer: React.FC = () => {
         return false;
       },
       onPressedMoving: (event: OverlayEvent) => {
-        const sess = groupDragSessionRef.current;
         const movedOv: any = event.overlay;
         const chart = chartRef.current;
+        if (movedOv && unselectedDragBlockedIdRef.current === String(movedOv.id)) {
+          try {
+            (chart as any)?._chartStore?.getOverlayStore?.()?.setPressedInstanceInfo?.({
+              paneId: 'candle_pane',
+              instance: null,
+              figureType: 0,
+              figureKey: '',
+              figureIndex: -1,
+              attrsIndex: -1,
+            });
+          } catch {}
+          return true;
+        }
+        const sess = groupDragSessionRef.current;
         if (sess && chart && movedOv && String(movedOv.id) === sess.movedId) {
           const curPt0 = movedOv.points?.[0];
           const origPt0 = sess.origMovedPt0;
@@ -724,23 +777,55 @@ export const ChartContainer: React.FC = () => {
         const chart = chartRef.current;
         const st = useChartStore.getState();
 
+        if (movedOv && unselectedDragBlockedIdRef.current === String(movedOv.id)) {
+          unselectedDragBlockedIdRef.current = null;
+          pendingMoveUndoSnapshotRef.current = null;
+          groupDragSessionRef.current = null;
+          return false;
+        }
+
         // Strict lock guard (Issue #8): never persist or shift siblings if locked
         if (!movedOv || movedOv.lock || st.drawingsLocked) {
           groupDragSessionRef.current = null;
+          pendingMoveUndoSnapshotRef.current = null;
           return false;
         }
 
         const sess = groupDragSessionRef.current;
         groupDragSessionRef.current = null;
+        const moveSnap = pendingMoveUndoSnapshotRef.current;
+        pendingMoveUndoSnapshotRef.current = null;
 
-        if (sess && chart && String(movedOv.id) === sess.movedId) {
-          const sibIds = Object.keys(sess.siblingOrigPts);
-          if (sibIds.length > 0) {
-            st.pushUndoSnapshot([...st.drawingsList]);
-            for (const sibId of sibIds) {
-              const updated = chart.getOverlayById(sibId);
-              if (updated && !updated.lock) persistOverlay(updated, false);
-            }
+        // Check whether coordinates actually changed (avoid pushing undo snapshot on simple click)
+        const movedId = String(movedOv.id);
+        const prevEntry = moveSnap?.find((d) => d.id === movedId);
+        const curPts = movedOv.points || [];
+        const pointsChanged =
+          !prevEntry ||
+          prevEntry.points.length !== curPts.length ||
+          curPts.some((pt: any, i: number) => {
+            const old = prevEntry.points[i];
+            if (!old) return true;
+            return (
+              old.timestamp !== pt.timestamp ||
+              old.dataIndex !== pt.dataIndex ||
+              Math.abs((old.value ?? 0) - (pt.value ?? 0)) > 1e-10
+            );
+          });
+
+        const sibIds =
+          sess && chart && String(movedOv.id) === sess.movedId
+            ? Object.keys(sess.siblingOrigPts)
+            : [];
+
+        if (moveSnap && (pointsChanged || sibIds.length > 0)) {
+          st.pushUndoSnapshot(moveSnap);
+        }
+
+        if (sibIds.length > 0 && chart) {
+          for (const sibId of sibIds) {
+            const updated = chart.getOverlayById(sibId);
+            if (updated && !updated.lock) persistOverlay(updated, false);
           }
         }
 
@@ -1159,7 +1244,7 @@ export const ChartContainer: React.FC = () => {
         chart.overrideOverlay(overridePayload);
         useChartStore.getState().setSelectedOverlay(next);
         const ov = chart.getOverlayById(sel.id);
-        if (ov) persistOverlay(ov, false);
+        if (ov) persistOverlay(ov, true);
       },
       updateSelectedOverlayLabel: (label, labelPosition) => {
         const sel = useChartStore.getState().selectedOverlay;
@@ -1173,7 +1258,7 @@ export const ChartContainer: React.FC = () => {
         });
         useChartStore.getState().setSelectedOverlay({ ...sel, label, labelPosition: nextPos });
         const updatedOv = chart.getOverlayById(sel.id);
-        if (updatedOv) persistOverlay(updatedOv, false);
+        if (updatedOv) persistOverlay(updatedOv, true);
       },
       updateOverlayConfig: (id, patch, persist = false) => {
         const overridePayload: any = { id };
@@ -1201,7 +1286,7 @@ export const ChartContainer: React.FC = () => {
             });
           }
           if (persist) {
-            persistOverlay(updatedOv, false);
+            persistOverlay(updatedOv, true);
           }
         }
       },
@@ -1271,28 +1356,58 @@ export const ChartContainer: React.FC = () => {
       },
       restoreDrawingsSnapshot: (items: DrawingItem[]) => {
         const state = useChartStore.getState();
-        for (const d of state.drawingsList) {
-          chart.removeOverlay({ id: d.id });
-        }
-        api.deleteDrawingsForSymbol(state.symbol).then(() => {
-          const events = buildOverlayEvents();
-          items.forEach((d, idx) => {
+        const events = buildOverlayEvents();
+        // Synchronously clear ALL non-system overlays currently on chart (not state.drawingsList, which was already replaced!)
+        try {
+          const allOvs: any[] =
+            (chart as any)._chartStore?.getOverlayStore?.()?.getInstances?.('candle_pane') || [];
+          for (const ov of [...allOvs]) {
+            const oid = String(ov.id);
+            if (!isSystemOverlay(oid, String(ov.name))) {
+              chart.removeOverlay({ id: oid });
+            }
+          }
+        } catch {
+          for (const d of items) {
             try {
-              chart.createOverlay({
-                id: d.id,
-                name: d.name,
-                points: d.points,
-                styles: d.styles,
-                extendData: d.extendData,
-                lock: state.drawingsLocked || d.locked,
-                visible: state.drawingsVisible && d.visible !== false,
-                zLevel: d.sort_order ?? idx + 1,
-                ...events,
-              });
-              api.saveDrawing(d).catch(() => {});
+              chart.removeOverlay({ id: d.id });
             } catch {}
-          });
+          }
+        }
+
+        items.forEach((d, idx) => {
+          try {
+            const pts = (d.points || []).map((p) =>
+              typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
+                ? { timestamp: p.timestamp, value: p.value }
+                : { dataIndex: p.dataIndex, value: p.value }
+            );
+            chart.createOverlay({
+              id: d.id,
+              name: d.name,
+              points: pts,
+              styles: d.styles,
+              extendData: d.extendData,
+              lock: state.drawingsLocked || d.locked,
+              visible: state.drawingsVisible && d.visible !== false,
+              zLevel: d.sort_order ?? idx + 1,
+              ...events,
+            });
+          } catch {}
         });
+
+        // Sync backend cleanly without delaying UI undo/redo
+        const seq = ++restoreSeqRef.current;
+        api
+          .deleteDrawingsForSymbol(state.symbol)
+          .then(async () => {
+            if (restoreSeqRef.current !== seq) return;
+            for (const d of items) {
+              if (restoreSeqRef.current !== seq) return;
+              await api.saveDrawing(d).catch(() => {});
+            }
+          })
+          .catch(() => {});
       },
       toggleSingleOverlayLock: (id: string) => {
         const state = useChartStore.getState();
@@ -1303,7 +1418,7 @@ export const ChartContainer: React.FC = () => {
         const ov: any = chart.getOverlayById(id);
         if (ov) {
           ov.lock = nextLocked;
-          persistOverlay(ov, false);
+          persistOverlay(ov, true);
         }
         if (state.selectedOverlay?.id === id) {
           state.setSelectedOverlay({ ...state.selectedOverlay, locked: nextLocked });
@@ -1318,7 +1433,7 @@ export const ChartContainer: React.FC = () => {
         const ov: any = chart.getOverlayById(id);
         if (ov) {
           ov.visible = nextVis;
-          persistOverlay(ov, false);
+          persistOverlay(ov, true);
         }
       },
       deleteSingleOverlay: (id: string) => {
@@ -1900,10 +2015,15 @@ export const ChartContainer: React.FC = () => {
         const events = buildOverlayEvents();
         drawings.forEach((d, idx) => {
           try {
+            const pts = (d.points || []).map((p) =>
+              typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
+                ? { timestamp: p.timestamp, value: p.value }
+                : { dataIndex: p.dataIndex, value: p.value }
+            );
             chart.createOverlay({
               id: d.id,
               name: d.name,
-              points: d.points,
+              points: pts,
               styles: d.styles,
               extendData: d.extendData,
               lock: st.drawingsLocked || d.locked,
@@ -2103,11 +2223,16 @@ export const ChartContainer: React.FC = () => {
       }
     } catch {}
     primarySymDrawings.forEach((d, idx) => {
+      const pts = (d.points || []).map((p) =>
+        typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
+          ? { timestamp: p.timestamp, value: p.value }
+          : { dataIndex: p.dataIndex, value: p.value }
+      );
       const curOv = chart.getOverlayById(d.id);
       if (curOv) {
         chart.overrideOverlay({
           id: d.id,
-          points: d.points,
+          points: pts,
           styles: d.styles,
           extendData: d.extendData,
           lock: st.drawingsLocked || Boolean(d.locked),
@@ -2118,7 +2243,7 @@ export const ChartContainer: React.FC = () => {
           chart.createOverlay({
             id: d.id,
             name: d.name,
-            points: d.points,
+            points: pts,
             styles: d.styles,
             extendData: d.extendData,
             lock: st.drawingsLocked || Boolean(d.locked),
@@ -2157,24 +2282,42 @@ export const ChartContainer: React.FC = () => {
     }
   }, [drawingsLocked, drawingsVisible, magnetMode, ctrlMagnetPressed]);
 
-  // 9. Sync Active Indicators
+  // 9. Sync Active Indicators (supports re-compile revision, overlay<->subpane switches & force_overlay companion)
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
     const mounted = mountedIndicatorsRef.current;
     const activeMap = new Map(activeIndicators.map((i) => [i.id, i]));
 
+    const unmountEntry = (id: string, info: { name: string; paneId: string; hasCompanionOverlay?: boolean }) => {
+      try {
+        chart.removeIndicator(info.paneId, info.name);
+      } catch {}
+      if (info.hasCompanionOverlay) {
+        try {
+          chart.removeIndicator('candle_pane', `${info.name}__FORCE_OVERLAY`);
+        } catch {}
+      }
+      mounted.delete(id);
+    };
+
     for (const [id, info] of mounted.entries()) {
       const target = activeMap.get(id);
-      if (!target || !target.visible) {
-        chart.removeIndicator(info.paneId, info.name);
-        mounted.delete(id);
+      if (
+        !target ||
+        !target.visible ||
+        target.isMain !== info.isMain ||
+        target.revision !== info.revision ||
+        Boolean(info.hasCompanionOverlay) !== (!target.isMain && hasPineForceOverlay(target.name))
+      ) {
+        unmountEntry(id, info);
       }
     }
 
     for (const ind of activeIndicators) {
       if (!ind.visible) continue;
       const existing = mounted.get(ind.id);
+      const needsCompanion = !ind.isMain && hasPineForceOverlay(ind.name);
       if (!existing) {
         if (ind.isMain) {
           chart.createIndicator(
@@ -2186,19 +2329,45 @@ export const ChartContainer: React.FC = () => {
             true,
             { id: 'candle_pane' }
           );
-          mounted.set(ind.id, { name: ind.name, paneId: 'candle_pane', visible: true });
+          mounted.set(ind.id, {
+            name: ind.name,
+            paneId: 'candle_pane',
+            visible: true,
+            isMain: true,
+            revision: ind.revision,
+          });
         } else {
           const paneId = chart.createIndicator(
             { name: ind.name, calcParams: ind.calcParams as any[] },
             false,
             { height: 110, dragEnabled: true }
           );
+          if (needsCompanion) {
+            try {
+              chart.createIndicator(
+                {
+                  name: `${ind.name}__FORCE_OVERLAY`,
+                  calcParams: ind.calcParams as any[],
+                  styles: { tooltip: { showRule: 'none' } } as any,
+                },
+                true,
+                { id: 'candle_pane' }
+              );
+            } catch {}
+          }
           if (paneId) {
-            mounted.set(ind.id, { name: ind.name, paneId, visible: true });
+            mounted.set(ind.id, {
+              name: ind.name,
+              paneId,
+              visible: true,
+              isMain: false,
+              revision: ind.revision,
+              hasCompanionOverlay: needsCompanion,
+            });
           }
         }
       } else {
-        // Keep calcParams synced when re-compiling or editing an already-mounted Pine indicator
+        // Keep calcParams synced when editing inputs of an already-mounted indicator
         try {
           chart.overrideIndicator(
             {
@@ -2208,6 +2377,16 @@ export const ChartContainer: React.FC = () => {
             },
             existing.paneId
           );
+          if (existing.hasCompanionOverlay) {
+            chart.overrideIndicator(
+              {
+                name: `${ind.name}__FORCE_OVERLAY`,
+                calcParams: ind.calcParams as any[],
+                styles: { tooltip: { showRule: 'none' } } as any,
+              },
+              'candle_pane'
+            );
+          }
         } catch {}
       }
     }
@@ -2352,9 +2531,30 @@ export const ChartContainer: React.FC = () => {
         return st.candles.length > 0 ? st.candles[st.candles.length - 1].close : 0;
       };
 
-      // Ctrl + C (copy selected drawing) / Ctrl + V (paste) / Ctrl + G (group) / Ctrl + Shift + G (ungroup)
+      // Ctrl + Z (Undo), Ctrl + Y / Ctrl + Shift + Z (Redo), Ctrl + C / V / G
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !isInputFocused) {
         const key = e.key.toLowerCase();
+        const stForShortcut = useChartStore.getState();
+        const anyModalOpen =
+          Boolean(stForShortcut.drawingSettingsOverlayId) ||
+          stForShortcut.symbolModalOpen ||
+          stForShortcut.indicatorsModalOpen ||
+          stForShortcut.chartSettingsModalOpen ||
+          stForShortcut.accountModalOpen ||
+          stForShortcut.backtestModalOpen ||
+          stForShortcut.analyticsHubOpen ||
+          orderDialogPrice !== null ||
+          tableViewOpen;
+        if (!anyModalOpen && key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          stForShortcut.undoDrawing();
+          return;
+        }
+        if (!anyModalOpen && ((key === 'y' && !e.shiftKey) || (key === 'z' && e.shiftKey))) {
+          e.preventDefault();
+          stForShortcut.redoDrawing();
+          return;
+        }
         if (key === 'g') {
           const st = useChartStore.getState();
           if (e.shiftKey) {
