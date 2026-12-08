@@ -1247,7 +1247,11 @@ export const ChartContainer: React.FC = () => {
         chart.overrideOverlay(overridePayload);
         useChartStore.getState().setSelectedOverlay(next);
         const ov = chart.getOverlayById(sel.id);
-        if (ov) persistOverlay(ov, true);
+        if (ov) {
+          persistOverlay(ov, true);
+          // Issue #38: floating-bar style edits become the tool default
+          persistLastUsedToolConfig(String(sel.name), ov?.styles, ov?.extendData);
+        }
       },
       updateSelectedOverlayLabel: (label, labelPosition) => {
         const sel = useChartStore.getState().selectedOverlay;
