@@ -463,6 +463,129 @@ export function parsePineScript(code: string): ParsedPineScript {
   const constStrings: Record<string, string> = {};
   const knownCustomTypes = new Set<string>();
 
+  function combineAndCond(a: string | undefined, b: string | undefined): string | undefined {
+    if (a && b) return `(${a}) and (${b})`;
+    return a || b;
+  }
+
+  function tryRegisterVisualCall(line: string, enclosingCond?: string): boolean {
+    // [handleVar =] plot(...)
+    const plotMatch = /^(?:([a-zA-Z_]\w*)\s*=\s*)?plot\s*\((.*)\)$/.exec(line);
+    if (plotMatch) {
+      const handleVar = plotMatch[1];
+      const { pos, named } = parseNamedAndPositional(splitTopLevelArgs(plotMatch[2]));
+      const rawExpr = named.series || pos[0];
+      if (rawExpr) {
+        const expr = enclosingCond ? `(${enclosingCond}) ? (${rawExpr}) : na` : rawExpr;
+        const pIdx = plots.length;
+        const key = `p${pIdx}`;
+        const pos1Raw = (pos[1] || '').trim();
+        const pos1IsQuoted = /^(['"]).*\1$/.test(pos1Raw);
+        const pos1LooksLikeColor =
+          !named.title &&
+          !named.color &&
+          pos1Raw.length > 0 &&
+          !pos1IsQuoted &&
+          (pos1Raw.startsWith('color.') ||
+            pos1Raw.startsWith('#') ||
+            !pos[2] ||
+            /^\d+(?:\.\d+)?$/.test((pos[2] || '').trim()));
+
+        const pTitle = pos1LooksLikeColor
+          ? `Plot ${pIdx + 1}`
+          : unquote(named.title || pos[1], `Plot ${pIdx + 1}`);
+        const colorExpr = (
+          named.color ||
+          (pos1LooksLikeColor ? pos1Raw : pos[2]) ||
+          ''
+        ).trim();
+        const fallbackColor = resolvePineColorValue(
+          colorExpr,
+          DEFAULT_PALETTE[pIdx % DEFAULT_PALETTE.length]
+        );
+        const widthArg = pos1LooksLikeColor ? pos[2] : pos[3];
+        const styleArg = pos1LooksLikeColor ? pos[3] : pos[4];
+        const lineWidth = Math.max(1, Number(named.linewidth || widthArg || 1.5) || 1.5);
+        const style = parsePlotStyle(named.style || styleArg);
+        const offset = Math.trunc(Number(named.offset || 0) || 0);
+        const hidden = (named.display || '').toLowerCase().includes('display.none');
+
+        plots.push({
+          handleVar,
+          expr,
+          key,
+          title: pTitle,
+          colorExpr: colorExpr || `'${fallbackColor}'`,
+          fallbackColor,
+          color: fallbackColor,
+          lineWidth,
+          style,
+          offset,
+          hidden,
+        });
+        if (handleVar) handleMap[handleVar] = key;
+      }
+      return true;
+    }
+
+    // plotshape(...) / plotchar(...)
+    const shapeMatch = /^(plotshape|plotchar)\s*\((.*)\)$/.exec(line);
+    if (shapeMatch) {
+      const isChar = shapeMatch[1] === 'plotchar';
+      const { pos, named } = parseNamedAndPositional(splitTopLevelArgs(shapeMatch[2]));
+      const rawCond = named.series || pos[0];
+      if (rawCond) {
+        const condExpr = enclosingCond ? `(${enclosingCond}) and (${rawCond})` : rawCond;
+        const sIdx = shapes.length;
+        const rawColor = (named.color || '').trim();
+        const colorExpr =
+          rawColor && rawColor !== 'na'
+            ? rawColor
+            : (named.textcolor || 'color.orange').trim();
+        const fallbackColor = resolvePineColorValue(colorExpr, '#f59e0b');
+        shapes.push({
+          condExpr,
+          key: `s${sIdx}`,
+          title: unquote(named.title || pos[1], `Signal ${sIdx + 1}`),
+          shape: isChar ? 'char' : parseShapeStyle(named.style),
+          location: parseShapeLocation(named.location),
+          colorExpr,
+          fallbackColor,
+          text: unquote(named.text, ''),
+          charGlyph: isChar ? unquote(named.char || pos[2], '•') : undefined,
+          size: parseShapeSize(named.size),
+        });
+      }
+      return true;
+    }
+
+    // bgcolor(...)
+    const bgMatch = /^bgcolor\s*\((.*)\)$/.exec(line);
+    if (bgMatch) {
+      const { pos, named } = parseNamedAndPositional(splitTopLevelArgs(bgMatch[1]));
+      const rawColorExpr = (named.color || pos[0] || '').trim();
+      if (rawColorExpr) {
+        const colorExpr = enclosingCond ? `(${enclosingCond}) ? (${rawColorExpr}) : na` : rawColorExpr;
+        bgColors.push({ key: `bg${bgColors.length}`, colorExpr });
+      }
+      return true;
+    }
+
+    // barcolor(...)
+    const barColorMatch = /^barcolor\s*\((.*)\)$/.exec(line);
+    if (barColorMatch) {
+      const { pos, named } = parseNamedAndPositional(splitTopLevelArgs(barColorMatch[1]));
+      const rawColorExpr = (named.color || pos[0] || '').trim();
+      if (rawColorExpr) {
+        const colorExpr = enclosingCond ? `(${enclosingCond}) ? (${rawColorExpr}) : na` : rawColorExpr;
+        barColors.push({ key: `bc${barColors.length}`, colorExpr });
+      }
+      return true;
+    }
+
+    return false;
+  }
+
   function parseSwitchCases(
     lines: LogicalLine[],
     startIdx: number,
@@ -531,6 +654,11 @@ export function parsePineScript(code: string): ParsedPineScript {
           text: isLong ? 'LONG' : 'SHORT',
           size: 'small',
         });
+        i++;
+        continue;
+      }
+
+      if (tryRegisterVisualCall(line, enclosingCond)) {
         i++;
         continue;
       }
@@ -635,12 +763,18 @@ export function parsePineScript(code: string): ParsedPineScript {
         const branches: Array<{ cond: string | null; body: PineStatement[]; resultExpr?: string }> =
           [];
 
-        const firstBlock = parseBlockStatements(lines, i + 1, curIndent + 1, firstCond);
+        const firstBlock = parseBlockStatements(
+          lines,
+          i + 1,
+          curIndent + 1,
+          combineAndCond(enclosingCond, firstCond)
+        );
         branches.push({
           cond: firstCond,
           body: firstBlock.stmts,
           resultExpr: firstBlock.lastExpr,
         });
+        const priorConds = [firstCond];
         let j = firstBlock.nextIdx;
 
         while (j < lines.length && lines[j].indent === curIndent) {
@@ -649,8 +783,15 @@ export function parsePineScript(code: string): ParsedPineScript {
           const elseMatch = /^else\b(.*)$/.exec(nextLine);
           if (elifMatch) {
             const cond = elifMatch[1].trim();
-            const b = parseBlockStatements(lines, j + 1, curIndent + 1, cond);
+            const negPrior = priorConds.map((c) => `not (${c})`).join(' and ');
+            const b = parseBlockStatements(
+              lines,
+              j + 1,
+              curIndent + 1,
+              combineAndCond(enclosingCond, `(${negPrior}) and (${cond})`)
+            );
             branches.push({ cond, body: b.stmts, resultExpr: b.lastExpr });
+            priorConds.push(cond);
             j = b.nextIdx;
           } else if (elseMatch) {
             const inlineExpr = elseMatch[1].trim();
@@ -658,7 +799,13 @@ export function parsePineScript(code: string): ParsedPineScript {
               branches.push({ cond: null, body: [], resultExpr: inlineExpr });
               j++;
             } else {
-              const b = parseBlockStatements(lines, j + 1, curIndent + 1);
+              const negPrior = priorConds.map((c) => `not (${c})`).join(' and ');
+              const b = parseBlockStatements(
+                lines,
+                j + 1,
+                curIndent + 1,
+                combineAndCond(enclosingCond, negPrior)
+              );
               branches.push({ cond: null, body: b.stmts, resultExpr: b.lastExpr });
               j = b.nextIdx;
             }
@@ -943,43 +1090,15 @@ export function parsePineScript(code: string): ParsedPineScript {
       continue;
     }
 
-    // 4. [handleVar =] plot(...)
-    const plotMatch = /^(?:([a-zA-Z_]\w*)\s*=\s*)?plot\s*\((.*)\)$/.exec(line);
-    if (plotMatch) {
-      const handleVar = plotMatch[1];
-      const { pos, named } = parseNamedAndPositional(splitTopLevelArgs(plotMatch[2]));
-      const expr = named.series || pos[0];
-      if (expr) {
-        const pIdx = plots.length;
-        const key = `p${pIdx}`;
-        const pTitle = unquote(named.title || pos[1], `Plot ${pIdx + 1}`);
-        const colorExpr = (named.color || pos[2] || '').trim();
-        const fallbackColor = resolvePineColorValue(
-          colorExpr,
-          DEFAULT_PALETTE[pIdx % DEFAULT_PALETTE.length]
-        );
-        const lineWidth = Math.max(1, Number(named.linewidth || pos[3] || 1.5) || 1.5);
-        const style = parsePlotStyle(named.style || pos[4]);
-        const offset = Math.trunc(Number(named.offset || 0) || 0);
-        const hidden = (named.display || '').toLowerCase().includes('display.none');
-
-        plots.push({
-          handleVar,
-          expr,
-          key,
-          title: pTitle,
-          colorExpr: colorExpr || `'${fallbackColor}'`,
-          fallbackColor,
-          color: fallbackColor,
-          lineWidth,
-          style,
-          offset,
-          hidden,
-        });
-        if (handleVar) handleMap[handleVar] = key;
+    // 4. [handleVar =] plot(...), plotshape(...), plotchar(...), bgcolor(...), barcolor(...)
+    if (
+      /^(?:[a-zA-Z_]\w*\s*=\s*)?plot\s*\(/.test(line) ||
+      /^(?:plotshape|plotchar|bgcolor|barcolor)\s*\(/.test(line)
+    ) {
+      if (tryRegisterVisualCall(line)) {
+        idx++;
+        continue;
       }
-      idx++;
-      continue;
     }
 
     // 5. [handleVar =] hline(...)
@@ -1029,37 +1148,6 @@ export function parsePineScript(code: string): ParsedPineScript {
       continue;
     }
 
-    // 7. plotshape(...) / plotchar(...)
-    const shapeMatch = /^(plotshape|plotchar)\s*\((.*)\)$/.exec(line);
-    if (shapeMatch) {
-      const isChar = shapeMatch[1] === 'plotchar';
-      const { pos, named } = parseNamedAndPositional(splitTopLevelArgs(shapeMatch[2]));
-      const condExpr = named.series || pos[0];
-      if (condExpr) {
-        const sIdx = shapes.length;
-        const rawColor = (named.color || '').trim();
-        const colorExpr =
-          rawColor && rawColor !== 'na'
-            ? rawColor
-            : (named.textcolor || 'color.orange').trim();
-        const fallbackColor = resolvePineColorValue(colorExpr, '#f59e0b');
-        shapes.push({
-          condExpr,
-          key: `s${sIdx}`,
-          title: unquote(named.title || pos[1], `Signal ${sIdx + 1}`),
-          shape: isChar ? 'char' : parseShapeStyle(named.style),
-          location: parseShapeLocation(named.location),
-          colorExpr,
-          fallbackColor,
-          text: unquote(named.text, ''),
-          charGlyph: isChar ? unquote(named.char || pos[2], '•') : undefined,
-          size: parseShapeSize(named.size),
-        });
-      }
-      idx++;
-      continue;
-    }
-
     // 7b. plotcandle(...) / plotbar(...)
     const plotCandleMatch = /^(plotcandle|plotbar)\s*\((.*)\)$/.exec(line);
     if (plotCandleMatch) {
@@ -1087,30 +1175,6 @@ export function parsePineScript(code: string): ParsedPineScript {
           borderColorExpr,
           fallbackColor,
         });
-      }
-      idx++;
-      continue;
-    }
-
-    // 8. bgcolor(...)
-    const bgMatch = /^bgcolor\s*\((.*)\)$/.exec(line);
-    if (bgMatch) {
-      const { pos, named } = parseNamedAndPositional(splitTopLevelArgs(bgMatch[1]));
-      const colorExpr = (named.color || pos[0] || '').trim();
-      if (colorExpr) {
-        bgColors.push({ key: `bg${bgColors.length}`, colorExpr });
-      }
-      idx++;
-      continue;
-    }
-
-    // 9. barcolor(...)
-    const barColorMatch = /^barcolor\s*\((.*)\)$/.exec(line);
-    if (barColorMatch) {
-      const { pos, named } = parseNamedAndPositional(splitTopLevelArgs(barColorMatch[1]));
-      const colorExpr = (named.color || pos[0] || '').trim();
-      if (colorExpr) {
-        barColors.push({ key: `bc${barColors.length}`, colorExpr });
       }
       idx++;
       continue;
@@ -1224,6 +1288,7 @@ export function parsePineScript(code: string): ParsedPineScript {
         body: firstBlock.stmts,
         resultExpr: firstBlock.lastExpr,
       });
+      const priorConds = [firstCond];
       let j = firstBlock.nextIdx;
 
       while (j < logicalLines.length && logicalLines[j].indent === indent) {
@@ -1232,8 +1297,15 @@ export function parsePineScript(code: string): ParsedPineScript {
         const elseMatch = /^else\b(.*)$/.exec(nextLine);
         if (elifMatch) {
           const cond = elifMatch[1].trim();
-          const b = parseBlockStatements(logicalLines, j + 1, indent + 1, cond);
+          const negPrior = priorConds.map((c) => `not (${c})`).join(' and ');
+          const b = parseBlockStatements(
+            logicalLines,
+            j + 1,
+            indent + 1,
+            `(${negPrior}) and (${cond})`
+          );
           branches.push({ cond, body: b.stmts, resultExpr: b.lastExpr });
+          priorConds.push(cond);
           j = b.nextIdx;
         } else if (elseMatch) {
           const inlineExpr = elseMatch[1].trim();
@@ -1241,7 +1313,8 @@ export function parsePineScript(code: string): ParsedPineScript {
             branches.push({ cond: null, body: [], resultExpr: inlineExpr });
             j++;
           } else {
-            const b = parseBlockStatements(logicalLines, j + 1, indent + 1);
+            const negPrior = priorConds.map((c) => `not (${c})`).join(' and ');
+            const b = parseBlockStatements(logicalLines, j + 1, indent + 1, negPrior);
             branches.push({ cond: null, body: b.stmts, resultExpr: b.lastExpr });
             j = b.nextIdx;
           }
@@ -1426,10 +1499,10 @@ export function parsePineScript(code: string): ParsedPineScript {
     /\b(?:line|box|label|table|linefill|polyline)\.new\s*\(/.test(l.text)
   );
 
-  // Backward compat: if no indicator() header specified overlay and script only renders chart overlays (shapes/candles/drawings), default overlay=true
+  // Backward compat: if no indicator() header specified overlay and script has no visible plots (only shapes/candles/drawings), default overlay=true
   if (
     !overlaySpecified &&
-    plots.length === 0 &&
+    (plots.length === 0 || (hasCanvasPrimitives && hlines.length === 0 && plots.every((p) => p.hidden))) &&
     (shapes.length > 0 || plotCandles.length > 0 || hasCanvasPrimitives)
   ) {
     isMain = true;

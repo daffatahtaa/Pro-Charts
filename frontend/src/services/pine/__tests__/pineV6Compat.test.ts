@@ -339,4 +339,49 @@ plot(x)
       expect(check.ok, `Template "${tpl.label}" failed: ${check.error}`).toBe(true);
     }
   });
+
+  it('renders plot/plotshape/bgcolor inside if/else blocks, positional color arg, and stateful vars (Issue #32)', () => {
+    const code = `//@version=6
+indicator("Conditional Visuals & Stateful Vars", overlay=true)
+
+bullCol = input.color(#089981, "Bull")
+bearCol = color.new(#f23645, 20)
+myCol = close >= open ? bullCol : bearCol
+
+stateVal = 0.0
+if bar_index >= 5
+    stateVal := close
+    bgcolor(color.new(color.green, 85))
+    plotshape(bar_index == 6, title="Six", style=shape.triangleup, location=location.belowbar, color=color.green)
+    plot(close, color.blue)
+else
+    stateVal := open
+    bgcolor(color.new(color.red, 90))
+
+plot(stateVal, myCol, 2)
+`;
+    const bars = make15mCandles(12);
+    const parsed = parsePineScript(code);
+    const rows = executeParsedPine(parsed, bars, []);
+
+    expect(parsed.warnings).toEqual([]);
+    // plot(stateVal, myCol, 2): positional arg 2 recognized as color, not title
+    expect(parsed.plots[1].colorExpr).toBe('myCol');
+    expect(parsed.plots[1].lineWidth).toBe(2);
+
+    // Conditional stateVal & bgcolor
+    expect(rows[2].p1).toBeCloseTo(bars[2].open, 5);
+    expect(rows[6].p1).toBeCloseTo(bars[6].close, 5);
+    expect(rows[2].__bgColor).toBeTruthy();
+    expect(rows[6].__bgColor).toBeTruthy();
+    expect(rows[6].__bgColor).not.toBe(rows[2].__bgColor);
+
+    // Conditional plot(close, color.blue) active on bar >= 5, undefined before bar 5
+    expect(rows[2].p0).toBeUndefined();
+    expect(rows[6].p0).toBeCloseTo(bars[6].close, 5);
+
+    // Conditional plotshape fires strictly on bar 6
+    expect(rows[6].__shapeHits?.s0?.hit).toBe(true);
+    expect(rows[2].__shapeHits?.s0?.hit).toBeUndefined();
+  });
 });
