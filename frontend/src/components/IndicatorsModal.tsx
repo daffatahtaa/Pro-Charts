@@ -230,13 +230,15 @@ export const IndicatorsModal: React.FC = () => {
         .filter((a) => a.name === compiled.name)
         .forEach((a) => removeIndicator(a.id));
 
+      const rev = Date.now();
       addIndicator({
-        id: `${compiled.name}_${Date.now()}`,
+        id: `${compiled.name}_${rev}_${Math.random().toString(36).slice(2, 6)}`,
         name: compiled.name,
         paneId: compiled.isMain ? 'candle_pane' : '',
         isMain: compiled.isMain,
         calcParams: compiled.inputs.map((i) => i.defaultVal),
         visible: true,
+        revision: rev,
       });
 
       showToast('success', `Compiled & added "${compiled.title}" to chart`);

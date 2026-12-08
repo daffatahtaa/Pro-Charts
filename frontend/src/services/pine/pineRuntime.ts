@@ -2099,6 +2099,9 @@ function evalColorSeries(
         return String(v);
       });
     }
+    if (typeof raw === 'string' && raw !== 'na') {
+      return new Array(len).fill(raw);
+    }
   } catch {
     // Fallback to static resolved color
   }
@@ -3735,7 +3738,13 @@ export function executeParsedPine(
         env[st.varName] = new Array(len).fill(initVal);
         continue;
       }
-      env[st.varName] = evalPineExprVector(st.expr, env, ta, funcs, len, false, runtimeHooks);
+      const vec = evalPineExprVector(st.expr, env, ta, funcs, len, false, runtimeHooks);
+      env[st.varName] =
+        isSeriesArray(vec, len) ||
+        (Array.isArray(vec) && (vec as any).__isPineArray) ||
+        (vec && typeof vec === 'object' && !Array.isArray(vec))
+          ? vec
+          : new Array(len).fill(vec);
       continue;
     }
 
@@ -3743,7 +3752,13 @@ export function executeParsedPine(
       if (!env[st.varName] || !isSeriesArray(env[st.varName], len)) {
         env[st.varName] = new Array(len).fill(NaN);
       }
-      env[st.varName] = evalPineExprVector(st.expr, env, ta, funcs, len, false, runtimeHooks);
+      const vec = evalPineExprVector(st.expr, env, ta, funcs, len, false, runtimeHooks);
+      env[st.varName] =
+        isSeriesArray(vec, len) ||
+        (Array.isArray(vec) && (vec as any).__isPineArray) ||
+        (vec && typeof vec === 'object' && !Array.isArray(vec))
+          ? vec
+          : new Array(len).fill(vec);
     }
   }
 
@@ -3788,20 +3803,29 @@ export function executeParsedPine(
         }
         continue;
       }
-      // Pre-allocate top-level non-var numeric assignments so series lookbacks work cleanly
-      if (
-        st.kind === 'assign' &&
-        st.varName &&
-        st.varName !== '__expr_stmt' &&
-        !env[st.varName] &&
-        !(
-          st.expr &&
+      // Pre-allocate top-level non-var assignments/if-blocks/switch-blocks/tuples so series lookbacks work cleanly
+      const ensureSeriesSlot = (vn?: string, expr?: string) => {
+        if (!vn || vn === '__expr_stmt' || vn === '_') return;
+        if (env[vn]) return;
+        if (
+          expr &&
           /^\s*(?:array\.new|map\.new|matrix\.new|table\.new|line\.new|box\.new|label\.new|linefill\.new|polyline\.new|[A-Z]\w*\.new)/.test(
-            st.expr
+            expr
           )
-        )
+        ) {
+          return;
+        }
+        env[vn] = new Array(len).fill(NaN);
+      };
+      if (
+        st.kind === 'assign' ||
+        st.kind === 'reassign' ||
+        st.kind === 'if_block' ||
+        st.kind === 'switch_assign'
       ) {
-        env[st.varName] = new Array(len).fill(NaN);
+        ensureSeriesSlot(st.varName, st.expr);
+      } else if (st.kind === 'tuple_assign' && st.varNames) {
+        for (const vn of st.varNames) ensureSeriesSlot(vn);
       }
       barExecList.push(st);
     }
@@ -3812,14 +3836,14 @@ export function executeParsedPine(
     sharedEnvSeriesRef.keySet = sharedEnvKeySet;
 
     // For heavy nested-loop scripts (e.g. Support/Resistance Channels with loopback 300),
-    // cap bar-by-bar stateful simulation to the most recent 550 bars so 3,000+ bar charts stay instant!
+    // cap bar-by-bar stateful simulation on very long histories (>1200 bars) so charts stay fast.
     const hasHeavyForLoop = barExecList.some(
       (s) =>
         s.kind === 'for_loop' ||
         (s.kind === 'if_block' &&
           s.branches?.some((b) => b.body.some((inner) => inner.kind === 'for_loop')))
     );
-    const startBar = hasHeavyForLoop && len > 550 ? len - 550 : 0;
+    const startBar = hasHeavyForLoop && len > 1200 ? len - 800 : 0;
 
     for (let i = startBar; i < len; i++) {
       currentBarRef.idx = i;
@@ -4092,6 +4116,12 @@ function drawArrowhead(
   ctx.restore();
 }
 
+const forceOverlayPineNames = new Set<string>();
+
+export function hasPineForceOverlay(name: string): boolean {
+  return forceOverlayPineNames.has(name);
+}
+
 /**
  * Registers a compiled Pine Script v4/v5/v6 indicator with KLineCharts v9,
  * combining native `figures` (for Y-axis auto-scaling & legend) with a custom
@@ -4140,6 +4170,17 @@ export function registerSavedPineWithKLine(saved: SavedPineIndicator) {
     });
   });
 
+  // Ensure sub-panes with zero visible plots/hlines (e.g. box/line/plotcandle/bgcolor-only) still get a valid Y-axis range
+  const needsAutoYFigure = !parsed.isMain && figures.length === 0;
+  if (needsAutoYFigure) {
+    figures.push({
+      key: '__auto_y',
+      title: '',
+      type: 'line',
+      styles: () => ({ color: 'transparent', size: 0 }),
+    });
+  }
+
   // Memoization + adaptive live-tick throttling cache so heavy Pine scripts never freeze 60fps chart panning/ticks
   let calcCache: {
     len: number;
@@ -4152,72 +4193,127 @@ export function registerSavedPineWithKLine(saved: SavedPineIndicator) {
     result: PineIndicatorRow[];
   } | null = null;
 
+  const runCachedCalc = (dataList: KLineData[], indicator: any): PineIndicatorRow[] => {
+    try {
+      const len = dataList.length;
+      if (len === 0) return [];
+      const params: PineParamValue[] =
+        Array.isArray(indicator?.calcParams) && indicator.calcParams.length > 0
+          ? indicator.calcParams
+          : parsed.inputs.map((inp) => inp.defaultVal);
+      const firstTs = dataList[0]?.timestamp ?? 0;
+      const lastTs = dataList[len - 1]?.timestamp ?? 0;
+      const lastClose = dataList[len - 1]?.close ?? 0;
+      const paramsKey = JSON.stringify(params);
+      const now = Date.now();
+
+      if (
+        calcCache &&
+        calcCache.len === len &&
+        calcCache.firstTs === firstTs &&
+        calcCache.lastTs === lastTs &&
+        calcCache.paramsKey === paramsKey
+      ) {
+        if (calcCache.lastClose === lastClose) {
+          return calcCache.result;
+        }
+        // Intra-bar live tick throttle for heavy scripts (>20ms): keep UI 60fps!
+        if (calcCache.lastExecMs > 20) {
+          const cooldownMs = Math.min(4000, Math.max(800, calcCache.lastExecMs * 6));
+          if (now - calcCache.lastRunAt < cooldownMs) {
+            return calcCache.result;
+          }
+        }
+      }
+
+      const t0 = performance.now();
+      const result = executeParsedPine(parsed, dataList, params);
+      if (needsAutoYFigure && result.length > 0) {
+        let minY = Infinity;
+        let maxY = -Infinity;
+        const pushVal = (v: unknown) => {
+          if (typeof v === 'number' && Number.isFinite(v)) {
+            if (v < minY) minY = v;
+            if (v > maxY) maxY = v;
+          }
+        };
+        const lastRow = result[result.length - 1];
+        for (const b of lastRow?.__boxes || []) {
+          if (!b.forceOverlay) {
+            pushVal(b.top);
+            pushVal(b.bottom);
+          }
+        }
+        for (const ln of lastRow?.__lines || []) {
+          if (!ln.forceOverlay) {
+            pushVal(ln.y1);
+            pushVal(ln.y2);
+          }
+        }
+        for (const lb of lastRow?.__labels || []) {
+          if (!lb.forceOverlay && lb.yloc !== 'abovebar' && lb.yloc !== 'belowbar') {
+            pushVal(lb.y);
+          }
+        }
+        for (const pl of lastRow?.__polylines || []) {
+          if (!pl.forceOverlay) {
+            for (const pt of pl.points) pushVal(pt.price);
+          }
+        }
+        for (const row of result) {
+          if (row.__plotCandles) {
+            for (const pc of Object.values(row.__plotCandles)) {
+              pushVal(pc.low);
+              pushVal(pc.high);
+            }
+          }
+          for (const p of parsed.plots) {
+            pushVal(row[p.key]);
+          }
+        }
+        if (!Number.isFinite(minY) || !Number.isFinite(maxY)) {
+          minY = 0;
+          maxY = 100;
+        } else if (Math.abs(maxY - minY) < 1e-9) {
+          minY -= 1;
+          maxY += 1;
+        }
+        result[0].__auto_y = minY;
+        result[result.length - 1].__auto_y = maxY;
+      }
+      const lastExecMs = performance.now() - t0;
+      clearPineRuntimeDiagnostic(saved.name);
+      calcCache = {
+        len,
+        firstTs,
+        lastTs,
+        lastClose,
+        paramsKey,
+        lastRunAt: now,
+        lastExecMs,
+        result,
+      };
+      return result;
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      const lineMatch = /^Line\s+(\d+):/.exec(msg);
+      setPineRuntimeDiagnostic(saved.name, {
+        level: 'error',
+        message: msg,
+        line: lineMatch ? Number(lineMatch[1]) : undefined,
+        timestamp: Date.now(),
+      });
+      console.warn(`[PineRuntime] Error in "${saved.title}" (${saved.name}):`, msg);
+      return dataList.map(() => ({}));
+    }
+  };
+
   registerIndicator({
     name: saved.name,
     shortName: saved.shortTitle || saved.title,
     calcParams: parsed.inputs.map((inp) => inp.defaultVal as any),
     figures,
-    calc: (dataList: KLineData[], indicator: any) => {
-      try {
-        const len = dataList.length;
-        if (len === 0) return [];
-        const params: PineParamValue[] =
-          Array.isArray(indicator?.calcParams) && indicator.calcParams.length > 0
-            ? indicator.calcParams
-            : parsed.inputs.map((inp) => inp.defaultVal);
-        const firstTs = dataList[0]?.timestamp ?? 0;
-        const lastTs = dataList[len - 1]?.timestamp ?? 0;
-        const lastClose = dataList[len - 1]?.close ?? 0;
-        const paramsKey = JSON.stringify(params);
-        const now = Date.now();
-
-        if (
-          calcCache &&
-          calcCache.len === len &&
-          calcCache.firstTs === firstTs &&
-          calcCache.lastTs === lastTs &&
-          calcCache.paramsKey === paramsKey
-        ) {
-          if (calcCache.lastClose === lastClose) {
-            return calcCache.result;
-          }
-          // Intra-bar live tick throttle for heavy scripts (>20ms): keep UI 60fps!
-          if (calcCache.lastExecMs > 20) {
-            const cooldownMs = Math.min(4000, Math.max(800, calcCache.lastExecMs * 6));
-            if (now - calcCache.lastRunAt < cooldownMs) {
-              return calcCache.result;
-            }
-          }
-        }
-
-        const t0 = performance.now();
-        const result = executeParsedPine(parsed, dataList, params);
-        const lastExecMs = performance.now() - t0;
-        clearPineRuntimeDiagnostic(saved.name);
-        calcCache = {
-          len,
-          firstTs,
-          lastTs,
-          lastClose,
-          paramsKey,
-          lastRunAt: now,
-          lastExecMs,
-          result,
-        };
-        return result;
-      } catch (err: any) {
-        const msg = err?.message || String(err);
-        const lineMatch = /^Line\s+(\d+):/.exec(msg);
-        setPineRuntimeDiagnostic(saved.name, {
-          level: 'error',
-          message: msg,
-          line: lineMatch ? Number(lineMatch[1]) : undefined,
-          timestamp: Date.now(),
-        });
-        console.warn(`[PineRuntime] Error in "${saved.title}" (${saved.name}):`, msg);
-        return dataList.map(() => ({}));
-      }
-    },
+    calc: runCachedCalc,
     draw: ({ ctx, kLineDataList, bounding, indicator, xAxis, yAxis, visibleRange }: any) => {
       const result: PineIndicatorRow[] = indicator?.result || [];
       if (!result.length || !visibleRange) return false;
@@ -5009,4 +5105,183 @@ export function registerSavedPineWithKLine(saved: SavedPineIndicator) {
       return false; // Let KLineCharts still render hlines & axis labels
     },
   });
+
+  // Companion main-pane overlay renderer when an overlay=false script uses `force_overlay=true` primitives (Issue #32)
+  if (!parsed.isMain && /\bforce_overlay\s*=/.test(saved.code)) {
+    forceOverlayPineNames.add(saved.name);
+    registerIndicator({
+      name: `${saved.name}__FORCE_OVERLAY`,
+      shortName: '',
+      calcParams: parsed.inputs.map((inp) => inp.defaultVal as any),
+      figures: [],
+      calc: runCachedCalc,
+      draw: ({ ctx, kLineDataList, bounding, indicator, xAxis, yAxis, visibleRange }: any) => {
+        const result: PineIndicatorRow[] = indicator?.result || [];
+        if (!result.length || !visibleRange) return false;
+        const lastRow = result[result.length - 1];
+        if (!lastRow) return false;
+
+        const viewLeft = bounding?.left ?? 0;
+        const viewTop = bounding?.top ?? 0;
+        const viewWidth = bounding?.width ?? ctx.canvas.width;
+        const viewRight = viewLeft + viewWidth;
+        const from = Math.max(0, visibleRange.from - 1);
+        const to = Math.min(result.length - 1, visibleRange.to + 1);
+        const barSpace =
+          to > from
+            ? Math.abs(xAxis.convertToPixel(from + 1) - xAxis.convertToPixel(from))
+            : 8;
+
+        const resolveCoordX = (val: number, xloc?: 'bar_index' | 'bar_time'): number => {
+          if (xloc === 'bar_time' || val > 1e11) {
+            const n = kLineDataList.length;
+            if (n === 0) return NaN;
+            let lo = 0;
+            let hi = n - 1;
+            while (lo < hi) {
+              const mid = (lo + hi) >> 1;
+              if (kLineDataList[mid].timestamp < val) lo = mid + 1;
+              else hi = mid;
+            }
+            const idx = lo;
+            const barTs = kLineDataList[idx].timestamp;
+            const prevTs = idx > 0 ? kLineDataList[idx - 1].timestamp : barTs - 60000;
+            const stepMs = Math.max(1000, barTs - prevTs);
+            const frac = Math.max(-1, Math.min(1, (val - barTs) / stepMs));
+            return xAxis.convertToPixel(idx) + frac * barSpace;
+          }
+          return xAxis.convertToPixel(val);
+        };
+
+        ctx.save();
+        for (const b of lastRow.__boxes || []) {
+          if (!b.forceOverlay) continue;
+          const yTop = yAxis.convertToPixel(b.top);
+          const yBot = yAxis.convertToPixel(b.bottom);
+          if (!Number.isFinite(yTop) || !Number.isFinite(yBot)) continue;
+          const xLeftRaw = resolveCoordX(b.left, b.xloc);
+          const xRightRaw = resolveCoordX(b.right, b.xloc);
+          const x1 =
+            b.extend === 'both' || b.extend === 'left'
+              ? viewLeft
+              : Number.isFinite(xLeftRaw)
+              ? xLeftRaw
+              : viewLeft;
+          const x2 =
+            b.extend === 'both' || b.extend === 'right'
+              ? viewRight
+              : Number.isFinite(xRightRaw)
+              ? xRightRaw
+              : viewRight;
+          const rectX = Math.min(x1, x2);
+          const rectW = Math.max(2, Math.abs(x2 - x1));
+          const rectY = Math.min(yTop, yBot);
+          const rectH = Math.max(1, Math.abs(yBot - yTop));
+          if (b.bgcolor) {
+            ctx.fillStyle = b.bgcolor;
+            ctx.fillRect(rectX, rectY, rectW, rectH);
+          }
+          if (b.borderColor && b.borderWidth > 0) {
+            ctx.strokeStyle = b.borderColor;
+            ctx.lineWidth = b.borderWidth;
+            ctx.strokeRect(rectX, rectY, rectW, rectH);
+          }
+          if (b.text && rectW >= 18) {
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillStyle = b.textColor || '#d1d4dc';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(b.text, rectX + rectW / 2, rectY + rectH / 2, rectW - 2);
+          }
+        }
+        for (const ln of lastRow.__lines || []) {
+          if (!ln.forceOverlay || !ln.color) continue;
+          const x1 = resolveCoordX(ln.x1, ln.xloc);
+          const y1 = yAxis.convertToPixel(ln.y1);
+          const x2 = resolveCoordX(ln.x2, ln.xloc);
+          const y2 = yAxis.convertToPixel(ln.y2);
+          if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) continue;
+          ctx.strokeStyle = ln.color;
+          ctx.lineWidth = ln.width;
+          ctx.setLineDash(ln.style === 'dashed' ? [6, 4] : ln.style === 'dotted' ? [2, 3] : []);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        for (const pl of lastRow.__polylines || []) {
+          if (!pl.forceOverlay) continue;
+          const pts: Array<{ x: number; y: number }> = [];
+          for (const v of pl.points) {
+            const px = resolveCoordX(pl.xloc === 'bar_time' ? v.time ?? v.index ?? 0 : v.index ?? v.time ?? 0, pl.xloc);
+            const py = yAxis.convertToPixel(v.price);
+            if (Number.isFinite(px) && Number.isFinite(py)) pts.push({ x: px, y: py });
+          }
+          if (pts.length < 2) continue;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+          if (pl.closed) ctx.closePath();
+          if (pl.fillColor) {
+            ctx.fillStyle = pl.fillColor;
+            ctx.fill();
+          }
+          if (pl.lineColor) {
+            ctx.strokeStyle = pl.lineColor;
+            ctx.lineWidth = pl.lineWidth;
+            ctx.stroke();
+          }
+        }
+        for (const lb of lastRow.__labels || []) {
+          if (!lb.forceOverlay) continue;
+          const lx = resolveCoordX(lb.x, lb.xloc);
+          let ly = yAxis.convertToPixel(lb.y);
+          if (lb.yloc === 'abovebar' || lb.yloc === 'belowbar') {
+            const bar = kLineDataList[Math.max(0, Math.min(kLineDataList.length - 1, Math.round(lb.x)))];
+            if (bar) {
+              ly = lb.yloc === 'abovebar' ? yAxis.convertToPixel(bar.high) - 10 : yAxis.convertToPixel(bar.low) + 10;
+            }
+          }
+          if (!Number.isFinite(lx) || !Number.isFinite(ly)) continue;
+          const txt = lb.text || '';
+          if (!txt) continue;
+          ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "JetBrains Mono", sans-serif';
+          const tw = ctx.measureText(txt).width;
+          if (lb.color) {
+            ctx.fillStyle = lb.color;
+            ctx.fillRect(lx - tw / 2 - 4, ly - 8, tw + 8, 16);
+          }
+          ctx.fillStyle = lb.textColor || '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(txt, lx, ly);
+        }
+        if (lastRow.__tables?.some((t) => t.forceOverlay)) {
+          // Tables with force_overlay render at top-right of candle_pane
+          const tbl = lastRow.__tables.find((t) => t.forceOverlay);
+          if (tbl) {
+            ctx.font = '500 10px -apple-system, BlinkMacSystemFont, "JetBrains Mono", sans-serif';
+            const cells = Object.entries(tbl.cells);
+            let yOff = viewTop + 10;
+            for (const [, c] of cells.slice(0, 8)) {
+              if (!c.text) continue;
+              const w = Math.max(48, ctx.measureText(c.text).width + 12);
+              ctx.fillStyle = c.bgcolor || tbl.bgcolor || 'rgba(19, 23, 34, 0.85)';
+              ctx.fillRect(viewRight - w - 12, yOff, w, 18);
+              ctx.fillStyle = c.textColor || '#d1d4dc';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(c.text, viewRight - w / 2 - 12, yOff + 9);
+              yOff += 20;
+            }
+          }
+        }
+        ctx.restore();
+        return false;
+      },
+    });
+  } else {
+    forceOverlayPineNames.delete(saved.name);
+  }
 }
