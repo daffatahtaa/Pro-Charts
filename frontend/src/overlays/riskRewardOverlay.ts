@@ -35,6 +35,32 @@ export function resolveRiskRewardPrices(
   return { tp: sorted[0], entry: sorted[1], sl: sorted[2] };
 }
 
+/** Default TP/SL distance for single-click placement (Issue #39): 1% of entry. */
+export const DEFAULT_RR_DISTANCE_PCT = 0.01;
+
+export interface RrPoint {
+  dataIndex: number;
+  timestamp?: number;
+  value: number;
+}
+
+/**
+ * Synthesizes the 3 points of a default 1:1 risk:reward position around `entry`
+ * at the clicked bar. resolveRiskRewardPrices sorts them, so point order is irrelevant.
+ */
+export function buildDefaultRRPoints(entry: number, dataIndex: number, timestamp?: number): RrPoint[] {
+  const base = Number.isFinite(entry) && entry > 0 ? entry : 0;
+  const mk = (value: number): RrPoint =>
+    timestamp !== undefined
+      ? { timestamp, dataIndex, value }
+      : { dataIndex, value };
+  return [
+    mk(base),
+    mk(base * (1 + DEFAULT_RR_DISTANCE_PCT)),
+    mk(base * (1 - DEFAULT_RR_DISTANCE_PCT)),
+  ];
+}
+
 function fmtNum(val: number, decimals: number): string {
   return val.toLocaleString('en-US', {
     minimumFractionDigits: decimals,

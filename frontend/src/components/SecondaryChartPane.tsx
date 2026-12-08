@@ -7,6 +7,7 @@ import {
   setOverlayFromPixelConverter,
   setOverlayPixelConverter,
 } from '../overlays';
+import { buildDefaultRRPoints } from '../overlays/riskRewardOverlay';
 import { useChartStore } from '../store/useChartStore';
 import {
   Candle,
@@ -194,6 +195,8 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
 
         if (st.keepDrawingMode && st.activeTool && st.activePaneId === paneId) {
           const toolName = st.activeTool;
+          // Issue #39: RR tools place a complete overlay per click — keep the tool armed
+          if (toolName === 'riskRewardLong' || toolName === 'riskRewardShort') return false;
           window.setTimeout(() => {
             const cur = useChartStore.getState();
             if (
@@ -858,6 +861,8 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       inProgressOverlayIdRef.current = null;
     }
     if (!isActive || !activeTool) return;
+    // Issue #39: RR tools place a complete overlay on chart click — no pre-creation
+    if (activeTool === 'riskRewardLong' || activeTool === 'riskRewardShort') return;
 
     bindPixelConverters();
     const cur = useChartStore.getState();
@@ -893,6 +898,42 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
           } catch {}
           inProgressOverlayIdRef.current = null;
           useChartStore.getState().setActiveTool(null);
+        }
+      }}
+      onClick={(e) => {
+        // Issue #39: single-click placement for Long/Short position tools (default 1:1)
+        const st = useChartStore.getState();
+        if (
+          (st.activeTool === 'riskRewardLong' || st.activeTool === 'riskRewardShort') &&
+          isActive &&
+          chartRef.current &&
+          containerRef.current
+        ) {
+          const rect = containerRef.current.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          try {
+            const res: any = chartRef.current.convertFromPixel([{ x, y }], { paneId: 'candle_pane' });
+            const pt = Array.isArray(res) ? res[0] : res;
+            if (pt && typeof pt.value === 'number' && Number.isFinite(pt.value)) {
+              const events = buildSecondaryOverlayEvents();
+              const points = buildDefaultRRPoints(pt.value, pt.dataIndex, pt.timestamp);
+              const createdId = chartRef.current.createOverlay({
+                name: st.activeTool,
+                mode: (st.ctrlMagnetPressed ? 'strong_magnet' : st.magnetMode) as any,
+                lock: st.drawingsLocked,
+                visible: st.drawingsVisible,
+                points: points as any,
+                ...events,
+              });
+              const ov =
+                typeof createdId === 'string' ? chartRef.current.getOverlayById(createdId) : null;
+              if (ov) {
+                inProgressOverlayIdRef.current = null;
+                events.onDrawEnd?.({ overlay: ov } as any);
+              }
+            }
+          } catch {}
         }
       }}
       className={`relative w-full h-full overflow-hidden ${
