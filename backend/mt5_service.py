@@ -380,7 +380,7 @@ class MT5Service:
         for it: it also lets every other Expert Advisor in that terminal trade."""
         if self.simulated:
             return {"algo_trading_enabled": True, "message": "Simulation mode: Algo Trading is not used."}
-        if not self.connected or not MT5_IMPORTED or mt5 is None:
+        if not self.connected or not MT5_IMPORTED or mt5 is None or not self._terminal_alive():
             return {"algo_trading_enabled": False, "message": OFFLINE_MESSAGE}
 
         if self._algo_trading_on():
@@ -406,6 +406,11 @@ class MT5Service:
             "algo_trading_enabled": False,
             "message": "Could not switch Algo Trading on. Show the MT5 window and press Ctrl+E there.",
         }
+
+    def _terminal_alive(self) -> bool:
+        """False once the terminal has been closed, although `connected` is still set."""
+        with self._lock:
+            return mt5.terminal_info() is not None
 
     def _algo_trading_on(self) -> bool:
         with self._lock:
@@ -1751,6 +1756,8 @@ class MT5Service:
 
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
+                if not self._terminal_alive():
+                    return {"success": False, "retcode": -1, "order_ticket": 0, "message": OFFLINE_MESSAGE}
                 if not self._algo_trading_on():
                     return {"success": False, "retcode": 10027, "order_ticket": 0, "message": ALGO_OFF_MESSAGE}
                 mt5.symbol_select(symbol, True)

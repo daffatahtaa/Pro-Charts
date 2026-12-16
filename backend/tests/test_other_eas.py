@@ -71,6 +71,18 @@ def test_an_order_is_refused_while_algo_trading_is_off(fake, live):
     assert fake.requests == []
 
 
+def test_an_order_after_the_terminal_closed_says_so(fake, live):
+    fake.terminal_info = lambda: None
+    result = live.place_order(ORDER)
+    assert result["success"] is False and "not connected" in result["message"]
+    assert fake.requests == []
+
+
+def test_enabling_algo_trading_after_the_terminal_closed_says_so(fake, live):
+    fake.terminal_info = lambda: None
+    assert "not connected" in live.enable_algo_trading()["message"]
+
+
 def test_orders_carry_the_app_magic_number(fake, live):
     assert live.place_order(ORDER)["success"]
     assert fake.requests[-1]["magic"] == 202611
