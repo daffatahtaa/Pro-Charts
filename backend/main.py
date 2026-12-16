@@ -64,7 +64,6 @@ logger = logging.getLogger("main")
 async def lifespan(app: FastAPI):
     logger.info("Starting Forex Chart Backend Engine...")
     await asyncio.to_thread(mt5_service.initialize)
-    await asyncio.to_thread(cache_service.cleanup_future_mock_candles)
     yield
     logger.info("Shutting down Forex Chart Backend Engine...")
     mt5_service.shutdown()

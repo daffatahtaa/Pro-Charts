@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import shutil
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -22,13 +23,50 @@ class CacheService:
         self._lock = threading.Lock()
         self.db_path = db_path
         self.conn = duckdb.connect(self.db_path)
+        self.candle_cache_enabled = self._migrate_candle_cache()
         self._init_schema()
+
+    def _migrate_candle_cache(self) -> bool:
+        """Candles used to be cached without their broker server. Back the file up and keep
+        that table as ohlcv_candles_legacy, so the schema can create a per-server one.
+        Returns False when that is impossible; the old table is then left as it is, unused."""
+        columns = {
+            row[0]
+            for row in self.conn.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'ohlcv_candles'"
+            ).fetchall()
+        }
+        if not columns or "server" in columns:
+            return True
+        root, ext = os.path.splitext(self.db_path)
+        backup = f"{root}.backup-{time.strftime('%Y%m%d-%H%M%S')}{ext}"
+        try:
+            self.conn.execute("CHECKPOINT")  # all data in the main file, so one copy is complete
+            self.conn.close()
+            try:
+                shutil.copy2(self.db_path, backup)
+            finally:
+                self.conn = duckdb.connect(self.db_path)
+            self.conn.execute("BEGIN")
+            self.conn.execute("DROP INDEX IF EXISTS idx_ohlcv_lookup")  # an indexed table can't be renamed
+            self.conn.execute("ALTER TABLE ohlcv_candles RENAME TO ohlcv_candles_legacy")
+            self.conn.execute("COMMIT")
+        except Exception:
+            try:
+                self.conn.execute("ROLLBACK")
+            except Exception:
+                pass  # no transaction was open
+            logger.exception("Candle cache not migrated: left as it is and not used.")
+            return False
+        logger.info("Candles are now cached per broker server. Old database saved as %s", backup)
+        return True
 
     def _init_schema(self) -> None:
         with self._lock:
             self.conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS ohlcv_candles (
+                    server VARCHAR NOT NULL,
                     symbol VARCHAR NOT NULL,
                     timeframe VARCHAR NOT NULL,
                     timestamp BIGINT NOT NULL,
@@ -38,14 +76,8 @@ class CacheService:
                     close DOUBLE NOT NULL,
                     volume DOUBLE NOT NULL,
                     spread INTEGER DEFAULT 0,
-                    PRIMARY KEY (symbol, timeframe, timestamp)
+                    PRIMARY KEY (server, symbol, timeframe, timestamp)
                 );
-                """
-            )
-            self.conn.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_ohlcv_lookup
-                ON ohlcv_candles (symbol, timeframe, timestamp);
                 """
             )
             self.conn.execute(
@@ -247,25 +279,23 @@ class CacheService:
                 """
             )
 
-    def cleanup_future_mock_candles(self) -> None:
-        if not mt5_service.connected:
-            return
-        latest_broker_ts = mt5_service.get_latest_broker_timestamp_ms()
-        if latest_broker_ts is None:
-            return
-        cutoff = latest_broker_ts + 86400_000
+    def _bypass_cache(self) -> bool:
+        """Simulated data is generated on demand, and a cache that could not be migrated is
+        left alone."""
+        return mt5_service.simulated or not self.candle_cache_enabled
+
+    def _read_server(self, server: str, symbol: str, tf: str) -> str:
+        """Whose candles to serve: the connected server's, or without an account those of the
+        server holding the newest bar of this series. Never a mix of servers."""
+        if server:
+            return server
         with self._lock:
             row = self.conn.execute(
-                "SELECT COUNT(*) FROM ohlcv_candles WHERE timestamp > ?", (cutoff,)
+                "SELECT server FROM ohlcv_candles WHERE symbol = ? AND timeframe = ?"
+                " ORDER BY timestamp DESC, server LIMIT 1",
+                (symbol, tf),
             ).fetchone()
-            polluted = int(row[0]) if row else 0
-            if polluted > 0:
-                self.conn.execute("DELETE FROM ohlcv_candles WHERE timestamp > ?", (cutoff,))
-                logger.info(
-                    "Cleaned %d future/mock candles (> %d) from DuckDB cache.",
-                    polluted,
-                    cutoff,
-                )
+        return row[0] if row else ""
 
     def close(self) -> None:
         with self._lock:
@@ -275,19 +305,36 @@ class CacheService:
                 pass
 
     def get_total_cached_candles(self) -> int:
+        """Bars cached for the connected server (all servers when there is none)."""
+        if not self.candle_cache_enabled:
+            return 0
+        server = mt5_service.current_server()
         with self._lock:
-            row = self.conn.execute("SELECT COUNT(*) FROM ohlcv_candles").fetchone()
+            row = self.conn.execute(
+                "SELECT COUNT(*) FROM ohlcv_candles WHERE ? = '' OR server = ?", (server, server)
+            ).fetchone()
             return int(row[0]) if row else 0
 
     def get_cached_counts_by_symbol(self) -> Dict[str, int]:
+        if not self.candle_cache_enabled:
+            return {}
+        server = mt5_service.current_server()
         with self._lock:
             rows = self.conn.execute(
-                "SELECT symbol, COUNT(*) FROM ohlcv_candles GROUP BY symbol"
+                "SELECT symbol, COUNT(*) FROM ohlcv_candles WHERE ? = '' OR server = ? GROUP BY symbol",
+                (server, server),
             ).fetchall()
             return {r[0]: int(r[1]) for r in rows}
 
-    def upsert_candles(self, symbol: str, tf: str, candles: List[Dict[str, Any]]) -> None:
-        if not candles or mt5_service.simulated:
+    def upsert_candles(
+        self, symbol: str, tf: str, candles: List[Dict[str, Any]], server: Optional[str] = None
+    ) -> None:
+        """Cache candles under the connected broker server. Pass the `server` that was current
+        before fetching them, so bars are dropped if the account moved in between."""
+        if not candles or self._bypass_cache():
+            return
+        current = mt5_service.current_server()
+        if not current or (server is not None and server != current):
             return
         ts_list = [int(c["timestamp"]) for c in candles]
         o_list = [float(c["open"]) for c in candles]
@@ -300,8 +347,8 @@ class CacheService:
             self.conn.execute(
                 """
                 INSERT OR REPLACE INTO ohlcv_candles
-                    (symbol, timeframe, timestamp, open, high, low, close, volume, spread)
-                SELECT ?, ?,
+                    (server, symbol, timeframe, timestamp, open, high, low, close, volume, spread)
+                SELECT ?, ?, ?,
                     unnest(?::BIGINT[]),
                     unnest(?::DOUBLE[]),
                     unnest(?::DOUBLE[]),
@@ -310,7 +357,7 @@ class CacheService:
                     unnest(?::DOUBLE[]),
                     unnest(?::INTEGER[])
                 """,
-                (symbol, tf, ts_list, o_list, h_list, l_list, c_list, v_list, s_list),
+                (current, symbol, tf, ts_list, o_list, h_list, l_list, c_list, v_list, s_list),
             )
 
     def upsert_symbol_metadata(self, spec: Dict[str, Any]) -> None:
@@ -348,13 +395,16 @@ class CacheService:
         tf = norm_tf
         now_ms = int(time.time() * 1000)
 
-        # Simulated data is generated on demand and never written to the cache.
-        if mt5_service.simulated:
+        # Without a cache the source answers directly.
+        if self._bypass_cache():
             if before_ts is None:
-                candles = mt5_service.fetch_latest_candles(symbol, tf, count=limit)
+                candles = mt5_service.fetch_latest_candles(symbol, tf, count=limit)[-limit:]
                 return candles, len(candles) >= min(limit, 50)
-            candles = mt5_service.fetch_candles_before(symbol, tf, int(before_ts), count=limit)
+            candles = mt5_service.fetch_candles_before(symbol, tf, int(before_ts), count=limit)[-limit:]
             return candles, len(candles) > 0
+
+        server = mt5_service.current_server()
+        key = self._read_server(server, symbol, tf)
 
         if before_ts is None:
             # Case A: Initial Load / Latest
@@ -363,9 +413,9 @@ class CacheService:
                     """
                     SELECT MAX(timestamp) AS max_ts, COUNT(*) AS cnt
                     FROM ohlcv_candles
-                    WHERE symbol = ? AND timeframe = ?
+                    WHERE server = ? AND symbol = ? AND timeframe = ?
                     """,
-                    (symbol, tf),
+                    (key, symbol, tf),
                 ).fetchone()
             max_ts = row[0] if row else None
             cnt = int(row[1]) if row else 0
@@ -373,7 +423,7 @@ class CacheService:
             if cnt == 0 or max_ts is None:
                 # Cache Miss: Deep initial batch (10,000 bars)
                 fetched = mt5_service.fetch_latest_candles(symbol, tf, count=max(limit, 10000))
-                self.upsert_candles(symbol, tf, fetched)
+                self.upsert_candles(symbol, tf, fetched, server)
             else:
                 # Cache Hit -> Delta Sync (anchor to broker time when connected)
                 ref_now_ms = mt5_service.get_latest_broker_timestamp_ms() or now_ms
@@ -381,7 +431,7 @@ class CacheService:
                     5000, max(10, int(abs(ref_now_ms - int(max_ts)) / (tf_seconds * 1000)) + 10)
                 )
                 fetched = mt5_service.fetch_latest_candles(symbol, tf, count=bars_to_fetch)
-                self.upsert_candles(symbol, tf, fetched)
+                self.upsert_candles(symbol, tf, fetched, server)
 
             with self._lock:
                 rows = self.conn.execute(
@@ -389,13 +439,13 @@ class CacheService:
                     SELECT timestamp, open, high, low, close, volume, spread
                     FROM (
                         SELECT * FROM ohlcv_candles
-                        WHERE symbol = ? AND timeframe = ?
+                        WHERE server = ? AND symbol = ? AND timeframe = ?
                         ORDER BY timestamp DESC
                         LIMIT ?
                     ) sub
                     ORDER BY timestamp ASC
                     """,
-                    (symbol, tf, limit),
+                    (key, symbol, tf, limit),
                 ).fetchall()
 
             candles = [
@@ -419,13 +469,13 @@ class CacheService:
                 row = self.conn.execute(
                     """
                     SELECT COUNT(*) FROM ohlcv_candles
-                    WHERE symbol = ? AND timeframe = ? AND timestamp < ?
+                    WHERE server = ? AND symbol = ? AND timeframe = ? AND timestamp < ?
                     """,
-                    (symbol, tf, int(before_ts)),
+                    (key, symbol, tf, int(before_ts)),
                 ).fetchone()
                 total_row = self.conn.execute(
-                    "SELECT COUNT(*) FROM ohlcv_candles WHERE symbol = ? AND timeframe = ?",
-                    (symbol, tf),
+                    "SELECT COUNT(*) FROM ohlcv_candles WHERE server = ? AND symbol = ? AND timeframe = ?",
+                    (key, symbol, tf),
                 ).fetchone()
             existing_before = int(row[0]) if row else 0
             total_cached_for_pair = int(total_row[0]) if total_row else 0
@@ -438,7 +488,7 @@ class CacheService:
                     count=max(limit, 5000),
                     offset_pos=total_cached_for_pair,
                 )
-                self.upsert_candles(symbol, tf, fetched)
+                self.upsert_candles(symbol, tf, fetched, server)
 
             with self._lock:
                 rows = self.conn.execute(
@@ -446,13 +496,13 @@ class CacheService:
                     SELECT timestamp, open, high, low, close, volume, spread
                     FROM (
                         SELECT * FROM ohlcv_candles
-                        WHERE symbol = ? AND timeframe = ? AND timestamp < ?
+                        WHERE server = ? AND symbol = ? AND timeframe = ? AND timestamp < ?
                         ORDER BY timestamp DESC
                         LIMIT ?
                     ) sub
                     ORDER BY timestamp ASC
                     """,
-                    (symbol, tf, int(before_ts), limit),
+                    (key, symbol, tf, int(before_ts), limit),
                 ).fetchall()
 
             candles = [
@@ -486,9 +536,12 @@ class CacheService:
         start_ms = max(0, int(center_ts) - int(before_bars) * tf_ms)
         end_ms = min(now_ms, int(center_ts) + int(after_bars) * tf_ms)
 
-        if mt5_service.simulated:
+        if self._bypass_cache():
             candles = mt5_service.fetch_candles_range(symbol, norm_tf, start_ms, end_ms)
             return candles, bool(candles) and candles[-1]["timestamp"] + tf_ms < now_ms
+
+        server = mt5_service.current_server()
+        key = self._read_server(server, symbol, norm_tf)
 
         with self._lock:
             row = self.conn.execute(
@@ -498,9 +551,9 @@ class CacheService:
                     MAX(timestamp) AS max_ts,
                     COUNT(*) AS total_cnt
                 FROM ohlcv_candles
-                WHERE symbol = ? AND timeframe = ? AND timestamp >= ? AND timestamp <= ?
+                WHERE server = ? AND symbol = ? AND timeframe = ? AND timestamp >= ? AND timestamp <= ?
                 """,
-                (center_ts, symbol, norm_tf, start_ms, end_ms),
+                (center_ts, key, symbol, norm_tf, start_ms, end_ms),
             ).fetchone()
 
         before_cnt = int(row[0] or 0) if row else 0
@@ -515,18 +568,18 @@ class CacheService:
         if need_fetch:
             fetched = mt5_service.fetch_candles_range(symbol, norm_tf, start_ms, end_ms)
             if fetched:
-                self.upsert_candles(symbol, norm_tf, fetched)
+                self.upsert_candles(symbol, norm_tf, fetched, server)
 
         with self._lock:
             rows = self.conn.execute(
                 """
                 SELECT timestamp, open, high, low, close, volume, spread
                 FROM ohlcv_candles
-                WHERE symbol = ? AND timeframe = ? AND timestamp >= ? AND timestamp <= ?
+                WHERE server = ? AND symbol = ? AND timeframe = ? AND timestamp >= ? AND timestamp <= ?
                 ORDER BY timestamp ASC
                 LIMIT 5000
                 """,
-                (symbol, norm_tf, start_ms, end_ms),
+                (key, symbol, norm_tf, start_ms, end_ms),
             ).fetchall()
 
         candles = [
@@ -552,22 +605,24 @@ class CacheService:
         tf_ms = tf_seconds * 1000
         now_ms = mt5_service.get_latest_broker_timestamp_ms() or int(time.time() * 1000)
 
+        server = mt5_service.current_server()
         fetched = mt5_service.fetch_earliest_candles(symbol, norm_tf, limit=limit)
-        if mt5_service.simulated:
+        if self._bypass_cache():
             return fetched, bool(fetched) and fetched[-1]["timestamp"] + tf_ms < now_ms
         if fetched:
-            self.upsert_candles(symbol, norm_tf, fetched)
+            self.upsert_candles(symbol, norm_tf, fetched, server)
+        key = self._read_server(server, symbol, norm_tf)
 
         with self._lock:
             rows = self.conn.execute(
                 """
                 SELECT timestamp, open, high, low, close, volume, spread
                 FROM ohlcv_candles
-                WHERE symbol = ? AND timeframe = ?
+                WHERE server = ? AND symbol = ? AND timeframe = ?
                 ORDER BY timestamp ASC
                 LIMIT ?
                 """,
-                (symbol, norm_tf, limit),
+                (key, symbol, norm_tf, limit),
             ).fetchall()
 
         candles = [

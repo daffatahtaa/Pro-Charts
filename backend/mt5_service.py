@@ -557,6 +557,14 @@ class MT5Service:
         """Caller holds self._lock."""
         return self.connected and mt5 is not None and mt5.symbol_info(symbol) is not None
 
+    def current_server(self) -> str:
+        """Broker server the terminal is logged in to, or "" when that is unknown."""
+        with self._lock:
+            if not (self.connected and mt5 is not None):
+                return ""
+            account = mt5.account_info()
+            return str(getattr(account, "server", "") or "") if account else ""
+
     def get_connection_status(self) -> Dict[str, Any]:
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
