@@ -27,6 +27,7 @@ interface NormalizedTrade {
   mode: 'live' | 'paper';
   isPending: boolean;
   orderType: string;
+  source?: 'pro-charts' | 'manual' | 'ea';
   id: string | number;
   symbol: string;
   side: 'BUY' | 'SELL';
@@ -465,6 +466,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
           mode: 'live',
           isPending: false,
           orderType: p.side,
+          source: p.source,
           id: p.ticket,
           symbol: p.symbol,
           side: p.side,
@@ -519,7 +521,8 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
       const sel = openSymbolTrades.filter((t) => selectedTickets.includes(Number(t.id)));
       if (sel.length >= 2) return sel;
     }
-    return openSymbolTrades;
+    // Other EAs' positions only move when the user ticked them in the trading panel.
+    return openSymbolTrades.filter((t) => t.source !== 'ea');
   }, [openSymbolTrades, replay.isActive, bulkScope, selectedTickets]);
   const bulkTargetTradesRef = useRef<NormalizedTrade[]>([]);
   bulkTargetTradesRef.current = bulkTargetTrades;
