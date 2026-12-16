@@ -48,12 +48,12 @@ def test_terminal_offline_never_fakes_a_fill(offline):
 
 
 def test_ticks_endpoint_omits_unavailable_symbols(live):
-    res = TestClient(app_main.app).get(f"/api/mt5/ticks?symbols={MISSING},GOLD")
+    res = TestClient(app_main.app, base_url="http://127.0.0.1").get(f"/api/mt5/ticks?symbols={MISSING},GOLD")
     assert [t["symbol"] for t in res.json()] == ["GOLD"]
 
 
 def test_candles_endpoint_is_empty_for_unavailable_symbols(live):
-    res = TestClient(app_main.app).get(f"/api/mt5/candles?symbol={MISSING}&tf=15m&limit=50")
+    res = TestClient(app_main.app, base_url="http://127.0.0.1").get(f"/api/mt5/candles?symbol={MISSING}&tf=15m&limit=50")
     assert res.json()["candles"] == []
 
 
@@ -63,7 +63,7 @@ def test_simulation_is_labelled(monkeypatch):
 
 
 def test_simulated_candles_are_served_but_never_cached():
-    client = TestClient(app_main.app)
+    client = TestClient(app_main.app, base_url="http://127.0.0.1")
     for url in (
         "/api/mt5/candles?symbol=EURUSD&tf=15m&limit=50",
         "/api/mt5/candles?symbol=EURUSD&tf=15m&limit=50&before_ts=1700000000000",

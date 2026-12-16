@@ -156,7 +156,7 @@ def test_trade_state_and_calc_profit_endpoint_return_valuation_fields(monkeypatc
     ]
     monkeypatch.setattr(app_main, "mt5_service", svc)
 
-    client = TestClient(app_main.app)
+    client = TestClient(app_main.app, base_url="http://127.0.0.1")
 
     state_res = client.get("/api/mt5/trade/state")
     assert state_res.status_code == 200

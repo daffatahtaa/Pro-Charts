@@ -58,10 +58,10 @@ jobs:
       - run: cd frontend && npm ci
       - name: Start stack
         run: |
-          Start-Process -FilePath python -ArgumentList '-m','uvicorn','main:app','--host','0.0.0.0','--port','8000' -WorkingDirectory backend
+          Start-Process -FilePath python -ArgumentList '-m','uvicorn','main:app','--host','127.0.0.1','--port','8000' -WorkingDirectory backend
           Start-Process -FilePath 'npm.cmd' -ArgumentList 'run','dev' -WorkingDirectory frontend
       - name: Smoke test stack
         run: |
-          curl.exe -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8000/api/mt5/status
+          curl.exe -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/api/mt5/status
           curl.exe -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:5173/
-          curl.exe -fsS http://localhost:8000/docs
+          curl.exe -fsS http://127.0.0.1:8000/docs

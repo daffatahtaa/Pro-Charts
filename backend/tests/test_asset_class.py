@@ -56,7 +56,7 @@ def test_user_override_wins(live):
 
 def test_symbol_list_is_paginated(live, fake):
     fake.symbols = {f"S{i:04d}": make_symbol(f"S{i:04d}") for i in range(450)}
-    client = TestClient(app_main.app)
+    client = TestClient(app_main.app, base_url="http://127.0.0.1")
 
     def page(query=""):
         return [s["symbol"] for s in client.get(f"/api/mt5/symbols{query}").json()]

@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from main import app
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://127.0.0.1")
 
 
 def test_alert_roundtrip_sound_repeat_trigger_count():

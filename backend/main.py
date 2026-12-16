@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 
 import config
@@ -50,6 +50,7 @@ from models import (
 )
 from mt5_service import mt5_service, normalize_tf_code, parse_tf_seconds
 from news_service import NewsService
+from security import LOCAL_HOSTS, SameOriginMiddleware
 
 news_service = NewsService(cache_service=cache_service)
 
@@ -64,6 +65,7 @@ logger = logging.getLogger("main")
 async def lifespan(app: FastAPI):
     logger.info("Starting Forex Chart Backend Engine...")
     await asyncio.to_thread(mt5_service.initialize)
+    await asyncio.to_thread(cache_service.migrate_saved_passwords)
     yield
     logger.info("Shutting down Forex Chart Backend Engine...")
     mt5_service.shutdown()
@@ -76,13 +78,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# The frontend reaches the API through its own origin, so no CORS access is granted to anyone.
+app.add_middleware(SameOriginMiddleware)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 
 
 @app.get("/api/mt5/status", response_model=MT5StatusResponse)
@@ -463,15 +461,15 @@ async def login_mt5_account(req: MT5LoginRequest):
         cache_service.upsert_custom_broker_server(
             res.get("company") or final_server, final_server
         )
-        if req.save_account:
-            cache_service.upsert_saved_account(
-                login=req.login,
-                password=password,
-                server=final_server,
-                account_name=res.get("account_name", ""),
-                company=res.get("company", ""),
-                currency=acc_info.get("currency", "USD"),
-            )
+        if req.save_account and not cache_service.upsert_saved_account(
+            login=req.login,
+            password=password,
+            server=final_server,
+            account_name=res.get("account_name", ""),
+            company=res.get("company", ""),
+            currency=acc_info.get("currency", "USD"),
+        ):
+            res["message"] = f"{res.get('message', '')} Password not saved: no system keyring."
     resolved_wl = None
     if res.get("success") and req.watchlist:
         resolved_wl = await asyncio.to_thread(

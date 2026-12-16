@@ -18,6 +18,10 @@ _DATA_DIR = tempfile.mkdtemp(prefix="procharts-tests-")
 os.environ["PROCHARTS_PROVIDER"] = "sim"
 os.environ["PROCHARTS_DATA_DIR"] = _DATA_DIR
 os.environ["MT5_HEADLESS"] = "0"
+# Tests (and the subprocesses they start) never read or write the real credential store.
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
+
+import keyring  # noqa: E402
 
 from main import app  # noqa: E402,F401
 import cache_service as cache_module  # noqa: E402
@@ -25,6 +29,7 @@ import main as app_main  # noqa: E402
 import mt5_service as mt5_module  # noqa: E402
 from cache_service import cache_service  # noqa: E402
 from fake_mt5 import FakeMT5  # noqa: E402
+from memory_keyring import MemoryKeyring  # noqa: E402
 
 
 def _cleanup() -> None:
@@ -40,6 +45,16 @@ def use(monkeypatch, service):
     monkeypatch.setattr(app_main, "mt5_service", service)
     monkeypatch.setattr(cache_module, "mt5_service", service)
     return service
+
+
+@pytest.fixture
+def keyring_store():
+    """A working in-memory keyring for one test."""
+    previous = keyring.get_keyring()
+    store = MemoryKeyring()
+    keyring.set_keyring(store)
+    yield store
+    keyring.set_keyring(previous)
 
 
 @pytest.fixture

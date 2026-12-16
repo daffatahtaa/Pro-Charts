@@ -185,6 +185,12 @@ export const AccountLoginModal: React.FC = () => {
   };
 
   const handleQuickSwitch = async (acc: SavedMT5Account) => {
+    if (!acc.has_saved_password) {
+      setLoginInput(String(acc.login));
+      setServerInput(acc.server);
+      showToast('info', `Enter the password for account #${acc.login}.`);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await api.loginMt5Account({
@@ -600,7 +606,7 @@ export const AccountLoginModal: React.FC = () => {
                 onChange={(e) => setSaveAccount(e.target.checked)}
                 className="accent-[#2962ff]"
               />
-              Save account locally in DuckDB for 1-click switching
+              Save password in the system keychain for 1-click switching
             </label>
 
             <button

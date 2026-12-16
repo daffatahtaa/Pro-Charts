@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import duckdb
 
 import config
+import secrets_store
 from models import DrawingModel, PriceAlertModel
 from mt5_service import mt5_service, normalize_tf_code, parse_tf_seconds
 
@@ -940,7 +941,7 @@ class CacheService:
                 "account_name": r[2] or "",
                 "company": r[3] or "",
                 "currency": r[4] or "USD",
-                "has_saved_password": True,
+                "has_saved_password": self.get_saved_account_password(int(r[0])) is not None,
                 "is_last_active": bool(r[5]),
                 "updated_at": int(r[6]),
             }
@@ -948,6 +949,8 @@ class CacheService:
         ]
 
     def get_saved_account_password(self, login: int) -> Optional[Tuple[str, str]]:
+        """(password, server). The database column only holds a password that an older version
+        saved and that no keyring has taken over yet."""
         with self._lock:
             row = self.conn.execute(
                 "SELECT password, server FROM saved_mt5_accounts WHERE login = ?",
@@ -955,7 +958,8 @@ class CacheService:
             ).fetchone()
         if not row:
             return None
-        return (str(row[0]), str(row[1]))
+        password = secrets_store.load_password(int(login)) or str(row[0])
+        return (password, str(row[1])) if password else None
 
     def upsert_saved_account(
         self,
@@ -965,9 +969,17 @@ class CacheService:
         account_name: str = "",
         company: str = "",
         currency: str = "USD",
-    ) -> None:
+    ) -> bool:
+        """Remember an account. Returns whether its password went into the keyring; if not,
+        nothing new is written down and the user types it again next time."""
+        stored = secrets_store.save_password(int(login), password)
         now_ms = int(time.time() * 1000)
         with self._lock:
+            old = self.conn.execute(
+                "SELECT password FROM saved_mt5_accounts WHERE login = ?", (int(login),)
+            ).fetchone()
+            # Never destroy the only copy of an old, still valid password.
+            keep = password if not stored and old and old[0] == password else ""
             self.conn.execute("UPDATE saved_mt5_accounts SET is_last_active = FALSE")
             self.conn.execute(
                 """
@@ -975,10 +987,26 @@ class CacheService:
                     (login, password, server, account_name, company, currency, is_last_active, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, TRUE, ?)
                 """,
-                (int(login), password, server, account_name, company, currency, now_ms),
+                (int(login), keep, server, account_name, company, currency, now_ms),
             )
+        return stored
+
+    def migrate_saved_passwords(self) -> None:
+        """Move passwords an older version wrote to the database into the keyring. A column is
+        only cleared once the keyring has given the password back."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT login, password FROM saved_mt5_accounts WHERE password <> ''"
+            ).fetchall()
+        for login, password in rows:
+            if secrets_store.save_password(int(login), password):
+                with self._lock:
+                    self.conn.execute(
+                        "UPDATE saved_mt5_accounts SET password = '' WHERE login = ?", (int(login),)
+                    )
 
     def delete_saved_account(self, login: int) -> bool:
+        secrets_store.delete_password(int(login))
         with self._lock:
             self.conn.execute("DELETE FROM saved_mt5_accounts WHERE login = ?", (int(login),))
         return True

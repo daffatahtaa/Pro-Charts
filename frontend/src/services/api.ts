@@ -23,7 +23,8 @@ import {
   WindowStateResponse,
 } from '../types/chart';
 
-const API_BASE = 'http://localhost:8000/api';
+// Same origin as the page: the dev server (or whatever serves the app) forwards to the backend.
+const API_BASE = '/api';
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
