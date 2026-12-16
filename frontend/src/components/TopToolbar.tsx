@@ -599,7 +599,9 @@ export const TopToolbar: React.FC = () => {
           onClick={handleEnableAlgo}
           disabled={enablingAlgo}
           title={
-            algoOn
+            mt5Status?.mode === 'sim'
+              ? 'Simulation: orders stay inside this app'
+              : algoOn
               ? 'Algo Trading is on in MetaTrader 5 (for this app and every other EA)'
               : 'Algo Trading is off. Click to switch it on'
           }
