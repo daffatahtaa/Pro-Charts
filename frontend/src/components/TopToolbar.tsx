@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
+import { feedLabel } from '../utils/feedStatus';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseTradingViewInterval } from '../types/chart';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
@@ -619,7 +620,7 @@ export const TopToolbar: React.FC = () => {
             <WifiOff className="w-3 h-3 text-[#f23645]" />
           )}
           <span className={mt5Status?.connected ? 'text-[#089981]' : 'text-[#f59e0b]'}>
-            {mt5Status?.connected ? 'MT5 LIVE' : 'SIM'}
+            {feedLabel(mt5Status)}
           </span>
         </button>
 

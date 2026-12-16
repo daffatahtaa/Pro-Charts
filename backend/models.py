@@ -47,7 +47,7 @@ class SymbolMetadata(BaseModel):
 
 class MT5StatusResponse(BaseModel):
     connected: bool
-    mode: str = "mt5"  # "mt5" | "mock"
+    mode: str = "mt5"  # "mt5" | "sim" | "offline"
     terminal_company: str = ""
     server: str = ""
     account_login: int = 0

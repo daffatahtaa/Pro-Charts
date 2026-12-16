@@ -304,6 +304,8 @@ MOCK_SYMBOLS: List[Dict[str, Any]] = [
 ]
 MOCK_SYMBOL_MAP: Dict[str, Dict[str, Any]] = {s["symbol"]: s for s in MOCK_SYMBOLS}
 
+OFFLINE_MESSAGE = "MetaTrader 5 is not connected. Nothing was sent to the broker."
+
 
 class MT5Service:
     def __init__(self, provider: Optional[str] = None) -> None:
@@ -339,7 +341,7 @@ class MT5Service:
 
             if not MT5_IMPORTED or mt5 is None:
                 self.connected = False
-                self.last_error_msg = "MetaTrader5 Python package not installed; using mock fallback."
+                self.last_error_msg = "MetaTrader5 Python package not installed."
                 logger.warning(self.last_error_msg)
                 return False
 
@@ -361,12 +363,12 @@ class MT5Service:
                     err = mt5.last_error()
                     self.connected = False
                     self.last_error_msg = f"mt5.initialize() failed: {err}"
-                    logger.warning("%s — Falling back to realistic mock market data.", self.last_error_msg)
+                    logger.warning("%s No live data until MT5 is reachable.", self.last_error_msg)
                     return False
             except Exception as exc:
                 self.connected = False
                 self.last_error_msg = f"MT5 init exception: {exc}"
-                logger.warning("%s — Falling back to realistic mock market data.", self.last_error_msg)
+                logger.warning("%s No live data until MT5 is reachable.", self.last_error_msg)
                 return False
 
         # Auto-disable other chart EAs & auto-enable Algo Trading for WebView IPC
@@ -423,7 +425,7 @@ class MT5Service:
             return {
                 "algo_trading_enabled": True,
                 "removed_eas": removed_eas,
-                "message": "Mock mode: Algo Trading enabled.",
+                "message": "Simulation mode: Algo Trading is not used.",
             }
 
         with self._lock:
@@ -563,10 +565,13 @@ class MT5Service:
                     pass
             self.connected = False
 
-    def _ensure_connected(self) -> bool:
-        if self.connected:
-            return True
-        return False
+    def _offline(self) -> bool:
+        """True when live data is wanted but there is no terminal to get it from."""
+        return not self.simulated and not self.connected
+
+    def _has_live_symbol(self, symbol: str) -> bool:
+        """Caller holds self._lock."""
+        return self.connected and mt5 is not None and mt5.symbol_info(symbol) is not None
 
     def get_connection_status(self) -> Dict[str, Any]:
         with self._lock:
@@ -586,12 +591,12 @@ class MT5Service:
                     }
             return {
                 "connected": False,
-                "mode": "mock",
-                "terminal_company": "Simulated Feed (MT5 Offline)",
-                "server": "Local-Mock-Engine",
+                "mode": "sim" if self.simulated else "offline",
+                "terminal_company": "Simulated feed" if self.simulated else "MetaTrader 5 (offline)",
+                "server": "Simulated" if self.simulated else "",
                 "account_login": 0,
                 "mt5_window_hidden": self.window_hidden,
-                "algo_trading_enabled": True,
+                "algo_trading_enabled": self.simulated,
                 "error": self.last_error_msg,
             }
 
@@ -749,6 +754,8 @@ class MT5Service:
         spec = self.get_symbol_spec(resolved_sym)
         currency = "USD"
         with self._lock:
+            if not self.simulated and not self._has_live_symbol(resolved_sym):
+                return {"symbol": resolved_sym, "profit": None, "currency": currency}
             if self.connected and MT5_IMPORTED and mt5 is not None:
                 acc = mt5.account_info()
                 if acc is not None and getattr(acc, "currency", None):
@@ -836,7 +843,8 @@ class MT5Service:
                     results = (visible_list + hidden_list)[:200]
                     return results
 
-        # Mock fallback
+        if not self.simulated:
+            return []
         for m in MOCK_SYMBOLS:
             if cat_u and cat_u != "all" and m["category"].lower() != cat_u:
                 continue
@@ -887,6 +895,8 @@ class MT5Service:
 
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
+                if not self._has_live_symbol(resolved_sym):
+                    return []
                 mt5.symbol_select(resolved_sym, True)
                 mt5_tf = get_mt5_timeframe(norm_tf)
                 if mt5_tf is not None:
@@ -922,7 +932,8 @@ class MT5Service:
                             time.sleep(0.25)
                     return []
 
-        # Fallback realistic synthetic candles ONLY when MT5 is offline
+        if not self.simulated:
+            return []
         now_sec = int(time.time())
         aligned_now = (now_sec // tf_sec) * tf_sec
         return self._generate_mock_candles(resolved_sym, tf_sec, aligned_now, count)
@@ -944,6 +955,8 @@ class MT5Service:
 
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
+                if not self._has_live_symbol(resolved_sym):
+                    return []
                 mt5.symbol_select(resolved_sym, True)
                 mt5_tf = get_mt5_timeframe(norm_tf)
                 dt_from = datetime.fromtimestamp(
@@ -1001,6 +1014,8 @@ class MT5Service:
                         return [c for c in resampled if c["timestamp"] < before_ts_ms]
                     return []
 
+        if not self.simulated:
+            return []
         end_sec = (int(before_ts_ms // 1000) // tf_sec) * tf_sec - tf_sec
         return self._generate_mock_candles(resolved_sym, tf_sec, end_sec, count)
 
@@ -1017,6 +1032,8 @@ class MT5Service:
 
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
+                if not self._has_live_symbol(resolved_sym):
+                    return []
                 mt5.symbol_select(resolved_sym, True)
                 mt5_tf = get_mt5_timeframe(norm_tf)
                 dt_from = datetime.fromtimestamp(start_ms / 1000.0, tz=timezone.utc)
@@ -1050,7 +1067,8 @@ class MT5Service:
                             time.sleep(0.25)
                     return []
 
-        # Fallback mock candles when MT5 is offline
+        if not self.simulated:
+            return []
         bar_count = min(5000, max(10, int((end_ms - start_ms) // (tf_sec * 1000)) + 1))
         end_sec = (int(end_ms // 1000) // tf_sec) * tf_sec
         return self._generate_mock_candles(resolved_sym, tf_sec, end_sec, bar_count)
@@ -1067,6 +1085,8 @@ class MT5Service:
 
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
+                if not self._has_live_symbol(resolved_sym):
+                    return []
                 mt5.symbol_select(resolved_sym, True)
                 mt5_tf = get_mt5_timeframe(norm_tf)
                 target_mt5_tf = mt5_tf
@@ -1090,7 +1110,9 @@ class MT5Service:
                     # Fallback: pull largest available batch from pos 0
                     return self.fetch_latest_candles(resolved_sym, norm_tf, count=limit)[:limit]
 
-        # Mock fallback starting 90 days ago
+        if not self.simulated:
+            return []
+        # Simulated history starting 90 days ago
         start_sec = int(time.time()) - 90 * 86400
         end_sec = start_sec + limit * tf_sec
         aligned_end = (min(int(time.time()), end_sec) // tf_sec) * tf_sec
@@ -1330,10 +1352,12 @@ class MT5Service:
                         "candle": candle,
                     }
 
-        # Mock live tick simulation
+        if not self.simulated:
+            return None
         return self._generate_mock_live_tick(resolved_sym, norm_tf, tf_sec)
 
-    def get_tick_snapshot(self, symbol: str) -> Dict[str, Any]:
+    def get_tick_snapshot(self, symbol: str) -> Optional[Dict[str, Any]]:
+        """Latest quote for a watchlist row, or None when this symbol has no data."""
         spec = self.get_symbol_spec(symbol)
         digits = spec["digits"]
         point = spec["point"]
@@ -1372,6 +1396,8 @@ class MT5Service:
                         "server_time_ms": int(getattr(tick, "time_msc", int(tick.time) * 1000)),
                     }
 
+        if not self.simulated:
+            return None
         live = self._generate_mock_live_tick(symbol, "15m", 900)
         base = MOCK_SYMBOL_MAP.get(symbol.upper(), {}).get("base_price", live["bid"])
         chg = round(((live["bid"] - base) / base) * 100.0, 2) if base else 0.0
@@ -1705,7 +1731,13 @@ class MT5Service:
 
                 return {"account": account_data, "positions": positions, "orders": orders}
 
-        # Mock mode fallback
+        if not self.simulated:
+            account = {
+                "login": 0, "server": "", "currency": "USD", "balance": 0.0, "equity": 0.0, "margin": 0.0,
+                "free_margin": 0.0, "profit": 0.0, "leverage": 0, "trade_allowed": False,
+            }
+            return {"account": account, "positions": [], "orders": []}
+
         total_pnl = 0.0
         mock_pos_out: List[Dict[str, Any]] = []
         for mp in self._mock_positions:
@@ -1770,7 +1802,7 @@ class MT5Service:
         return {
             "account": {
                 "login": 999999,
-                "server": "Local-Mock-Engine",
+                "server": "Simulated",
                 "currency": "USD",
                 "balance": round(self._mock_balance, 2),
                 "equity": round(self._mock_balance + total_pnl, 2),
@@ -1788,6 +1820,8 @@ class MT5Service:
         side = req.side.upper()
         if side not in ("BUY", "SELL"):
             return {"success": False, "retcode": -1, "order_ticket": 0, "message": f"Invalid side: {req.side}"}
+        if self._offline():
+            return {"success": False, "retcode": -1, "order_ticket": 0, "message": OFFLINE_MESSAGE}
 
         # Ensure Algo Trading is ON automatically before placing live order
         if self.connected and MT5_IMPORTED and mt5 is not None:
@@ -1969,7 +2003,7 @@ class MT5Service:
                 "success": True,
                 "retcode": 10008,
                 "order_ticket": ticket,
-                "message": f"[MOCK] Pending #{ticket} placed ({otype} {vol} {req.symbol} @ {req.entry_price})",
+                "message": f"[SIMULATED] Pending #{ticket} placed ({otype} {vol} {req.symbol} @ {req.entry_price})",
                 "executed_price": float(req.entry_price),
                 "executed_volume": vol,
             }
@@ -1995,7 +2029,7 @@ class MT5Service:
             "success": True,
             "retcode": 10009,
             "order_ticket": ticket,
-            "message": f"[MOCK] Market #{ticket} filled ({side} {vol} {req.symbol} @ {exec_price})",
+            "message": f"[SIMULATED] Market #{ticket} filled ({side} {vol} {req.symbol} @ {exec_price})",
             "executed_price": exec_price,
             "executed_volume": vol,
         }
@@ -2096,10 +2130,12 @@ class MT5Service:
                     item["price_open"] = float(req.price)
                 item["sl"] = float(req.sl)
                 item["tp"] = float(req.tp)
-                return {"success": True, "retcode": 10009, "order_ticket": req.ticket, "message": f"[MOCK] Modified #{req.ticket}"}
+                return {"success": True, "retcode": 10009, "order_ticket": req.ticket, "message": f"[SIMULATED] Modified #{req.ticket}"}
         return {"success": False, "retcode": -1, "order_ticket": req.ticket, "message": f"Ticket #{req.ticket} not found"}
 
     def modify_position_sltp(self, req: ModifyPositionRequest) -> Dict[str, Any]:
+        if self._offline():
+            return {"success": False, "retcode": -1, "order_ticket": req.ticket, "message": OFFLINE_MESSAGE}
         with self._lock:
             return self._modify_one(req)
 
@@ -2127,6 +2163,9 @@ class MT5Service:
         tp: Optional[float],
         expected_symbol: Optional[str] = None,
     ) -> Tuple[bool, List[Dict[str, Any]], str]:
+        if self._offline():
+            results = [{"success": False, "retcode": -1, "order_ticket": t, "message": OFFLINE_MESSAGE} for t in tickets]
+            return False, results, OFFLINE_MESSAGE
         with self._lock:
             resolved_entries: List[Tuple[int, Optional[Dict[str, Any]]]] = []
             for t in tickets:
@@ -2281,20 +2320,27 @@ class MT5Service:
             if p["ticket"] == ticket:
                 self._mock_balance += p.get("profit", 0.0)
                 self._mock_positions.pop(idx)
-                return {"success": True, "retcode": 10009, "order_ticket": ticket, "message": f"[MOCK] Closed #{ticket}"}
+                return {"success": True, "retcode": 10009, "order_ticket": ticket, "message": f"[SIMULATED] Closed #{ticket}"}
         return {"success": False, "retcode": -1, "order_ticket": ticket, "message": f"Position #{ticket} not found"}
 
     def close_position(self, ticket: int) -> Dict[str, Any]:
+        if self._offline():
+            return {"success": False, "retcode": -1, "order_ticket": ticket, "message": OFFLINE_MESSAGE}
         with self._lock:
             return self._close_one(ticket)
 
     def bulk_close_positions(self, tickets: List[int]) -> Tuple[bool, List[Dict[str, Any]], str]:
+        if self._offline():
+            results = [{"success": False, "retcode": -1, "order_ticket": t, "message": OFFLINE_MESSAGE} for t in tickets]
+            return False, results, OFFLINE_MESSAGE
         with self._lock:
             results = [self._close_one(t) for t in tickets]
         ok = sum(1 for r in results if r.get("success"))
         return all(r.get("success") for r in results), results, f"{ok} closed, {len(results) - ok} failed"
 
     def cancel_pending_order(self, ticket: int) -> Dict[str, Any]:
+        if self._offline():
+            return {"success": False, "retcode": -1, "order_ticket": ticket, "message": OFFLINE_MESSAGE}
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
                 request = {
@@ -2329,7 +2375,7 @@ class MT5Service:
         for idx, o in enumerate(self._mock_orders):
             if o["ticket"] == ticket:
                 self._mock_orders.pop(idx)
-                return {"success": True, "retcode": 10009, "order_ticket": ticket, "message": f"[MOCK] Cancelled #{ticket}"}
+                return {"success": True, "retcode": 10009, "order_ticket": ticket, "message": f"[SIMULATED] Cancelled #{ticket}"}
         return {"success": False, "retcode": -1, "order_ticket": ticket, "message": f"Order #{ticket} not found"}
 
 

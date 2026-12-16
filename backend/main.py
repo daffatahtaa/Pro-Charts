@@ -211,6 +211,8 @@ async def get_mt5_ticks(
     for raw_sym in sym_list:
         resolved = await asyncio.to_thread(mt5_service.resolve_broker_symbol, raw_sym)
         snap = await asyncio.to_thread(mt5_service.get_tick_snapshot, resolved)
+        if snap is None:
+            continue  # unavailable: the UI shows a dash
         # Return under the requested key AND resolved symbol is reflected in chart when clicked
         snap["symbol"] = raw_sym
         snapshots.append(TickSnapshot(**snap))
@@ -400,8 +402,10 @@ async def delete_alert(alert_id: str):
 
 @app.get("/api/mt5/brokers", response_model=List[BrokerInfoModel])
 async def get_mt5_brokers(search: str = Query(default="")):
-    data_path = await asyncio.to_thread(mt5_service.get_terminal_data_path)
-    local_servers = await asyncio.to_thread(scan_local_mt5_servers, data_path)
+    local_servers = []
+    if not mt5_service.simulated:  # simulation mode never reads MT5 installations
+        data_path = await asyncio.to_thread(mt5_service.get_terminal_data_path)
+        local_servers = await asyncio.to_thread(scan_local_mt5_servers, data_path)
     custom_servers = cache_service.get_custom_broker_servers()
     saved_accounts = cache_service.get_saved_accounts()
     saved_server_names = [a["server"] for a in saved_accounts if a.get("server")]

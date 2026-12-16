@@ -287,7 +287,7 @@ class CacheService:
             return {r[0]: int(r[1]) for r in rows}
 
     def upsert_candles(self, symbol: str, tf: str, candles: List[Dict[str, Any]]) -> None:
-        if not candles:
+        if not candles or mt5_service.simulated:
             return
         ts_list = [int(c["timestamp"]) for c in candles]
         o_list = [float(c["open"]) for c in candles]
@@ -347,6 +347,14 @@ class CacheService:
         tf_seconds = parse_tf_seconds(norm_tf) or 900
         tf = norm_tf
         now_ms = int(time.time() * 1000)
+
+        # Simulated data is generated on demand and never written to the cache.
+        if mt5_service.simulated:
+            if before_ts is None:
+                candles = mt5_service.fetch_latest_candles(symbol, tf, count=limit)
+                return candles, len(candles) >= min(limit, 50)
+            candles = mt5_service.fetch_candles_before(symbol, tf, int(before_ts), count=limit)
+            return candles, len(candles) > 0
 
         if before_ts is None:
             # Case A: Initial Load / Latest
@@ -478,6 +486,10 @@ class CacheService:
         start_ms = max(0, int(center_ts) - int(before_bars) * tf_ms)
         end_ms = min(now_ms, int(center_ts) + int(after_bars) * tf_ms)
 
+        if mt5_service.simulated:
+            candles = mt5_service.fetch_candles_range(symbol, norm_tf, start_ms, end_ms)
+            return candles, bool(candles) and candles[-1]["timestamp"] + tf_ms < now_ms
+
         with self._lock:
             row = self.conn.execute(
                 """
@@ -541,6 +553,8 @@ class CacheService:
         now_ms = mt5_service.get_latest_broker_timestamp_ms() or int(time.time() * 1000)
 
         fetched = mt5_service.fetch_earliest_candles(symbol, norm_tf, limit=limit)
+        if mt5_service.simulated:
+            return fetched, bool(fetched) and fetched[-1]["timestamp"] + tf_ms < now_ms
         if fetched:
             self.upsert_candles(symbol, norm_tf, fetched)
 

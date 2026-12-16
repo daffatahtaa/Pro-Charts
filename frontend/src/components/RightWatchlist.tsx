@@ -67,6 +67,7 @@ export const RightWatchlist: React.FC = () => {
   } = useChartStore();
 
   const [alertPrice, setAlertPrice] = useState('');
+  const [unavailable, setUnavailable] = useState<Set<string>>(new Set());
   const [alertCond, setAlertCond] = useState<AlertCondition>('CROSSING');
   const [alertNote, setAlertNote] = useState('');
   const [alertSound, setAlertSound] = useState(true);
@@ -101,7 +102,11 @@ export const RightWatchlist: React.FC = () => {
       api
         .getTicks(realSymbols)
         .then((ticks) => {
-          if (!cancelled) setWatchlistTicks(ticks);
+          if (cancelled) return;
+          setWatchlistTicks(ticks);
+          // The backend leaves out symbols without data; an older quote must not stay on screen.
+          const quoted = new Set(ticks.map((t) => t.symbol));
+          setUnavailable(new Set(realSymbols.filter((s) => !quoted.has(s))));
         })
         .catch(() => {});
     };
@@ -371,7 +376,7 @@ export const RightWatchlist: React.FC = () => {
                 }
 
                 const sym = entry;
-                const tick = watchlistTicks[sym];
+                const tick = unavailable.has(sym) ? undefined : watchlistTicks[sym];
                 const isSelected = sym === symbol;
                 const digits = tick?.digits ?? 2;
                 const chg = tick?.change_pct ?? 0;

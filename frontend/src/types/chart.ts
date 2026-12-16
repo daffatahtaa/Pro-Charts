@@ -332,7 +332,7 @@ export interface SymbolInfo {
 
 export interface MT5Status {
   connected: boolean;
-  mode: 'mt5' | 'mock';
+  mode: 'mt5' | 'sim' | 'offline';
   terminal_company: string;
   server: string;
   account_login: number;
