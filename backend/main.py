@@ -45,6 +45,7 @@ from models import (
     SymbolMetadata,
     TickSnapshot,
     TradeResultResponse,
+    UserStatePayload,
     WindowStateRequest,
     WindowStateResponse,
 )
@@ -104,6 +105,17 @@ async def get_mt5_status():
 async def toggle_mt5_window(req: WindowStateRequest):
     res = await asyncio.to_thread(mt5_service.set_terminal_window_hidden, req.hidden)
     return WindowStateResponse(**res)
+
+
+@app.get("/api/state")
+async def get_user_state():
+    return {"items": await asyncio.to_thread(cache_service.get_user_state)}
+
+
+@app.put("/api/state")
+async def put_user_state(payload: UserStatePayload):
+    await asyncio.to_thread(cache_service.set_user_state, payload.items)
+    return {"saved": len(payload.items)}
 
 
 @app.post("/api/mt5/algo")

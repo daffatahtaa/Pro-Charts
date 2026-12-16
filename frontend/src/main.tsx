@@ -1,20 +1,32 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import App from './App';
 import './index.css';
-import { registerCustomOverlays } from './overlays';
-import { initSavedPineIndicators, registerPineContextProvider } from './services/pineEngine';
-import { useChartStore } from './store/useChartStore';
+import { loadUserState, startUserStateSync } from './services/userState';
 
-registerPineContextProvider(() => {
-  const st = useChartStore.getState();
-  return { symbolInfo: st.symbolInfo, timezone: st.timezone };
-});
-registerCustomOverlays();
-initSavedPineIndicators();
+// Stored UI state must be in localStorage before the store and editors read it, so the app's
+// modules are imported only afterwards.
+async function start() {
+  const synced = await loadUserState().catch(() => false);
+  const [{ default: App }, { registerCustomOverlays }, pine, { useChartStore }] = await Promise.all([
+    import('./App'),
+    import('./overlays'),
+    import('./services/pineEngine'),
+    import('./store/useChartStore'),
+  ]);
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+  pine.registerPineContextProvider(() => {
+    const st = useChartStore.getState();
+    return { symbolInfo: st.symbolInfo, timezone: st.timezone };
+  });
+  registerCustomOverlays();
+  pine.initSavedPineIndicators();
+
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+  if (synced) startUserStateSync();
+}
+
+void start();

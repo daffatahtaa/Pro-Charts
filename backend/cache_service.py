@@ -195,6 +195,15 @@ class CacheService:
             )
             self.conn.execute(
                 """
+                CREATE TABLE IF NOT EXISTS user_state (
+                    key VARCHAR PRIMARY KEY,
+                    value VARCHAR NOT NULL,
+                    updated_at BIGINT NOT NULL
+                );
+                """
+            )
+            self.conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS custom_broker_servers (
                     server_name VARCHAR PRIMARY KEY,
                     broker_name VARCHAR NOT NULL,
@@ -1010,6 +1019,21 @@ class CacheService:
         with self._lock:
             self.conn.execute("DELETE FROM saved_mt5_accounts WHERE login = ?", (int(login),))
         return True
+
+    # --- UI state (watchlist, scripts, layout), one row per browser storage key ---
+
+    def get_user_state(self) -> Dict[str, str]:
+        with self._lock:
+            return dict(self.conn.execute("SELECT key, value FROM user_state").fetchall())
+
+    def set_user_state(self, items: Dict[str, str]) -> None:
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            for key, value in items.items():
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO user_state (key, value, updated_at) VALUES (?, ?, ?)",
+                    (key, value, now_ms),
+                )
 
     # --- Custom Broker Servers CRUD ---
 

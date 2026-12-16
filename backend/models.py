@@ -1,5 +1,13 @@
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from typing import Annotated, Any, Dict, List, Optional
+from pydantic import BaseModel, Field, StringConstraints
+
+# What the frontend may keep on the backend: its own `tv_` storage keys, of a bounded size.
+StateKey = Annotated[str, StringConstraints(pattern=r"^tv_[A-Za-z0-9_]{1,64}$")]
+StateValue = Annotated[str, StringConstraints(max_length=2_000_000, strict=True)]
+
+
+class UserStatePayload(BaseModel):
+    items: Dict[StateKey, StateValue] = Field(max_length=100)
 
 
 class CandleItem(BaseModel):
