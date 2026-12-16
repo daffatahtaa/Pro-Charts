@@ -1,5 +1,4 @@
 import ctypes
-import glob
 import logging
 import math
 import os
@@ -287,6 +286,18 @@ MOCK_SYMBOLS: List[Dict[str, Any]] = [
 MOCK_SYMBOL_MAP: Dict[str, Dict[str, Any]] = {s["symbol"]: s for s in MOCK_SYMBOLS}
 
 OFFLINE_MESSAGE = "MetaTrader 5 is not connected. Nothing was sent to the broker."
+ALGO_OFF_MESSAGE = (
+    "Algo Trading is off in MetaTrader 5, so nothing was sent. Switch it on with the ALGO button "
+    "(it also lets every other EA in the terminal trade) or press Ctrl+E in MT5."
+)
+APP_MAGIC = 202611  # magic number of every order this app sends
+
+
+def position_source(magic: int) -> str:
+    """Who opened a position, judging by its magic number."""
+    if magic == APP_MAGIC:
+        return "pro-charts"
+    return "ea" if magic else "manual"
 UNRESOLVED_TTL_SEC = 30.0  # how long a symbol the broker does not have is not looked up again
 
 
@@ -355,14 +366,6 @@ class MT5Service:
                 logger.warning("%s No live data until MT5 is reachable.", self.last_error_msg)
                 return False
 
-        # Auto-disable other chart EAs & auto-enable Algo Trading for WebView IPC
-        if initialized_ok:
-            try:
-                algo_res = self.enable_algo_trading()
-                logger.info("MT5 Auto-Algo: %s", algo_res["message"])
-            except Exception as exc:
-                logger.warning("Failed to auto-enable Algo Trading: %s", exc)
-
         # Auto-Hide MT5 Terminal window on startup when MT5_HEADLESS=1 (default)
         if initialized_ok and os.environ.get("MT5_HEADLESS", "1") == "1":
             try:
@@ -372,56 +375,16 @@ class MT5Service:
                 logger.warning("Failed to auto-hide MT5 window: %s", exc)
         return initialized_ok
 
-    def disable_other_chart_eas(self) -> int:
-        """Hapus/nonaktifkan semua EA lain (<expert>...</expert>) pada chart profile MT5 agar hanya WebView IPC yang bisa trading."""
-        removed = 0
-        if not self.connected or not MT5_IMPORTED or mt5 is None:
-            return 0
-        with self._lock:
-            term = mt5.terminal_info()
-            data_path = getattr(term, "data_path", "") if term else ""
-        if not data_path:
-            return 0
-
-        pattern = os.path.join(data_path, "MQL5", "Profiles", "Charts", "**", "*.chr")
-        expert_re = re.compile(r"<expert>.*?</expert>\s*", re.IGNORECASE | re.DOTALL)
-        for chr_path in glob.glob(pattern, recursive=True):
-            try:
-                raw = open(chr_path, "rb").read()
-                has_bom = raw.startswith(b"\xff\xfe")
-                text = raw[2:].decode("utf-16-le", errors="ignore") if has_bom else raw.decode("utf-16-le", errors="ignore")
-                if "<expert>" in text.lower():
-                    cleaned, count = expert_re.subn("", text)
-                    if count > 0:
-                        out_bytes = (b"\xff\xfe" if has_bom else b"") + cleaned.encode("utf-16-le")
-                        with open(chr_path, "wb") as f:
-                            f.write(out_bytes)
-                        removed += count
-                        logger.info("Removed %d non-WebView EA block(s) from %s", count, chr_path)
-            except Exception as exc:
-                logger.debug("Skipping chart profile %s: %s", chr_path, exc)
-        return removed
-
     def enable_algo_trading(self) -> Dict[str, Any]:
-        """Otomatis aktifkan Algo Trading (Ctrl+E / WM_COMMAND 32851) di MT5 meski dalam mode headless, setelah menonaktifkan EA lain."""
-        removed_eas = self.disable_other_chart_eas()
+        """Switch Algo Trading on (Ctrl+E) in the terminal. Only ever called when the user asks
+        for it: it also lets every other Expert Advisor in that terminal trade."""
+        if self.simulated:
+            return {"algo_trading_enabled": True, "message": "Simulation mode: Algo Trading is not used."}
         if not self.connected or not MT5_IMPORTED or mt5 is None:
-            return {
-                "algo_trading_enabled": True,
-                "removed_eas": removed_eas,
-                "message": "Simulation mode: Algo Trading is not used.",
-            }
+            return {"algo_trading_enabled": False, "message": OFFLINE_MESSAGE}
 
-        with self._lock:
-            term = mt5.terminal_info()
-            already_on = bool(getattr(term, "trade_allowed", False)) if term else False
-
-        if already_on:
-            return {
-                "algo_trading_enabled": True,
-                "removed_eas": removed_eas,
-                "message": f"Algo Trading ON (removed {removed_eas} other chart EA(s)).",
-            }
+        if self._algo_trading_on():
+            return {"algo_trading_enabled": True, "message": "Algo Trading is already on."}
 
         hwnds = _find_mt5_hwnds()
         if os.name == "nt" and hwnds:
@@ -436,28 +399,18 @@ class MT5Service:
                 for hwnd in hwnds:
                     user32.PostMessageW(hwnd, WM_COMMAND, cmd_id, 0)
                 time.sleep(0.45)
-                with self._lock:
-                    term = mt5.terminal_info()
-                    now_on = bool(getattr(term, "trade_allowed", False)) if term else False
-                if now_on:
-                    return {
-                        "algo_trading_enabled": True,
-                        "removed_eas": removed_eas,
-                        "message": f"Algo Trading otomatis diaktifkan (cmd={cmd_id}, removed {removed_eas} other EA(s)).",
-                    }
+                if self._algo_trading_on():
+                    return {"algo_trading_enabled": True, "message": "Algo Trading is on."}
 
+        return {
+            "algo_trading_enabled": False,
+            "message": "Could not switch Algo Trading on. Show the MT5 window and press Ctrl+E there.",
+        }
+
+    def _algo_trading_on(self) -> bool:
         with self._lock:
             term = mt5.terminal_info()
-            final_on = bool(getattr(term, "trade_allowed", False)) if term else False
-        return {
-            "algo_trading_enabled": final_on,
-            "removed_eas": removed_eas,
-            "message": (
-                "Algo Trading ON."
-                if final_on
-                else f"Tidak bisa mengaktifkan Algo Trading otomatis (hwnds={len(hwnds)}). Klik 'MT5 Hidden' lalu tekan Ctrl+E di MT5."
-            ),
-        }
+            return bool(getattr(term, "trade_allowed", False)) if term else False
 
     def set_terminal_window_hidden(self, hidden: bool) -> Dict[str, Any]:
         """
@@ -1255,7 +1208,6 @@ class MT5Service:
 
         if self.window_hidden:
             self.set_terminal_window_hidden(True)
-        self.enable_algo_trading()
 
         return {
             "success": True,
@@ -1624,9 +1576,12 @@ class MT5Service:
                         if tp_val > 0
                         else None
                     )
+                    magic = int(getattr(p, "magic", 0) or 0)
                     positions.append(
                         {
                             "ticket": int(p.ticket),
+                            "magic": magic,
+                            "source": position_source(magic),
                             "symbol": p.symbol,
                             "side": side,
                             "volume": vol,
@@ -1715,6 +1670,8 @@ class MT5Service:
             mp["current_price"] = cur
             mp["profit"] = pnl_val
             out_item = dict(mp)
+            out_item["magic"] = int(mp.get("magic", APP_MAGIC))
+            out_item["source"] = position_source(out_item["magic"])
             sl_val = float(mp.get("sl") or 0.0)
             tp_val = float(mp.get("tp") or 0.0)
             out_item["digits"] = int(spec["digits"])
@@ -1788,16 +1745,10 @@ class MT5Service:
 
         symbol = self.resolve_broker_symbol(req.symbol)
 
-        # Ensure Algo Trading is ON automatically before placing live order
-        if self.connected and MT5_IMPORTED and mt5 is not None:
-            with self._lock:
-                term = mt5.terminal_info()
-                allowed = bool(getattr(term, "trade_allowed", False)) if term else False
-            if not allowed:
-                self.enable_algo_trading()
-
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
+                if not self._algo_trading_on():
+                    return {"success": False, "retcode": 10027, "order_ticket": 0, "message": ALGO_OFF_MESSAGE}
                 mt5.symbol_select(symbol, True)
                 info = mt5.symbol_info(symbol)
                 tick = mt5.symbol_info_tick(symbol)
@@ -1899,7 +1850,7 @@ class MT5Service:
                     "sl": sl_val,
                     "tp": tp_val,
                     "deviation": 20,
-                    "magic": 202611,
+                    "magic": APP_MAGIC,
                     "comment": (req.comment or "TV-Web")[:31],
                     "type_time": mt5.ORDER_TIME_GTC,
                     "type_filling": filling_mode,
@@ -1926,7 +1877,7 @@ class MT5Service:
                     }
 
                 if result.retcode == 10027:
-                    msg = "Algo Trading belum diaktifkan di MT5! Klik tombol 'Algo Trading' (Ctrl+E) di MT5 agar berwarna hijau."
+                    msg = ALGO_OFF_MESSAGE
                 else:
                     msg = f"Order rejected (retcode={result.retcode}): {result.comment}"
 
@@ -2249,7 +2200,7 @@ class MT5Service:
                     "type": close_type,
                     "price": round(close_price, int(info.digits)),
                     "deviation": 20,
-                    "magic": 202611,
+                    "magic": APP_MAGIC,
                     "comment": "TV-Web Close",
                     "type_time": mt5.ORDER_TIME_GTC,
                     "type_filling": filling_mode,
@@ -2294,14 +2245,28 @@ class MT5Service:
         with self._lock:
             return self._close_one(ticket)
 
-    def bulk_close_positions(self, tickets: List[int]) -> Tuple[bool, List[Dict[str, Any]], str]:
+    def _opened_by_other_ea(self, ticket: int) -> bool:
+        """Caller holds self._lock. Simulated positions are all the app's own."""
+        if not (self.connected and mt5 is not None):
+            return False
+        found = mt5.positions_get(ticket=int(ticket))
+        return bool(found) and position_source(int(getattr(found[0], "magic", 0) or 0)) == "ea"
+
+    def bulk_close_positions(
+        self, tickets: List[int], include_external: bool = False
+    ) -> Tuple[bool, List[Dict[str, Any]], str]:
+        """Positions opened by other Expert Advisors stay open unless include_external."""
         if self._offline():
             results = [{"success": False, "retcode": -1, "order_ticket": t, "message": OFFLINE_MESSAGE} for t in tickets]
             return False, results, OFFLINE_MESSAGE
         with self._lock:
-            results = [self._close_one(t) for t in tickets]
+            chosen = [t for t in tickets if include_external or not self._opened_by_other_ea(t)]
+            results = [self._close_one(t) for t in chosen]
         ok = sum(1 for r in results if r.get("success"))
-        return all(r.get("success") for r in results), results, f"{ok} closed, {len(results) - ok} failed"
+        message = f"{ok} closed, {len(results) - ok} failed"
+        if len(chosen) < len(tickets):
+            message += f", {len(tickets) - len(chosen)} left open (opened by other EAs)"
+        return all(r.get("success") for r in results), results, message
 
     def cancel_pending_order(self, ticket: int) -> Dict[str, Any]:
         if self._offline():

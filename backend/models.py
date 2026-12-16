@@ -166,6 +166,8 @@ class PositionItem(BaseModel):
     commission: float = 0.0
     open_time_ms: int
     comment: str = ""
+    magic: int = 0
+    source: str = "manual"  # 'pro-charts' | 'manual' | 'ea'
     digits: Optional[int] = None
     tick_size: Optional[float] = None
     tick_value: Optional[float] = None
@@ -243,6 +245,7 @@ class TradeResultResponse(BaseModel):
 
 class BulkCloseRequest(BaseModel):
     tickets: list[int]
+    include_external: bool = False  # also close positions opened by other EAs
 
 
 class BulkModifyRequest(BaseModel):

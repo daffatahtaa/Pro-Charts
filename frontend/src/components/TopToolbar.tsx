@@ -165,6 +165,15 @@ export const TopToolbar: React.FC = () => {
 
   const handleEnableAlgo = async () => {
     if (enablingAlgo) return;
+    if (
+      !algoOn &&
+      !window.confirm(
+        'Switch Algo Trading on in MetaTrader 5?\n\n' +
+          'Every Expert Advisor attached in the terminal will be able to trade on this account too.'
+      )
+    ) {
+      return;
+    }
     setEnablingAlgo(true);
     try {
       const res = await api.enableAlgoTrading();
@@ -591,8 +600,8 @@ export const TopToolbar: React.FC = () => {
           disabled={enablingAlgo}
           title={
             algoOn
-              ? 'Algo Trading is ON (WebView IPC active, other chart EAs disabled)'
-              : 'Click to automatically enable Algo Trading & disable other chart EAs'
+              ? 'Algo Trading is on in MetaTrader 5 (for this app and every other EA)'
+              : 'Algo Trading is off. Click to switch it on'
           }
           className={`flex items-center gap-1 px-2 h-[24px] rounded border text-[10.5px] font-semibold transition-colors ${
             algoOn

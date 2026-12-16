@@ -153,7 +153,6 @@ export const api = {
 
   enableAlgoTrading(): Promise<{
     algo_trading_enabled: boolean;
-    removed_eas: number;
     message: string;
   }> {
     return fetchJson(`${API_BASE}/mt5/algo`, { method: 'POST' });
@@ -185,11 +184,11 @@ export const api = {
     });
   },
 
-  bulkClosePosition(tickets: number[]): Promise<BulkTradeResult> {
+  bulkClosePosition(tickets: number[], includeExternal = false): Promise<BulkTradeResult> {
     return fetchJson<BulkTradeResult>(`${API_BASE}/mt5/trade/bulk/close`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tickets }),
+      body: JSON.stringify({ tickets, include_external: includeExternal }),
     });
   },
 

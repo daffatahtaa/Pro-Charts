@@ -138,7 +138,9 @@ async def close_trade_position(ticket: int):
 async def bulk_close_trade_positions(req: BulkCloseRequest):
     if not req.tickets:
         raise HTTPException(status_code=400, detail="tickets must not be empty")
-    success, results, message = await asyncio.to_thread(mt5_service.bulk_close_positions, req.tickets)
+    success, results, message = await asyncio.to_thread(
+        mt5_service.bulk_close_positions, req.tickets, req.include_external
+    )
     return BulkResultResponse(success=success, results=results, message=message)
 
 

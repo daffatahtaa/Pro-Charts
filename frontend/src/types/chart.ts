@@ -361,8 +361,12 @@ export interface AccountSummary {
   trade_allowed: boolean;
 }
 
+export type BulkScope = 'all' | 'pair' | 'selected';
+
 export interface PositionItem {
   ticket: number;
+  magic?: number;
+  source?: 'pro-charts' | 'manual' | 'ea';
   symbol: string;
   side: 'BUY' | 'SELL';
   volume: number;
