@@ -268,25 +268,6 @@ def _resample_candles(
     return [buckets[k] for k in sorted(buckets.keys())]
 
 
-def classify_category(symbol: str, path: str = "") -> str:
-    s_upper = symbol.upper()
-    p_upper = (path or "").upper()
-    if any(k in s_upper for k in ("XAU", "XAG", "GOLD", "SILVER", "XPT", "XPD")) or "METAL" in p_upper:
-        return "Metals"
-    if any(k in s_upper for k in ("BTC", "ETH", "SOL", "XRP", "LTC", "DOGE", "ADA")) or "CRYPTO" in p_upper:
-        return "Crypto"
-    if any(k in s_upper for k in ("US30", "US100", "NAS100", "SPX", "US500", "GER40", "DE40", "UK100", "JP225", "HK50", "USTEC", "DJ30")) or "IND" in p_upper or "INDEX" in p_upper:
-        return "Indices"
-    if "FOREX" in p_upper or "FX" in p_upper or "MAJOR" in p_upper or "MINOR" in p_upper or "EXOTIC" in p_upper:
-        return "Forex"
-    # Heuristic for 6-char forex pairs
-    currencies = ("USD", "EUR", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD")
-    clean = s_upper[:6]
-    if len(clean) == 6 and clean[:3] in currencies and clean[3:] in currencies:
-        return "Forex"
-    return "Other"
-
-
 MOCK_SYMBOLS: List[Dict[str, Any]] = [
     {"symbol": "XAUUSD", "description": "Gold vs US Dollar", "digits": 2, "point": 0.01, "category": "Metals", "base_price": 2650.50, "vol": 2.8, "spread": 25},
     {"symbol": "EURUSD", "description": "Euro vs US Dollar", "digits": 5, "point": 0.00001, "category": "Forex", "base_price": 1.08450, "vol": 0.0008, "spread": 10},
@@ -606,20 +587,17 @@ class MT5Service:
     def _mock_valuation_spec(
         self, symbol: str, digits: int, point: float, category: str, base_price: Optional[float] = None
     ) -> Dict[str, Any]:
-        """Realistic per-asset contract/tick valuation specs for mock/offline mode."""
+        """Realistic per-asset contract/tick valuation specs for simulation mode."""
         s_upper = (symbol or "").upper()
-        cat_l = (category or "").lower()
         tick_size = float(point) if point and point > 0 else (10.0 ** (-digits))
-        if cat_l == "metals" or any(k in s_upper for k in ("XAU", "GOLD")):
+        if category == symbols.METALS:
             if "XAG" in s_upper or "SILVER" in s_upper:
                 contract_size = 5000.0
             else:
                 contract_size = 100.0
             tick_value = round(tick_size * contract_size, 8)
             currency_profit = "USD"
-        elif cat_l in ("indices", "crypto") or any(
-            k in s_upper for k in ("US30", "NAS100", "SPX", "BTC", "ETH")
-        ):
+        elif category in (symbols.INDICES, symbols.CRYPTO):
             contract_size = 1.0
             tick_value = round(tick_size * contract_size, 8)
             currency_profit = "USD"
@@ -780,7 +758,7 @@ class MT5Service:
                         "description": info.description or info.name,
                         "digits": int(info.digits),
                         "point": float(info.point),
-                        "category": classify_category(info.name, getattr(info, "path", "")),
+                        "category": symbols.classify_info(info, symbols.user_overrides().get(info.name.upper())),
                         **val_spec,
                     }
             # Fallback mock spec
@@ -797,7 +775,7 @@ class MT5Service:
                     "category": mock["category"],
                     **val_spec,
                 }
-            cat = classify_category(symbol)
+            cat = symbols.classify(symbol)
             val_spec = self._mock_valuation_spec(symbol, 5, 0.00001, cat)
             return {
                 "symbol": symbol,
@@ -820,8 +798,9 @@ class MT5Service:
                     # Prioritize visible symbols in Market Watch first
                     visible_list = []
                     hidden_list = []
+                    overrides = symbols.user_overrides()
                     for s in all_syms:
-                        cat = classify_category(s.name, getattr(s, "path", ""))
+                        cat = symbols.classify_info(s, overrides.get(s.name.upper()))
                         if cat_u and cat_u != "all" and cat.lower() != cat_u:
                             continue
                         if search_u and search_u not in s.name.upper() and search_u not in (s.description or "").upper():
@@ -843,8 +822,7 @@ class MT5Service:
                             visible_list.append(item)
                         else:
                             hidden_list.append(item)
-                    results = (visible_list + hidden_list)[:200]
-                    return results
+                    return visible_list + hidden_list
 
         if not self.simulated:
             return []

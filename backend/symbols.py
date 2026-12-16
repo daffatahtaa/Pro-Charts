@@ -1,6 +1,13 @@
 """Symbol names and asset classes: the one place that interprets what a broker calls things."""
+import json
+import logging
+import os
 import re
-from typing import Any, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
+
+import config
+
+logger = logging.getLogger("symbols")
 
 FOREX, METALS, ENERGY, COMMODITIES, INDICES = "Forex", "Metals", "Oil & Gas", "Commodities", "Indices"
 STOCKS, ETFS, FUTURES, CRYPTO, OTHER = "Stocks", "ETFs", "Futures", "Crypto", "Other"
@@ -54,7 +61,8 @@ _INDEX_NAMES = {
     "US30", "DJ30", "WS30", "US100", "NAS100", "NDX100", "USTEC", "USNDAQ100", "SPX500", "US500",
     "USSPX500", "SP500", "US2000", "GER30", "GER40", "DE30", "DE40", "DAX40", "UK100", "FTSE100",
     "JP225", "JPN225", "HK50", "AUS200", "EU50", "EUSTX50", "STOXX50", "FRA40", "F40", "ESP35",
-    "SWI20", "CHINA50", "CN50", "DXY", "USDX",
+    "SWI20", "CHINA50", "CN50", "DXY", "USDX", "DOW", "NDX", "STOXX", "DAX", "FTSE", "GBR100",
+    "NIKKEI", "ASX200", "HSI",
 }
 _CRYPTO_CODES = {"BTC", "ETH", "SOL", "XRP", "LTC", "DOGE", "ADA", "BNB", "AVAX", "DOT", "BCH", "LINK", "XLM"}
 _CRYPTO_NAMES = {"BITCOIN", "ETHEREUM", "LITECOIN", "RIPPLE", "DOGECOIN", "SOLANA", "CARDANO"}
@@ -157,6 +165,28 @@ def classify_info(info: Any, override: Optional[str] = None) -> str:
     )
 
 
+_overrides: Tuple[Optional[Tuple[str, int]], Dict[str, str]] = (None, {})
+
+
+def user_overrides() -> Dict[str, str]:
+    """{SYMBOL: class} from asset_classes.json in the data directory, re-read when it changes."""
+    global _overrides
+    path = os.path.join(config.DATA_DIR, "asset_classes.json")
+    try:
+        stamp = (path, os.stat(path).st_mtime_ns)
+    except OSError:
+        return {}
+    if _overrides[0] != stamp:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                table = {str(k).upper(): v for k, v in json.load(fh).items()}
+        except (OSError, ValueError, AttributeError) as exc:
+            logger.warning("Ignoring %s: %s", path, exc)
+            table = {}
+        _overrides = (stamp, table)
+    return _overrides[1]
+
+
 # --- Matching ------------------------------------------------------------------------------
 
 def match_symbol(requested: str, symbols: Sequence[Any]) -> Optional[Any]:
@@ -174,7 +204,10 @@ def match_symbol(requested: str, symbols: Sequence[Any]) -> Optional[Any]:
         if group:
             asset_class, aliases = group
             for alias in aliases:
-                yield [s for s in pool if stem_of(s) == alias and classify_info(s) == asset_class]
+                yield [
+                    s for s in pool
+                    if stem_of(s) == alias and classify_info(s, user_overrides().get(s.name.upper())) == asset_class
+                ]
 
     tradable = [s for s in symbols if getattr(s, "trade_mode", 0) != 0]
     for pool in (tradable, symbols):  # view-only records are the last resort

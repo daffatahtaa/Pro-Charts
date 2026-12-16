@@ -32,7 +32,7 @@ class SymbolMetadata(BaseModel):
     description: str
     digits: int
     point: float
-    category: str  # 'Forex' | 'Metals' | 'Indices' | 'Crypto' | 'Other'
+    category: str  # one of symbols.CLASSES, or 'Other'
     cached_bars: int = 0
     bid: Optional[float] = None
     ask: Optional[float] = None

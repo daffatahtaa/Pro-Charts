@@ -10,6 +10,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+import symbols
+
 logger = logging.getLogger(__name__)
 
 MAJOR_CURRENCIES = {"USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD", "CNY"}
@@ -59,8 +61,10 @@ def resolve_symbol_correlations(symbol: str) -> Dict[str, Any]:
             "label": "USD Macro",
         }
 
+    asset_class = symbols.classify(clean)
+
     # Metals (Gold / Silver)
-    if clean.startswith(("XAU", "XAG", "GOLD", "SILVER")):
+    if asset_class == symbols.METALS:
         currencies: List[str] = []
         if len(clean) >= 6 and clean[3:6] in MAJOR_CURRENCIES and clean[3:6] != "USD":
             currencies.append(clean[3:6])
@@ -69,46 +73,47 @@ def resolve_symbol_correlations(symbol: str) -> Dict[str, Any]:
         metal = "Gold" if ("XAU" in clean or "GOLD" in clean) else "Silver"
         return {
             "clean_symbol": clean,
-            "asset_class": "Metals",
+            "asset_class": symbols.METALS,
             "currencies": currencies,
             "drivers": [metal, "Fed / Yields", "DXY"],
             "label": f"{'+'.join(currencies)} + {metal}",
         }
 
     # Oil / Energy
-    if any(k in clean for k in ("USOIL", "UKOIL", "WTI", "BRENT", "XTI", "XBR", "NGAS")):
+    if asset_class == symbols.ENERGY:
         return {
             "clean_symbol": clean,
-            "asset_class": "Commodities",
+            "asset_class": symbols.ENERGY,
             "currencies": ["USD"],
             "drivers": ["Energy", "OPEC", "Inventories"],
             "label": "USD + Energy",
         }
 
-    # Global Equity Indices
-    index_map = [
-        (("US30", "DJ30", "DOW", "WS30", "NAS100", "USTEC", "NDX", "SPX500", "US500", "SP500", "US2000"), ["USD"], "US Indices"),
-        (("GER40", "GER30", "DE40", "DE30", "DAX", "EU50", "STOXX", "FRA40"), ["EUR"], "Eurozone Indices"),
-        (("UK100", "FTSE", "GBR100"), ["GBP"], "UK Indices"),
-        (("JP225", "JPN225", "NIKKEI"), ["JPY"], "Japan Indices"),
-        (("AUS200", "ASX200"), ["AUD"], "Australia Indices"),
-        (("HK50", "HSI", "CN50", "CHINA50"), ["CNY", "USD"], "Asia Indices"),
-    ]
-    for keys, currs, drv in index_map:
-        if any(clean.startswith(k) or k in clean for k in keys):
-            return {
-                "clean_symbol": clean,
-                "asset_class": "Indices",
-                "currencies": currs,
-                "drivers": [drv, "Central Banks"],
-                "label": f"{'+'.join(currs)} ({drv})",
-            }
-
-    # Crypto
-    if clean.startswith(("BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LTC", "AVAX")):
+    # Global Equity Indices: which economy moves them
+    if asset_class == symbols.INDICES:
+        index_regions = [
+            (("GER40", "GER30", "DE40", "DE30", "DAX", "EU50", "STOXX", "FRA40"), ["EUR"], "Eurozone Indices"),
+            (("UK100", "FTSE", "GBR100"), ["GBP"], "UK Indices"),
+            (("JP225", "JPN225", "NIKKEI"), ["JPY"], "Japan Indices"),
+            (("AUS200", "ASX200"), ["AUD"], "Australia Indices"),
+            (("HK50", "HSI", "CN50", "CHINA50"), ["CNY", "USD"], "Asia Indices"),
+        ]
+        currs, drv = next(
+            ((c, d) for keys, c, d in index_regions if clean.startswith(keys)), (["USD"], "US Indices")
+        )
         return {
             "clean_symbol": clean,
-            "asset_class": "Crypto",
+            "asset_class": symbols.INDICES,
+            "currencies": currs,
+            "drivers": [drv, "Central Banks"],
+            "label": f"{'+'.join(currs)} ({drv})",
+        }
+
+    # Crypto
+    if asset_class == symbols.CRYPTO:
+        return {
+            "clean_symbol": clean,
+            "asset_class": symbols.CRYPTO,
             "currencies": ["USD"],
             "drivers": ["Crypto", "Fed / Liquidity"],
             "label": "USD + Crypto",

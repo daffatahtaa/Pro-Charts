@@ -178,8 +178,10 @@ async def calc_trade_profit(req: CalcProfitRequest):
 async def get_mt5_symbols(
     search: str = Query(default="", description="Filter by symbol or description"),
     category: str = Query(default="", description="Filter by category"),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=200, ge=1, le=1000),
 ):
-    symbols = mt5_service.get_symbols(search=search, category=category)
+    symbols = mt5_service.get_symbols(search=search, category=category)[offset : offset + limit]
     cached_counts = cache_service.get_cached_counts_by_symbol()
     result: List[SymbolMetadata] = []
     for s in symbols:

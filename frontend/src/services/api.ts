@@ -54,8 +54,9 @@ export const api = {
     return fetchJson<MT5Status>(`${API_BASE}/mt5/status`);
   },
 
-  getSymbols(search = '', category = ''): Promise<SymbolInfo[]> {
+  getSymbols(search = '', category = '', offset = 0): Promise<SymbolInfo[]> {
     const params = new URLSearchParams();
+    if (offset) params.set('offset', String(offset));
     if (search) params.set('search', search);
     if (category && category !== 'All') params.set('category', category);
     return fetchJson<SymbolInfo[]>(`${API_BASE}/mt5/symbols?${params.toString()}`);

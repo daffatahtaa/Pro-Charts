@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import config
+import symbols
 from cache_service import cache_service
 from mt5_service import MT5_IMPORTED, mt5, mt5_service
 
@@ -48,29 +49,14 @@ def _get_pip_size_fast(symbol: str, sample_price: float) -> float:
         return cached
 
     # Pure deterministic heuristic: 0 MT5 IPC calls and 0 lock contention
-    if any(k in sym_u for k in ("XAU", "GOLD")):
+    asset_class = symbols.classify(symbol)
+    if asset_class == symbols.METALS and any(k in sym_u for k in ("XAU", "GOLD")):
         pip_size = 0.1
-    elif any(k in sym_u for k in ("XAG", "SILVER")):
+    elif asset_class == symbols.METALS and any(k in sym_u for k in ("XAG", "SILVER")):
         pip_size = 0.01
     elif "JPY" in sym_u:
         pip_size = 0.01
-    elif any(
-        k in sym_u
-        for k in (
-            "BTC",
-            "ETH",
-            "US30",
-            "NAS100",
-            "US100",
-            "USTEC",
-            "SPX",
-            "US500",
-            "GER40",
-            "DE40",
-            "UK100",
-            "JP225",
-        )
-    ):
+    elif asset_class in (symbols.INDICES, symbols.CRYPTO):
         pip_size = 1.0
     elif sample_price >= 500.0:
         pip_size = 1.0
