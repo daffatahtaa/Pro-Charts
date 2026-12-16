@@ -6,11 +6,11 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+import config
 from cache_service import cache_service
 from mt5_service import MT5_IMPORTED, mt5, mt5_service
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BACKTESTS_DIR = os.path.join(ROOT_DIR, "backtests")
+BACKTESTS_DIR = config.BACKTESTS_DIR
 
 _SYMBOL_PIP_CACHE: Dict[str, float] = {}
 _MT5_TRADES_CACHE: Dict[str, Any] = {

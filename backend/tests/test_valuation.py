@@ -11,19 +11,7 @@ from mt5_service import MT5Service
 
 
 def _make_mock_service() -> MT5Service:
-    svc = MT5Service.__new__(MT5Service)
-    svc._lock = __import__("threading").RLock()
-    svc.connected = False
-    svc.last_error_msg = None
-    svc._mock_live_state = {}
-    svc._d1_prev_close_cache = {}
-    svc._resolved_symbol_cache = {}
-    svc.window_hidden = False
-    svc._mock_positions = []
-    svc._mock_orders = []
-    svc._mock_balance = 10000.0
-    svc._mock_ticket_seq = 900001
-    return svc
+    return MT5Service(provider="sim")
 
 
 def test_symbol_spec_includes_accurate_valuation_across_asset_classes():

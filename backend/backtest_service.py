@@ -3,11 +3,11 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
+import config
 from cache_service import cache_service
 from models import BacktestSessionSyncRequest
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BACKTESTS_DIR = os.path.join(ROOT_DIR, "backtests")
+BACKTESTS_DIR = config.BACKTESTS_DIR
 
 
 def _fmt_utc(ts_ms: Any) -> str:

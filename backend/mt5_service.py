@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+import config
 from models import ModifyPositionRequest, PlaceOrderRequest
 
 try:
@@ -305,7 +306,12 @@ MOCK_SYMBOL_MAP: Dict[str, Dict[str, Any]] = {s["symbol"]: s for s in MOCK_SYMBO
 
 
 class MT5Service:
-    def __init__(self) -> None:
+    def __init__(self, provider: Optional[str] = None) -> None:
+        # No connect here: importing this module must stay inert. The app lifespan calls initialize().
+        provider = provider or config.PROVIDER
+        if provider == "auto":
+            provider = "mt5" if MT5_IMPORTED else "sim"
+        self.provider = provider
         self._lock = threading.RLock()
         self.connected: bool = False
         self.last_error_msg: Optional[str] = None
@@ -317,11 +323,20 @@ class MT5Service:
         self._mock_orders: List[Dict[str, Any]] = []
         self._mock_balance: float = 10000.0
         self._mock_ticket_seq: int = 900001
-        self.initialize()
+
+    @property
+    def simulated(self) -> bool:
+        return self.provider == "sim"
 
     def initialize(self) -> bool:
         initialized_ok = False
         with self._lock:
+            if self.simulated:
+                self.connected = False
+                self.last_error_msg = None
+                logger.info("Simulation mode: MetaTrader 5 is not used.")
+                return False
+
             if not MT5_IMPORTED or mt5 is None:
                 self.connected = False
                 self.last_error_msg = "MetaTrader5 Python package not installed; using mock fallback."
@@ -465,6 +480,9 @@ class MT5Service:
         for new pairs (like XAUUSDc) never freeze, while completely hiding MT5 from
         the screen, Taskbar, and Alt+Tab.
         """
+        if self.simulated:
+            self.window_hidden = False
+            return {"hidden": False, "hwnd_count": 0, "message": "Simulation mode: there is no MT5 window."}
         hwnds = _find_mt5_hwnds()
         if os.name == "nt" and hwnds:
             user32 = ctypes.windll.user32
@@ -1165,10 +1183,14 @@ class MT5Service:
         current_symbol: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Switch/Login MT5 trading account directly from WebView via mt5.login() / mt5.initialize()."""
-        if not MT5_IMPORTED or mt5 is None:
+        if self.simulated or not MT5_IMPORTED or mt5 is None:
             return {
                 "success": False,
-                "message": "MetaTrader5 package is not installed.",
+                "message": (
+                    "Simulation mode: MT5 login is disabled."
+                    if self.simulated
+                    else "MetaTrader5 package is not installed."
+                ),
                 "account": None,
                 "resolved_symbol": None,
             }

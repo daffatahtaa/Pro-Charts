@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
+import config
 from backtest_service import compute_and_export_backtest
 from broker_catalog import discover_brokers, scan_local_mt5_servers
 from cache_service import cache_service
@@ -62,6 +63,8 @@ logger = logging.getLogger("main")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Forex Chart Backend Engine...")
+    await asyncio.to_thread(mt5_service.initialize)
+    await asyncio.to_thread(cache_service.cleanup_future_mock_candles)
     yield
     logger.info("Shutting down Forex Chart Backend Engine...")
     mt5_service.shutdown()
@@ -655,7 +658,7 @@ async def websocket_stream(websocket: WebSocket):
         recv_task.cancel()
 
 
-SNAPSHOTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "snapshots")
+SNAPSHOTS_DIR = os.path.join(config.DATA_DIR, "snapshots")
 os.makedirs(SNAPSHOTS_DIR, exist_ok=True)
 
 

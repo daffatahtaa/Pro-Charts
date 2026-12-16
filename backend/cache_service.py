@@ -7,13 +7,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import duckdb
 
+import config
 from models import DrawingModel, PriceAlertModel
 from mt5_service import mt5_service, normalize_tf_code, parse_tf_seconds
 
 logger = logging.getLogger("cache_service")
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-DB_PATH = os.path.join(DATA_DIR, "market_cache.duckdb")
+DB_PATH = os.path.join(config.DATA_DIR, "market_cache.duckdb")
 
 
 class CacheService:
@@ -247,10 +247,7 @@ class CacheService:
                 """
             )
 
-        # Clean any polluted future mock candles if MT5 is connected
-        self._cleanup_future_mock_candles()
-
-    def _cleanup_future_mock_candles(self) -> None:
+    def cleanup_future_mock_candles(self) -> None:
         if not mt5_service.connected:
             return
         latest_broker_ts = mt5_service.get_latest_broker_timestamp_ms()

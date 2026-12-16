@@ -1,21 +1,29 @@
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(TESTS_DIR))
+sys.path.insert(0, TESTS_DIR)
 
-# Ruling (ledger): tests import main.py which opens the production duckdb cache file
-# exclusively. When the dev backend is running, the import fails with an IO lock error.
-# Redirect duckdb.connect to :memory: so tests run alongside a live backend.
-# Cost if wrong: any future test needing real cached candle data gets an empty DB.
-import duckdb as _duckdb
+import no_windows  # noqa: E402,F401  (first: nothing below may reach a real window)
 
-_real_connect = _duckdb.connect
-_duckdb.connect = lambda *a, **k: _real_connect(":memory:")
+# Tests never talk to a terminal and never use the real data directory. Both settings are
+# forced, not defaulted, before `main` is imported, because they are read at import time.
+_DATA_DIR = tempfile.mkdtemp(prefix="procharts-tests-")
+os.environ["PROCHARTS_PROVIDER"] = "sim"
+os.environ["PROCHARTS_DATA_DIR"] = _DATA_DIR
+os.environ["MT5_HEADLESS"] = "0"
 
-from main import app  # noqa: E402
-from mt5_service import mt5_service  # noqa: E402
+from main import app  # noqa: E402,F401
+from cache_service import cache_service  # noqa: E402
 
-# Ruling (ledger): the test machine has a REAL MT5 terminal connected
-# (Exness-MT5Real25, live account). Without this, trade tests run the live
-# branch and could place real orders. Force mock mode for all tests.
-mt5_service.connected = False
+
+def _cleanup() -> None:
+    cache_service.close()
+    shutil.rmtree(_DATA_DIR, ignore_errors=True)
+
+
+atexit.register(_cleanup)
