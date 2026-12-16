@@ -510,6 +510,10 @@ class MT5Service:
         """Caller holds self._lock."""
         return self.connected and mt5 is not None and mt5.symbol_info(symbol) is not None
 
+    def _sim_offers(self, symbol: str) -> bool:
+        """Simulation mode invents prices for its own symbol list only."""
+        return self.simulated and symbol.upper() in MOCK_SYMBOL_MAP
+
     def current_server(self) -> str:
         """Broker server the terminal is logged in to, or "" when that is unknown."""
         with self._lock:
@@ -874,7 +878,7 @@ class MT5Service:
                             time.sleep(0.25)
                     return []
 
-        if not self.simulated:
+        if not self._sim_offers(resolved_sym):
             return []
         now_sec = int(time.time())
         aligned_now = (now_sec // tf_sec) * tf_sec
@@ -956,7 +960,7 @@ class MT5Service:
                         return [c for c in resampled if c["timestamp"] < before_ts_ms]
                     return []
 
-        if not self.simulated:
+        if not self._sim_offers(resolved_sym):
             return []
         end_sec = (int(before_ts_ms // 1000) // tf_sec) * tf_sec - tf_sec
         return self._generate_mock_candles(resolved_sym, tf_sec, end_sec, count)
@@ -1009,7 +1013,7 @@ class MT5Service:
                             time.sleep(0.25)
                     return []
 
-        if not self.simulated:
+        if not self._sim_offers(resolved_sym):
             return []
         bar_count = min(5000, max(10, int((end_ms - start_ms) // (tf_sec * 1000)) + 1))
         end_sec = (int(end_ms // 1000) // tf_sec) * tf_sec
@@ -1052,7 +1056,7 @@ class MT5Service:
                     # Fallback: pull largest available batch from pos 0
                     return self.fetch_latest_candles(resolved_sym, norm_tf, count=limit)[:limit]
 
-        if not self.simulated:
+        if not self._sim_offers(resolved_sym):
             return []
         # Simulated history starting 90 days ago
         start_sec = int(time.time()) - 90 * 86400
@@ -1267,7 +1271,7 @@ class MT5Service:
                         "candle": candle,
                     }
 
-        if not self.simulated:
+        if not self._sim_offers(resolved_sym):
             return None
         return self._generate_mock_live_tick(resolved_sym, norm_tf, tf_sec)
 
@@ -1311,7 +1315,7 @@ class MT5Service:
                         "server_time_ms": int(getattr(tick, "time_msc", int(tick.time) * 1000)),
                     }
 
-        if not self.simulated:
+        if not self._sim_offers(symbol):
             return None
         live = self._generate_mock_live_tick(symbol, "15m", 900)
         base = MOCK_SYMBOL_MAP.get(symbol.upper(), {}).get("base_price", live["bid"])
@@ -1889,6 +1893,9 @@ class MT5Service:
                 }
 
         # Mock order execution fallback
+        if not self._sim_offers(req.symbol):
+            message = f"[SIMULATED] The simulated feed does not offer {req.symbol}."
+            return {"success": False, "retcode": -1, "order_ticket": 0, "message": message}
         snap = self._generate_mock_live_tick(req.symbol, "15m", 900)
         vol = round(float(req.volume if req.volume and req.volume > 0 else 0.01), 2)
         ticket = self._mock_ticket_seq

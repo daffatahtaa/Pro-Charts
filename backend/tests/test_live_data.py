@@ -57,6 +57,14 @@ def test_candles_endpoint_is_empty_for_unavailable_symbols(live):
     assert res.json()["candles"] == []
 
 
+def test_simulation_has_no_data_for_symbols_it_does_not_offer(monkeypatch):
+    service = use(monkeypatch, MT5Service(provider="sim"))
+    assert_no_prices(service, "XAUUSDc")
+    order = service.place_order(PlaceOrderRequest(symbol="XAUUSDc", side="BUY", volume=0.01))
+    assert order["success"] is False
+    assert service.get_live_tick_and_candle("EURUSD", "15m")["bid"] > 0
+
+
 def test_simulation_is_labelled(monkeypatch):
     status = use(monkeypatch, MT5Service(provider="sim")).get_connection_status()
     assert status["mode"] == "sim" and status["server"] == "Simulated"
