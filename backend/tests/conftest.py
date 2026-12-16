@@ -4,6 +4,8 @@ import shutil
 import sys
 import tempfile
 
+import pytest
+
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(TESTS_DIR))
 sys.path.insert(0, TESTS_DIR)
@@ -18,7 +20,11 @@ os.environ["PROCHARTS_DATA_DIR"] = _DATA_DIR
 os.environ["MT5_HEADLESS"] = "0"
 
 from main import app  # noqa: E402,F401
+import cache_service as cache_module  # noqa: E402
+import main as app_main  # noqa: E402
+import mt5_service as mt5_module  # noqa: E402
 from cache_service import cache_service  # noqa: E402
+from fake_mt5 import FakeMT5  # noqa: E402
 
 
 def _cleanup() -> None:
@@ -27,3 +33,34 @@ def _cleanup() -> None:
 
 
 atexit.register(_cleanup)
+
+
+def use(monkeypatch, service):
+    """Point the API and the cache at `service` for one test."""
+    monkeypatch.setattr(app_main, "mt5_service", service)
+    monkeypatch.setattr(cache_module, "mt5_service", service)
+    return service
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    fake = FakeMT5()
+    monkeypatch.setattr(mt5_module, "mt5", fake)
+    monkeypatch.setattr(mt5_module, "MT5_IMPORTED", True)
+    monkeypatch.setattr(mt5_module, "_find_mt5_hwnds", lambda: [])
+    return fake
+
+
+@pytest.fixture
+def live(fake, monkeypatch):
+    service = mt5_module.MT5Service(provider="mt5")
+    assert service.initialize()
+    return use(monkeypatch, service)
+
+
+@pytest.fixture
+def offline(fake, monkeypatch):
+    fake.initialize = lambda *a, **k: False
+    service = mt5_module.MT5Service(provider="mt5")
+    assert not service.initialize()
+    return use(monkeypatch, service)

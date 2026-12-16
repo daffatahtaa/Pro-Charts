@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 import config
+import symbols
 from models import ModifyPositionRequest, PlaceOrderRequest
 
 try:
@@ -305,6 +306,7 @@ MOCK_SYMBOLS: List[Dict[str, Any]] = [
 MOCK_SYMBOL_MAP: Dict[str, Dict[str, Any]] = {s["symbol"]: s for s in MOCK_SYMBOLS}
 
 OFFLINE_MESSAGE = "MetaTrader 5 is not connected. Nothing was sent to the broker."
+UNRESOLVED_TTL_SEC = 30.0  # how long a symbol the broker does not have is not looked up again
 
 
 class MT5Service:
@@ -320,6 +322,7 @@ class MT5Service:
         self._mock_live_state: Dict[str, Dict[str, Any]] = {}
         self._d1_prev_close_cache: Dict[str, Tuple[float, float]] = {}
         self._resolved_symbol_cache: Dict[str, str] = {}
+        self._unresolved_at: Dict[str, float] = {}
         self.window_hidden: bool = False
         self._mock_positions: List[Dict[str, Any]] = []
         self._mock_orders: List[Dict[str, Any]] = []
@@ -1123,7 +1126,8 @@ class MT5Service:
         with self._lock:
             if not self.connected or not MT5_IMPORTED or mt5 is None:
                 return None
-            for sym in ("EURUSD", "XAUUSD", "GBPUSD", "USDJPY"):
+            for name in ("EURUSD", "XAUUSD", "GBPUSD", "USDJPY"):
+                sym = self.resolve_broker_symbol(name)
                 mt5.symbol_select(sym, True)
                 rates = mt5.copy_rates_from_pos(sym, mt5.TIMEFRAME_M15, 0, 1)
                 if rates is not None and len(rates) > 0:
@@ -1138,54 +1142,26 @@ class MT5Service:
         return ""
 
     def resolve_broker_symbol(self, requested_symbol: str) -> str:
-        """
-        Auto-resolve broker symbol suffix (e.g. XAUUSD -> XAUUSDc / XAUUSDm / XAUUSD.raw),
-        ensuring trade_mode != 0 (skipping disabled view-only symbols on Cent/Raw accounts).
-        """
-        if not requested_symbol:
-            return requested_symbol
-        if not self.connected or not MT5_IMPORTED or mt5 is None:
+        """The broker's name for a symbol (suffix or alias), or the input unchanged if it has none."""
+        if not requested_symbol or not self.connected or mt5 is None:
             return requested_symbol
         cached = self._resolved_symbol_cache.get(requested_symbol)
         if cached:
             return cached
+        missed_at = self._unresolved_at.get(requested_symbol)
+        if missed_at is not None and time.monotonic() - missed_at < UNRESOLVED_TTL_SEC:
+            return requested_symbol
         with self._lock:
             info = mt5.symbol_info(requested_symbol)
-            if info is not None and int(getattr(info, "trade_mode", 0)) != 0:
-                mt5.symbol_select(requested_symbol, True)
-                self._resolved_symbol_cache[requested_symbol] = info.name
-                return info.name
-
-            # Strip common suffixes to get base root (e.g. XAUUSDc / XAUUSDm -> XAUUSD)
-            base = re.sub(r"(\.[a-zA-Z0-9]+|[mcMC]|pro|raw|ecn|_i)$", "", requested_symbol)
-            base_u = base.upper()
-            all_syms = mt5.symbols_get() or []
-
-            # Priority 1: exact match on base with trade_mode != 0
-            for s in all_syms:
-                if s.name.upper() == base_u and int(getattr(s, "trade_mode", 0)) != 0:
-                    mt5.symbol_select(s.name, True)
-                    self._resolved_symbol_cache[requested_symbol] = s.name
-                    return s.name
-
-            # Priority 2: starts with base AND trade_mode != 0 (visible in Market Watch first, then shortest)
-            candidates = [
-                s
-                for s in all_syms
-                if s.name.upper().startswith(base_u) and int(getattr(s, "trade_mode", 0)) != 0
-            ]
-            if candidates:
-                candidates.sort(key=lambda s: (not bool(getattr(s, "visible", False)), len(s.name)))
-                mt5.symbol_select(candidates[0].name, True)
-                self._resolved_symbol_cache[requested_symbol] = candidates[0].name
-                return candidates[0].name
-
-            # Fallback: if exact symbol exists even with trade_mode == 0
-            if info is not None:
-                mt5.symbol_select(info.name, True)
-                self._resolved_symbol_cache[requested_symbol] = info.name
-                return info.name
-        return requested_symbol
+            if info is None or int(getattr(info, "trade_mode", 0)) == 0:
+                # Also covers cent accounts whose plain name is view-only.
+                info = symbols.match_symbol(requested_symbol, mt5.symbols_get() or []) or info
+            if info is None:
+                self._unresolved_at[requested_symbol] = time.monotonic()
+                return requested_symbol
+            mt5.symbol_select(info.name, True)
+            self._resolved_symbol_cache[requested_symbol] = info.name
+            return info.name
 
     def resolve_watchlist_symbols(self, symbols: List[str]) -> List[str]:
         out: List[str] = []
@@ -1268,6 +1244,7 @@ class MT5Service:
             self.last_error_msg = None
             self._d1_prev_close_cache.clear()
             self._resolved_symbol_cache.clear()
+            self._unresolved_at.clear()
             acc = mt5.account_info()
             term = mt5.terminal_info()
 
@@ -1823,6 +1800,8 @@ class MT5Service:
         if self._offline():
             return {"success": False, "retcode": -1, "order_ticket": 0, "message": OFFLINE_MESSAGE}
 
+        symbol = self.resolve_broker_symbol(req.symbol)
+
         # Ensure Algo Trading is ON automatically before placing live order
         if self.connected and MT5_IMPORTED and mt5 is not None:
             with self._lock:
@@ -1833,16 +1812,16 @@ class MT5Service:
 
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
-                mt5.symbol_select(req.symbol, True)
-                info = mt5.symbol_info(req.symbol)
-                tick = mt5.symbol_info_tick(req.symbol)
+                mt5.symbol_select(symbol, True)
+                info = mt5.symbol_info(symbol)
+                tick = mt5.symbol_info_tick(symbol)
                 acc = mt5.account_info()
                 if info is None or tick is None:
                     return {
                         "success": False,
                         "retcode": -1,
                         "order_ticket": 0,
-                        "message": f"Symbol {req.symbol} not available in MT5.",
+                        "message": f"Symbol {symbol} not available in MT5.",
                     }
 
                 digits = int(info.digits)
@@ -1927,7 +1906,7 @@ class MT5Service:
                 filling_mode = self._get_filling_mode(info)
                 request = {
                     "action": action,
-                    "symbol": req.symbol,
+                    "symbol": symbol,
                     "volume": float(volume),
                     "type": order_type,
                     "price": round(float(price), digits),
@@ -1955,7 +1934,7 @@ class MT5Service:
                         "success": True,
                         "retcode": int(result.retcode),
                         "order_ticket": int(result.order),
-                        "message": f"Order #{result.order} executed ({side} {volume} {req.symbol} @ {result.price or price})",
+                        "message": f"Order #{result.order} executed ({side} {volume} {symbol} @ {result.price or price})",
                         "executed_price": float(result.price or price),
                         "executed_volume": float(result.volume or volume),
                     }

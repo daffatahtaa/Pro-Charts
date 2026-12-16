@@ -2,45 +2,13 @@
 import pytest
 from fastapi.testclient import TestClient
 
-import cache_service as cache_module
 import main as app_main
-import mt5_service as mt5_module
-from fake_mt5 import FakeMT5
+from conftest import use
 from models import ModifyPositionRequest, PlaceOrderRequest
 from mt5_service import MT5Service
 
 # The fake broker does not offer EURUSD under any name.
 MISSING = "EURUSD"
-
-
-def use(monkeypatch, service):
-    monkeypatch.setattr(app_main, "mt5_service", service)
-    monkeypatch.setattr(cache_module, "mt5_service", service)
-    return service
-
-
-@pytest.fixture
-def fake(monkeypatch):
-    fake = FakeMT5()
-    monkeypatch.setattr(mt5_module, "mt5", fake)
-    monkeypatch.setattr(mt5_module, "MT5_IMPORTED", True)
-    monkeypatch.setattr(mt5_module, "_find_mt5_hwnds", lambda: [])
-    return fake
-
-
-@pytest.fixture
-def live(fake, monkeypatch):
-    service = MT5Service(provider="mt5")
-    assert service.initialize()
-    return use(monkeypatch, service)
-
-
-@pytest.fixture
-def offline(fake, monkeypatch):
-    fake.initialize = lambda *a, **k: False
-    service = MT5Service(provider="mt5")
-    assert not service.initialize()
-    return use(monkeypatch, service)
 
 
 def assert_no_prices(service, symbol):
