@@ -315,6 +315,7 @@ class MT5Service:
         self._d1_prev_close_cache: Dict[str, Tuple[float, float]] = {}
         self._resolved_symbol_cache: Dict[str, str] = {}
         self._unresolved_at: Dict[str, float] = {}
+        self._cached_account: Optional[Tuple[int, str]] = None  # whose names and closes are cached
         self.window_hidden: bool = False
         self._mock_positions: List[Dict[str, Any]] = []
         self._mock_orders: List[Dict[str, Any]] = []
@@ -1093,13 +1094,14 @@ class MT5Service:
         """The broker's name for a symbol (suffix or alias), or the input unchanged if it has none."""
         if not requested_symbol or not self.connected or mt5 is None:
             return requested_symbol
-        cached = self._resolved_symbol_cache.get(requested_symbol)
-        if cached:
-            return cached
-        missed_at = self._unresolved_at.get(requested_symbol)
-        if missed_at is not None and time.monotonic() - missed_at < UNRESOLVED_TTL_SEC:
-            return requested_symbol
         with self._lock:
+            self._forget_other_account()
+            cached = self._resolved_symbol_cache.get(requested_symbol)
+            if cached:
+                return cached
+            missed_at = self._unresolved_at.get(requested_symbol)
+            if missed_at is not None and time.monotonic() - missed_at < UNRESOLVED_TTL_SEC:
+                return requested_symbol
             info = mt5.symbol_info(requested_symbol)
             if info is None or int(getattr(info, "trade_mode", 0)) == 0:
                 # Also covers cent accounts whose plain name is view-only.
@@ -1110,6 +1112,19 @@ class MT5Service:
             mt5.symbol_select(info.name, True)
             self._resolved_symbol_cache[requested_symbol] = info.name
             return info.name
+
+    def _forget_other_account(self) -> None:
+        """Caller holds self._lock. Symbol names and previous closes belong to one account, and the
+        user can switch accounts in the terminal without going through this app."""
+        account = mt5.account_info()
+        if account is None:
+            return
+        current = (getattr(account, "login", 0), getattr(account, "server", ""))
+        if current != self._cached_account:
+            self._cached_account = current
+            self._resolved_symbol_cache.clear()
+            self._unresolved_at.clear()
+            self._d1_prev_close_cache.clear()
 
     def resolve_watchlist_symbols(self, symbols: List[str]) -> List[str]:
         out: List[str] = []

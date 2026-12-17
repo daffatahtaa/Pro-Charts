@@ -1,6 +1,8 @@
 """Broker symbol matching: aliases and suffixes, never a different instrument."""
 import pytest
+from fastapi.testclient import TestClient
 
+import main as app_main
 from fake_mt5 import broker_symbols, make_symbol
 from models import PlaceOrderRequest
 from symbols import classify, match_symbol, split_suffix
@@ -73,6 +75,34 @@ def test_failed_lookups_are_remembered_briefly(live, fake):
     assert live.resolve_broker_symbol("EURUSD") == "EURUSD"
     assert live.resolve_broker_symbol("EURUSD") == "EURUSD"
     assert fake.calls.count("symbols_get") == 1
+
+
+def offer(fake, *symbols):
+    fake.symbols = {s.name: s for s in symbols}
+
+
+def test_switching_account_inside_the_terminal_forgets_the_old_names(live, fake):
+    api = TestClient(app_main.app, base_url="http://127.0.0.1")
+
+    def quotes():
+        rows = api.get("/api/mt5/ticks?symbols=XAUUSD,EURUSD,XAGUSD").json()
+        return [(t["symbol"], t["bid"], t["change_pct"]) for t in rows]
+
+    offer(fake, make_symbol("GOLD", "Metals\\GOLD", bid=3675.0), make_symbol("EURUSD", "Forex\\EURUSD", bid=1.1))
+    assert quotes() == [("XAUUSD", 3675.0, 0.0), ("EURUSD", 1.1, 0.0)]
+
+    # The user logs in to another broker in the terminal itself, not through this app.
+    fake.server, fake.login_id = "Broker-B", 2000
+    offer(
+        fake,
+        make_symbol("XAUUSD", "Metals\\XAUUSD", bid=3676.0),
+        make_symbol("GOLD", "Stocks\\US\\GOLD", bid=33.0),
+        make_symbol("EURUSD", "Forex\\EURUSD", bid=1.21),
+        make_symbol("SILVER", "Metals\\SILVER", bid=42.0),
+    )
+    assert quotes() == [("XAUUSD", 3676.0, 0.0), ("EURUSD", 1.21, 0.0), ("XAGUSD", 42.0, 0.0)]
+    assert live.place_order(PlaceOrderRequest(symbol="XAUUSD", side="BUY", volume=0.01))["success"] is True
+    assert fake.requests[-1]["symbol"] == "XAUUSD"
 
 
 def test_orders_use_the_same_name_as_prices(live, fake):
