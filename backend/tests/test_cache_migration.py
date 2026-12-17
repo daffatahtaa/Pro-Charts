@@ -67,7 +67,7 @@ def test_failed_backup_leaves_the_old_table_alone_and_the_app_still_works(tmp_pa
     def fail(*args, **kwargs):
         raise OSError("disk full")
 
-    monkeypatch.setattr(cache_module.shutil, "copy2", fail)
+    monkeypatch.setattr(CacheService, "_copy_database", fail)
     cache = CacheService(path)
     try:
         candles, _ = cache.get_candles("GOLD", "15m", limit=50)
@@ -83,6 +83,137 @@ def test_failed_backup_leaves_the_old_table_alone_and_the_app_still_works(tmp_pa
         assert_drawings_and_alerts_survive(cache)
     finally:
         cache.close()
+
+
+SECRET = "Zq9-made-up-password-7731"
+
+
+def save_plaintext_account(path):
+    """An account as an older version saved it: the password in the database."""
+    with duckdb.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO saved_mt5_accounts (login, password, server, updated_at) VALUES (1000, ?, 'Broker-Demo', 1)",
+            [SECRET],
+        )
+
+
+def files_with_the_password(tmp_path):
+    return sorted(p.name for p in tmp_path.iterdir() if SECRET.encode() in p.read_bytes())
+
+
+def start_app_on(path):
+    cache = CacheService(path)
+    cache.migrate_saved_passwords()  # the app does this on startup
+    return cache
+
+
+def test_no_password_bytes_stay_in_the_database_or_its_backup(tmp_path, keyring_store):
+    path = make_old_cache(tmp_path)
+    save_plaintext_account(path)
+    assert files_with_the_password(tmp_path) == ["market_cache.duckdb"]
+
+    cache = start_app_on(path)
+    try:
+        assert cache.get_saved_account_password(1000) == (SECRET, "Broker-Demo")
+        assert query(cache, "SELECT symbol, close FROM ohlcv_candles_legacy") == [("XAUUSD", 1.5)]
+        assert_drawings_and_alerts_survive(cache)
+    finally:
+        cache.close()
+
+    assert files_with_the_password(tmp_path) == []
+    assert len(list(tmp_path.glob("market_cache.backup-*"))) == 1
+
+
+def test_without_a_keyring_the_password_keeps_working_but_stays_out_of_the_backup(tmp_path):
+    path = make_old_cache(tmp_path)
+    save_plaintext_account(path)
+    cache = start_app_on(path)
+    try:
+        assert cache.get_saved_account_password(1000) == (SECRET, "Broker-Demo")
+    finally:
+        cache.close()
+
+    assert files_with_the_password(tmp_path) == ["market_cache.duckdb"]
+    [backup] = tmp_path.glob("market_cache.backup-*")
+    with duckdb.connect(str(backup), read_only=True) as old:
+        assert old.execute("SELECT login, password FROM saved_mt5_accounts").fetchall() == [(1000, "")]
+
+
+def test_a_keyring_that_appears_later_also_cleans_the_database(tmp_path, keyring_store):
+    path = str(tmp_path / "market_cache.duckdb")
+    CacheService(path).close()  # already on the current schema
+    save_plaintext_account(path)
+    start_app_on(path).close()
+    assert files_with_the_password(tmp_path) == []
+
+
+def test_a_database_from_before_saved_accounts_migrates_too(tmp_path):
+    path = make_old_cache(tmp_path)
+    with duckdb.connect(path) as conn:
+        conn.execute("DROP TABLE saved_mt5_accounts")
+    cache = start_app_on(path)
+    try:
+        assert cache.candle_cache_enabled and cache.get_saved_accounts() == []
+        assert_drawings_and_alerts_survive(cache)
+    finally:
+        cache.close()
+
+
+class FullDisk:
+    """A connection on which copying the second table fails."""
+
+    def __init__(self, conn):
+        self.conn, self.copied = conn, 0
+
+    def execute(self, sql, *args):
+        if sql.startswith("INSERT INTO pc_copy"):
+            self.copied += 1
+            if self.copied == 2:
+                raise OSError("disk full")
+        return self.conn.execute(sql, *args)
+
+    def __getattr__(self, name):
+        return getattr(self.conn, name)
+
+
+def test_a_backup_that_fails_halfway_loses_nothing(tmp_path, monkeypatch, keyring_store):
+    path = make_old_cache(tmp_path)
+    save_plaintext_account(path)
+    connect = duckdb.connect
+    monkeypatch.setattr(cache_module.duckdb, "connect", lambda *args: FullDisk(connect(*args)))
+    cache = CacheService(path)
+    try:
+        assert not cache.candle_cache_enabled
+        assert query(cache, "SELECT symbol, close FROM ohlcv_candles") == [("XAUUSD", 1.5)]
+        assert cache.get_saved_account_password(1000) == (SECRET, "Broker-Demo")
+        assert_drawings_and_alerts_survive(cache)
+        assert list(tmp_path.glob("market_cache.backup-*")) == []  # no half a backup left behind
+    finally:
+        cache.close()
+
+
+def test_a_rewrite_that_fails_keeps_the_migrated_database(tmp_path, monkeypatch, keyring_store):
+    path = make_old_cache(tmp_path)
+    save_plaintext_account(path)
+
+    refused = []
+
+    def fail(source, target):
+        refused.append(target)
+        raise OSError("the file is in use")
+
+    monkeypatch.setattr(cache_module.os, "replace", fail)
+    cache = start_app_on(path)
+    try:
+        assert cache.candle_cache_enabled
+        assert query(cache, "SELECT symbol, close FROM ohlcv_candles_legacy") == [("XAUUSD", 1.5)]
+        assert cache.get_saved_account_password(1000) == (SECRET, "Broker-Demo")
+        assert_drawings_and_alerts_survive(cache)
+        cache.upsert_alert(PriceAlertModel(id="a2", symbol="XAUUSD", price=3800.0))
+        assert len(cache.get_alerts("XAUUSD")) == 2  # still writable
+    finally:
+        cache.close()
+    assert refused and list(tmp_path.glob("*.rewrite*")) == []  # it was tried, and cleaned up
 
 
 @pytest.fixture

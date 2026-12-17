@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import shutil
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -28,8 +27,9 @@ class CacheService:
         self._init_schema()
 
     def _migrate_candle_cache(self) -> bool:
-        """Candles used to be cached without their broker server. Back the file up and keep
-        that table as ohlcv_candles_legacy, so the schema can create a per-server one.
+        """Candles used to be cached without their broker server. Back the database up and keep
+        that table as ohlcv_candles_legacy, so the schema can create a per-server one. Saved
+        passwords go to the keyring first and are never written into the backup.
         Returns False when that is impossible; the old table is then left as it is, unused."""
         columns = {
             row[0]
@@ -42,12 +42,8 @@ class CacheService:
         root, ext = os.path.splitext(self.db_path)
         backup = f"{root}.backup-{time.strftime('%Y%m%d-%H%M%S')}{ext}"
         try:
-            self.conn.execute("CHECKPOINT")  # all data in the main file, so one copy is complete
-            self.conn.close()
-            try:
-                shutil.copy2(self.db_path, backup)
-            finally:
-                self.conn = duckdb.connect(self.db_path)
+            self._passwords_to_keyring()
+            self._copy_database(backup, keep_passwords=False)
             self.conn.execute("BEGIN")
             self.conn.execute("DROP INDEX IF EXISTS idx_ohlcv_lookup")  # an indexed table can't be renamed
             self.conn.execute("ALTER TABLE ohlcv_candles RENAME TO ohlcv_candles_legacy")
@@ -60,7 +56,58 @@ class CacheService:
             logger.exception("Candle cache not migrated: left as it is and not used.")
             return False
         logger.info("Candles are now cached per broker server. Old database saved as %s", backup)
+        self._drop_old_values()
         return True
+
+    def _copy_database(self, target: str, keep_passwords: bool = True) -> None:
+        """Write a compact copy of the database to `target`. Only live rows are written, so nothing
+        deleted or blanked comes along. Raises, leaving no file behind, unless every row arrived."""
+        if os.path.exists(target):
+            raise FileExistsError(target)
+        source = self.conn.execute("SELECT current_database()").fetchone()[0]
+        tables = self.conn.execute(
+            "SELECT table_name FROM duckdb_tables()"
+            " WHERE database_name = current_database() AND schema_name = 'main'"
+        ).fetchall()
+        quoted = target.replace("'", "''")
+        self.conn.execute(f"ATTACH '{quoted}' AS pc_copy")
+        try:
+            self.conn.execute(f'COPY FROM DATABASE "{source}" TO pc_copy (SCHEMA)')
+            for (table,) in tables:
+                blank = table == "saved_mt5_accounts" and not keep_passwords
+                columns = "* REPLACE ('' AS password)" if blank else "*"
+                self.conn.execute(f'INSERT INTO pc_copy."{table}" SELECT {columns} FROM "{table}"')
+                rows, copied = self.conn.execute(
+                    f'SELECT (SELECT COUNT(*) FROM "{table}"), (SELECT COUNT(*) FROM pc_copy."{table}")'
+                ).fetchone()
+                if rows != copied:
+                    raise RuntimeError(f"Only {copied} of {rows} rows of {table} were copied")
+        except BaseException:
+            self.conn.execute("DETACH pc_copy")
+            os.remove(target)
+            raise
+        self.conn.execute("DETACH pc_copy")
+
+    def _drop_old_values(self) -> None:
+        """DuckDB leaves overwritten values in free blocks, so a password that moved to the keyring
+        is still in the file. Swap the file for a compact copy; on any failure it stays as it was."""
+        temp = f"{self.db_path}.rewrite"
+        with self._lock:
+            try:
+                if os.path.exists(temp):
+                    os.remove(temp)  # left over from a start that was interrupted
+                self._copy_database(temp)
+                self.conn.execute("CHECKPOINT")
+                self.conn.close()
+                if os.path.exists(f"{self.db_path}.wal"):  # it would be replayed onto the copy
+                    raise OSError("the write-ahead log is still there")
+                os.replace(temp, self.db_path)
+            except Exception:
+                logger.warning("The database was left as it is, not compacted.", exc_info=True)
+                if os.path.exists(temp):
+                    os.remove(temp)
+            # Outside the handler: if the database can't be opened again, the app must not start.
+            self.conn = duckdb.connect(self.db_path)
 
     def _init_schema(self) -> None:
         with self._lock:
@@ -1001,18 +1048,32 @@ class CacheService:
         return stored
 
     def migrate_saved_passwords(self) -> None:
-        """Move passwords an older version wrote to the database into the keyring. A column is
-        only cleared once the keyring has given the password back."""
+        """Move passwords an older version wrote to the database into the keyring, bytes and all."""
+        if self._passwords_to_keyring():
+            self._drop_old_values()
+
+    def _passwords_to_keyring(self) -> int:
+        """How many passwords moved. A column is only cleared once the keyring has given the
+        password back."""
         with self._lock:
+            table = self.conn.execute(
+                "SELECT 1 FROM duckdb_tables()"
+                " WHERE database_name = current_database() AND table_name = 'saved_mt5_accounts'"
+            ).fetchone()
+            if not table:  # a database from before accounts could be saved
+                return 0
             rows = self.conn.execute(
                 "SELECT login, password FROM saved_mt5_accounts WHERE password <> ''"
             ).fetchall()
+        moved = 0
         for login, password in rows:
             if secrets_store.save_password(int(login), password):
                 with self._lock:
                     self.conn.execute(
                         "UPDATE saved_mt5_accounts SET password = '' WHERE login = ?", (int(login),)
                     )
+                moved += 1
+        return moved
 
     def delete_saved_account(self, login: int) -> bool:
         secrets_store.delete_password(int(login))
