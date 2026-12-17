@@ -11,19 +11,7 @@ from mt5_service import MT5Service
 
 
 def _make_mock_service() -> MT5Service:
-    svc = MT5Service.__new__(MT5Service)
-    svc._lock = __import__("threading").RLock()
-    svc.connected = False
-    svc.last_error_msg = None
-    svc._mock_live_state = {}
-    svc._d1_prev_close_cache = {}
-    svc._resolved_symbol_cache = {}
-    svc.window_hidden = False
-    svc._mock_positions = []
-    svc._mock_orders = []
-    svc._mock_balance = 10000.0
-    svc._mock_ticket_seq = 900001
-    return svc
+    return MT5Service(provider="sim")
 
 
 def test_symbol_spec_includes_accurate_valuation_across_asset_classes():
@@ -168,7 +156,7 @@ def test_trade_state_and_calc_profit_endpoint_return_valuation_fields(monkeypatc
     ]
     monkeypatch.setattr(app_main, "mt5_service", svc)
 
-    client = TestClient(app_main.app)
+    client = TestClient(app_main.app, base_url="http://127.0.0.1")
 
     state_res = client.get("/api/mt5/trade/state")
     assert state_res.status_code == 200

@@ -332,7 +332,7 @@ export interface SymbolInfo {
 
 export interface MT5Status {
   connected: boolean;
-  mode: 'mt5' | 'mock';
+  mode: 'mt5' | 'sim' | 'offline';
   terminal_company: string;
   server: string;
   account_login: number;
@@ -361,8 +361,12 @@ export interface AccountSummary {
   trade_allowed: boolean;
 }
 
+export type BulkScope = 'all' | 'pair' | 'selected';
+
 export interface PositionItem {
   ticket: number;
+  magic?: number;
+  source?: 'pro-charts' | 'manual' | 'ea';
   symbol: string;
   side: 'BUY' | 'SELL';
   volume: number;

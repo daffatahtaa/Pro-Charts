@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from main import app, cache_service, news_service
 from news_service import resolve_symbol_correlations
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://127.0.0.1")
 
 
 def test_resolve_symbol_correlations_matrix():

@@ -20,6 +20,9 @@ import {
   resolveSymbolPoint,
 } from '../utils/formatPrice';
 import { formatAccountMoney } from '../utils/calcProfit';
+import { bulkTargets } from '../utils/bulkScope';
+
+const SOURCE_LABELS = { 'pro-charts': 'App', manual: 'Manual', ea: 'EA' } as const;
 
 export const BottomTradingDock: React.FC = () => {
   const {
@@ -61,6 +64,8 @@ export const BottomTradingDock: React.FC = () => {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkEditorOpen, setBulkEditorOpen] = useState(false);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  // All / Pair bulk actions skip other EAs' positions unless this is ticked.
+  const [includeExternal, setIncludeExternal] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; kind: 'live' | 'paper'; symbol: string } | null>(null);
 
   // Adjustable trading panel height (Issue #21)
@@ -160,29 +165,18 @@ export const BottomTradingDock: React.FC = () => {
   const getDigitsFor = (sym: string, explicitDigits?: number | null) =>
     resolveSymbolDigits(sym, explicitDigits, symbol, symbolInfo.digits, watchlistTicks);
 
-  // Bulk Close targets honor All / Pair / Selected freely
-  const bulkCloseTickets = (): number[] => {
-    if (bulkScope === 'pair') {
-      return positions.filter((p) => p.symbol === effectivePairFilter).map((p) => p.ticket);
-    }
-    if (bulkScope === 'selected') {
-      return selectedTickets.filter((t) => positions.some((p) => p.ticket === t));
-    }
-    return positions.map((p) => p.ticket);
-  };
+  // Bulk Close targets honor All / Pair / Selected (other EAs' positions only on request)
+  const bulkCloseTickets = (): number[] =>
+    bulkTargets(positions, bulkScope, effectivePairFilter, selectedTickets, includeExternal).map(
+      (p) => p.ticket
+    );
   const bulkCloseCount = bulkCloseTickets().length;
 
   // Bulk Set SL/TP always scopes to a single symbol (never applies one absolute price across pairs)
   const slTpScopedPositions = React.useMemo(() => {
     if (isPaper) return [];
-    if (bulkScope === 'pair') {
-      return positions.filter((p) => p.symbol === effectivePairFilter);
-    }
-    if (bulkScope === 'selected') {
-      return positions.filter((p) => selectedTickets.includes(p.ticket));
-    }
-    return positions;
-  }, [isPaper, bulkScope, effectivePairFilter, positions, selectedTickets]);
+    return bulkTargets(positions, bulkScope, effectivePairFilter, selectedTickets, includeExternal);
+  }, [isPaper, bulkScope, effectivePairFilter, positions, selectedTickets, includeExternal]);
 
   const bulkEditorSymbols = React.useMemo(() => {
     if (isPaper) {
@@ -282,7 +276,10 @@ export const BottomTradingDock: React.FC = () => {
       if (isPaper) {
         bulkPaperClose(paperOpen.map((t) => t.id));
       } else {
-        const res = await api.bulkClosePosition(bulkCloseTickets());
+        const res = await api.bulkClosePosition(
+          bulkCloseTickets(),
+          bulkScope === 'selected' || includeExternal
+        );
         showToast(res.success ? 'success' : 'error', summarizeBulk(res));
         await refreshTradeState();
       }
@@ -624,6 +621,17 @@ export const BottomTradingDock: React.FC = () => {
                 >
                   Close ({bulkCount})
                 </button>
+                {bulkScope !== 'selected' && positions.some((p) => p.source === 'ea') && (
+                  <label className="flex items-center gap-1 text-[10.5px] font-sans text-[#787b86] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeExternal}
+                      onChange={(e) => setIncludeExternal(e.target.checked)}
+                      className="accent-[#2962ff]"
+                    />
+                    Include other EAs' positions
+                  </label>
+                )}
                 {positions.filter((p) => p.symbol === symbol).length >= 2 && (
                   <button
                     onClick={() => setShowBulkChartSlider(!showBulkChartSlider)}
@@ -685,7 +693,21 @@ export const BottomTradingDock: React.FC = () => {
                             className="accent-[#2962ff]"
                           />
                         </td>
-                        <td className="py-1.5 px-3 text-[#787b86]">#{pos.ticket}</td>
+                        <td className="py-1.5 px-3 text-[#787b86]">
+                          #{pos.ticket}
+                          {pos.source && (
+                            <span
+                              title={`Magic number ${pos.magic ?? 0}`}
+                              className={`ml-1.5 px-1 rounded text-[9.5px] font-sans ${
+                                pos.source === 'ea'
+                                  ? 'bg-[#f59e0b]/20 text-[#f59e0b]'
+                                  : 'bg-[#2a2e39] text-[#787b86]'
+                              }`}
+                            >
+                              {SOURCE_LABELS[pos.source]}
+                            </span>
+                          )}
+                        </td>
                         <td className="py-1.5 px-2 font-sans font-semibold text-[#d1d4dc]">
                           {pos.symbol}
                         </td>

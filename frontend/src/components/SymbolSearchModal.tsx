@@ -4,7 +4,10 @@ import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { parseTradingViewInterval, SymbolInfo } from '../types/chart';
 
-const CATEGORIES = ['All', 'Forex', 'Metals', 'Indices', 'Crypto', 'Other'];
+const CATEGORIES = [
+  'All', 'Forex', 'Metals', 'Oil & Gas', 'Commodities', 'Indices', 'Stocks', 'ETFs', 'Futures', 'Crypto', 'Other',
+];
+const PAGE_SIZE = 200; // the server's default page
 
 export const SymbolSearchModal: React.FC = () => {
   const {
@@ -22,6 +25,7 @@ export const SymbolSearchModal: React.FC = () => {
   const [category, setCategory] = useState('All');
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [highlightIdx, setHighlightIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -60,6 +64,7 @@ export const SymbolSearchModal: React.FC = () => {
         .then((list) => {
           if (!cancelled) {
             setSymbols(list);
+            setHasMore(list.length === PAGE_SIZE);
             setHighlightIdx(0);
           }
         })
@@ -74,6 +79,16 @@ export const SymbolSearchModal: React.FC = () => {
       window.clearTimeout(timer);
     };
   }, [symbolModalOpen, symbolQuery, category]);
+
+  const loadMore = () => {
+    api
+      .getSymbols(symbolQuery, category, symbols.length)
+      .then((next) => {
+        setSymbols((prev) => [...prev, ...next]);
+        setHasMore(next.length === PAGE_SIZE);
+      })
+      .catch(() => {});
+  };
 
   if (!symbolModalOpen) return null;
 
@@ -228,6 +243,15 @@ export const SymbolSearchModal: React.FC = () => {
                 </div>
               );
             })
+          )}
+          {!loading && hasMore && (
+            <button
+              type="button"
+              onClick={loadMore}
+              className="w-full py-2 text-[12px] font-medium text-[#2962ff] hover:bg-[#2a2e39]/60"
+            >
+              Load more
+            </button>
           )}
         </div>
       </div>

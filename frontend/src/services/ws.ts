@@ -1,6 +1,8 @@
 import { LiveTick, Timeframe, TradeStatePayload } from '../types/chart';
 
-const WS_URL = 'ws://localhost:8000/ws/stream';
+export function streamUrl({ protocol, host }: Pick<Location, 'protocol' | 'host'>): string {
+  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws/stream`;
+}
 
 type TickListener = (tick: LiveTick) => void;
 type TradeStateListener = (state: TradeStatePayload) => void;
@@ -64,7 +66,7 @@ class MarketWebSocket {
     }
 
     try {
-      this.ws = new WebSocket(WS_URL);
+      this.ws = new WebSocket(streamUrl(window.location));
     } catch {
       this.scheduleReconnect();
       return;

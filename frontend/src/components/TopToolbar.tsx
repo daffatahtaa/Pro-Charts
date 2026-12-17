@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
+import { feedLabel } from '../utils/feedStatus';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseTradingViewInterval } from '../types/chart';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
@@ -164,6 +165,15 @@ export const TopToolbar: React.FC = () => {
 
   const handleEnableAlgo = async () => {
     if (enablingAlgo) return;
+    if (
+      !algoOn &&
+      !window.confirm(
+        'Switch Algo Trading on in MetaTrader 5?\n\n' +
+          'Every Expert Advisor attached in the terminal will be able to trade on this account too.'
+      )
+    ) {
+      return;
+    }
     setEnablingAlgo(true);
     try {
       const res = await api.enableAlgoTrading();
@@ -589,9 +599,11 @@ export const TopToolbar: React.FC = () => {
           onClick={handleEnableAlgo}
           disabled={enablingAlgo}
           title={
-            algoOn
-              ? 'Algo Trading is ON (WebView IPC active, other chart EAs disabled)'
-              : 'Click to automatically enable Algo Trading & disable other chart EAs'
+            mt5Status?.mode === 'sim'
+              ? 'Simulation: orders stay inside this app'
+              : algoOn
+              ? 'Algo Trading is on in MetaTrader 5 (for this app and every other EA)'
+              : 'Algo Trading is off. Click to switch it on'
           }
           className={`flex items-center gap-1 px-2 h-[24px] rounded border text-[10.5px] font-semibold transition-colors ${
             algoOn
@@ -619,7 +631,7 @@ export const TopToolbar: React.FC = () => {
             <WifiOff className="w-3 h-3 text-[#f23645]" />
           )}
           <span className={mt5Status?.connected ? 'text-[#089981]' : 'text-[#f59e0b]'}>
-            {mt5Status?.connected ? 'MT5 LIVE' : 'SIM'}
+            {feedLabel(mt5Status)}
           </span>
         </button>
 

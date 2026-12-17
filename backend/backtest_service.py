@@ -1,13 +1,14 @@
 import json
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
+import config
 from cache_service import cache_service
 from models import BacktestSessionSyncRequest
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BACKTESTS_DIR = os.path.join(ROOT_DIR, "backtests")
+BACKTESTS_DIR = config.BACKTESTS_DIR
 
 
 def _fmt_utc(ts_ms: Any) -> str:
@@ -179,7 +180,9 @@ def compute_and_export_backtest(req: BacktestSessionSyncRequest) -> Dict[str, An
 
     latest_json_path = os.path.join(BACKTESTS_DIR, "latest_backtest.json")
     latest_md_path = os.path.join(BACKTESTS_DIR, "latest_report.md")
-    session_json_path = os.path.join(BACKTESTS_DIR, f"session_{req.session_id}.json")
+    # The id comes from the client: keep only characters that cannot change the folder.
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "", req.session_id)[:64] or "session"
+    session_json_path = os.path.join(BACKTESTS_DIR, f"session_{safe_id}.json")
 
     analytics = {
         "session_id": req.session_id,

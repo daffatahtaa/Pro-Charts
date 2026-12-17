@@ -1,5 +1,13 @@
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from typing import Annotated, Any, Dict, List, Optional
+from pydantic import BaseModel, Field, StringConstraints
+
+# What the frontend may keep on the backend: its own `tv_` storage keys, of a bounded size.
+StateKey = Annotated[str, StringConstraints(pattern=r"^tv_[A-Za-z0-9_]{1,64}$")]
+StateValue = Annotated[str, StringConstraints(max_length=2_000_000, strict=True)]
+
+
+class UserStatePayload(BaseModel):
+    items: Dict[StateKey, StateValue] = Field(max_length=100)
 
 
 class CandleItem(BaseModel):
@@ -32,7 +40,7 @@ class SymbolMetadata(BaseModel):
     description: str
     digits: int
     point: float
-    category: str  # 'Forex' | 'Metals' | 'Indices' | 'Crypto' | 'Other'
+    category: str  # one of symbols.CLASSES, or 'Other'
     cached_bars: int = 0
     bid: Optional[float] = None
     ask: Optional[float] = None
@@ -47,7 +55,7 @@ class SymbolMetadata(BaseModel):
 
 class MT5StatusResponse(BaseModel):
     connected: bool
-    mode: str = "mt5"  # "mt5" | "mock"
+    mode: str = "mt5"  # "mt5" | "sim" | "offline"
     terminal_company: str = ""
     server: str = ""
     account_login: int = 0
@@ -166,6 +174,8 @@ class PositionItem(BaseModel):
     commission: float = 0.0
     open_time_ms: int
     comment: str = ""
+    magic: int = 0
+    source: str = "manual"  # 'pro-charts' | 'manual' | 'ea'
     digits: Optional[int] = None
     tick_size: Optional[float] = None
     tick_value: Optional[float] = None
@@ -243,6 +253,7 @@ class TradeResultResponse(BaseModel):
 
 class BulkCloseRequest(BaseModel):
     tickets: list[int]
+    include_external: bool = False  # also close positions opened by other EAs
 
 
 class BulkModifyRequest(BaseModel):

@@ -276,6 +276,7 @@ export const ChartLegend: React.FC = () => {
         </div>
 
         {/* OHLCV Values inline next to header */}
+        {!displayCandle && <div className="font-mono-num text-[11.5px] text-[#787b86]">—</div>}
         {displayCandle && (
           <div className="flex items-center gap-2 font-mono-num text-[11.5px]">
             {chartSettings.showOhlcValues && (

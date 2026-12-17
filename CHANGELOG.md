@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased] — Data Integrity & Local API Security (#44)
+
+**Upgrade note:** install the new requirement with `pip install -r backend/requirements.txt` (`start-dev.bat` does this for an existing environment).
+
+### Changed
+- **No invented prices:** with MetaTrader 5 unavailable, or for a symbol the broker does not have, the app shows "—" instead of generated prices. The simulation runs only in `sim` mode (`PROCHARTS_PROVIDER=auto|mt5|sim`), is labelled "Simulated" and is never cached.
+- **Other Expert Advisors are left alone:** the app no longer edits MT5 chart profiles or switches Algo Trading on by itself. The ALGO button asks for confirmation, orders are refused while Algo Trading is off, positions show their source (App, Manual, EA; an EA without a magic number is recognised by the position's reason), and bulk actions skip other EAs' positions unless included.
+- **Local API:** the backend listens on `127.0.0.1`, accepts only `localhost` / `127.0.0.1`, refuses write requests and WebSockets from other origins and grants no CORS access. The frontend uses relative URLs.
+- **Passwords:** saved account passwords are kept in the operating system's credential store instead of the database. Passwords saved by earlier versions are moved there, are left out of the database backup, and the database file is rewritten without their old bytes.
+- **Candle cache per broker server:** an existing cache is backed up and kept as `ohlcv_candles_legacy`.
+- **UI state is stored by the backend** (watchlist, Pine scripts, layouts, settings), so opening the app from another address keeps it. A browser that syncs for the first time with different settings asks which to keep, and saves the other as a backup.
+- MetaTrader 5 is contacted when the backend starts, not when it is imported. `PROCHARTS_DATA_DIR` moves all stored data.
+
+### Added
+- Broker symbol aliases (for example `XAUUSD` and `GOLD`, `US30` and `#US30`) limited to the same asset class, a single asset-class classifier (with an optional `asset_classes.json` override) and a paginated symbol list.
+
+### Fixed
+- Partial symbol names no longer resolve to a different instrument (`AMC` can no longer show `AMD.O`), and orders use the same symbol as the prices.
+- Metal, oil, index and crypto names such as `GOLD` or `WTI` never resolve to a company with the same ticker (a company listed as exactly `GOLD` or `WTI` cannot be opened).
+- Switching accounts inside the MT5 terminal no longer keeps the previous broker's symbol names.
+- No contract values are made up for symbols the broker does not have.
+- Report file names are built from a sanitised session id.
+
+---
+
 ## [2.6.0] — Bulk Order Management, Pine v6 Full Compatibility, Pair-Correlated News & Multi-Chart Drawing Suite
 
 ### Added

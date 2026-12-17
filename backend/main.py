@@ -11,9 +11,10 @@ from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 
+import config
 from backtest_service import compute_and_export_backtest
 from broker_catalog import discover_brokers, scan_local_mt5_servers
 from cache_service import cache_service
@@ -44,11 +45,13 @@ from models import (
     SymbolMetadata,
     TickSnapshot,
     TradeResultResponse,
+    UserStatePayload,
     WindowStateRequest,
     WindowStateResponse,
 )
 from mt5_service import mt5_service, normalize_tf_code, parse_tf_seconds
 from news_service import NewsService
+from security import LOCAL_HOSTS, SameOriginMiddleware
 
 news_service = NewsService(cache_service=cache_service)
 
@@ -62,6 +65,8 @@ logger = logging.getLogger("main")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Forex Chart Backend Engine...")
+    await asyncio.to_thread(mt5_service.initialize)
+    await asyncio.to_thread(cache_service.migrate_saved_passwords)
     yield
     logger.info("Shutting down Forex Chart Backend Engine...")
     mt5_service.shutdown()
@@ -74,13 +79,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# The frontend reaches the API through its own origin, so no CORS access is granted to anyone.
+app.add_middleware(SameOriginMiddleware)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 
 
 @app.get("/api/mt5/status", response_model=MT5StatusResponse)
@@ -104,6 +105,17 @@ async def get_mt5_status():
 async def toggle_mt5_window(req: WindowStateRequest):
     res = await asyncio.to_thread(mt5_service.set_terminal_window_hidden, req.hidden)
     return WindowStateResponse(**res)
+
+
+@app.get("/api/state")
+async def get_user_state():
+    return {"items": await asyncio.to_thread(cache_service.get_user_state)}
+
+
+@app.put("/api/state")
+async def put_user_state(payload: UserStatePayload):
+    await asyncio.to_thread(cache_service.set_user_state, payload.items)
+    return {"saved": len(payload.items)}
 
 
 @app.post("/api/mt5/algo")
@@ -138,7 +150,9 @@ async def close_trade_position(ticket: int):
 async def bulk_close_trade_positions(req: BulkCloseRequest):
     if not req.tickets:
         raise HTTPException(status_code=400, detail="tickets must not be empty")
-    success, results, message = await asyncio.to_thread(mt5_service.bulk_close_positions, req.tickets)
+    success, results, message = await asyncio.to_thread(
+        mt5_service.bulk_close_positions, req.tickets, req.include_external
+    )
     return BulkResultResponse(success=success, results=results, message=message)
 
 
@@ -175,8 +189,10 @@ async def calc_trade_profit(req: CalcProfitRequest):
 async def get_mt5_symbols(
     search: str = Query(default="", description="Filter by symbol or description"),
     category: str = Query(default="", description="Filter by category"),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=200, ge=1, le=1000),
 ):
-    symbols = mt5_service.get_symbols(search=search, category=category)
+    symbols = mt5_service.get_symbols(search=search, category=category)[offset : offset + limit]
     cached_counts = cache_service.get_cached_counts_by_symbol()
     result: List[SymbolMetadata] = []
     for s in symbols:
@@ -208,6 +224,8 @@ async def get_mt5_ticks(
     for raw_sym in sym_list:
         resolved = await asyncio.to_thread(mt5_service.resolve_broker_symbol, raw_sym)
         snap = await asyncio.to_thread(mt5_service.get_tick_snapshot, resolved)
+        if snap is None:
+            continue  # unavailable: the UI shows a dash
         # Return under the requested key AND resolved symbol is reflected in chart when clicked
         snap["symbol"] = raw_sym
         snapshots.append(TickSnapshot(**snap))
@@ -397,8 +415,10 @@ async def delete_alert(alert_id: str):
 
 @app.get("/api/mt5/brokers", response_model=List[BrokerInfoModel])
 async def get_mt5_brokers(search: str = Query(default="")):
-    data_path = await asyncio.to_thread(mt5_service.get_terminal_data_path)
-    local_servers = await asyncio.to_thread(scan_local_mt5_servers, data_path)
+    local_servers = []
+    if not mt5_service.simulated:  # simulation mode never reads MT5 installations
+        data_path = await asyncio.to_thread(mt5_service.get_terminal_data_path)
+        local_servers = await asyncio.to_thread(scan_local_mt5_servers, data_path)
     custom_servers = cache_service.get_custom_broker_servers()
     saved_accounts = cache_service.get_saved_accounts()
     saved_server_names = [a["server"] for a in saved_accounts if a.get("server")]
@@ -455,15 +475,15 @@ async def login_mt5_account(req: MT5LoginRequest):
         cache_service.upsert_custom_broker_server(
             res.get("company") or final_server, final_server
         )
-        if req.save_account:
-            cache_service.upsert_saved_account(
-                login=req.login,
-                password=password,
-                server=final_server,
-                account_name=res.get("account_name", ""),
-                company=res.get("company", ""),
-                currency=acc_info.get("currency", "USD"),
-            )
+        if req.save_account and not cache_service.upsert_saved_account(
+            login=req.login,
+            password=password,
+            server=final_server,
+            account_name=res.get("account_name", ""),
+            company=res.get("company", ""),
+            currency=acc_info.get("currency", "USD"),
+        ):
+            res["message"] = f"{res.get('message', '')} Password not saved: no system keyring."
     resolved_wl = None
     if res.get("success") and req.watchlist:
         resolved_wl = await asyncio.to_thread(
@@ -655,7 +675,7 @@ async def websocket_stream(websocket: WebSocket):
         recv_task.cancel()
 
 
-SNAPSHOTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "snapshots")
+SNAPSHOTS_DIR = os.path.join(config.DATA_DIR, "snapshots")
 os.makedirs(SNAPSHOTS_DIR, exist_ok=True)
 
 

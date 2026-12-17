@@ -23,7 +23,8 @@ import {
   WindowStateResponse,
 } from '../types/chart';
 
-const API_BASE = 'http://localhost:8000/api';
+// Same origin as the page: the dev server (or whatever serves the app) forwards to the backend.
+const API_BASE = '/api';
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -54,8 +55,9 @@ export const api = {
     return fetchJson<MT5Status>(`${API_BASE}/mt5/status`);
   },
 
-  getSymbols(search = '', category = ''): Promise<SymbolInfo[]> {
+  getSymbols(search = '', category = '', offset = 0): Promise<SymbolInfo[]> {
     const params = new URLSearchParams();
+    if (offset) params.set('offset', String(offset));
     if (search) params.set('search', search);
     if (category && category !== 'All') params.set('category', category);
     return fetchJson<SymbolInfo[]>(`${API_BASE}/mt5/symbols?${params.toString()}`);
@@ -151,7 +153,6 @@ export const api = {
 
   enableAlgoTrading(): Promise<{
     algo_trading_enabled: boolean;
-    removed_eas: number;
     message: string;
   }> {
     return fetchJson(`${API_BASE}/mt5/algo`, { method: 'POST' });
@@ -183,11 +184,11 @@ export const api = {
     });
   },
 
-  bulkClosePosition(tickets: number[]): Promise<BulkTradeResult> {
+  bulkClosePosition(tickets: number[], includeExternal = false): Promise<BulkTradeResult> {
     return fetchJson<BulkTradeResult>(`${API_BASE}/mt5/trade/bulk/close`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tickets }),
+      body: JSON.stringify({ tickets, include_external: includeExternal }),
     });
   },
 
