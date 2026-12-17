@@ -12,6 +12,10 @@ sys.path.insert(0, TESTS_DIR)
 
 import no_windows  # noqa: E402,F401  (first: nothing below may reach a real window)
 
+# An installed MetaTrader5 package (CI, a trader's PC) must not be importable here: with it
+# loaded, a test could reach a real terminal and a live account. Tests use FakeMT5 instead.
+sys.modules["MetaTrader5"] = None
+
 # Tests never talk to a terminal and never use the real data directory. Both settings are
 # forced, not defaulted, before `main` is imported, because they are read at import time.
 _DATA_DIR = tempfile.mkdtemp(prefix="procharts-tests-")

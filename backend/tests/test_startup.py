@@ -60,8 +60,17 @@ def test_startup_in_sim_mode_never_touches_mt5(tmp_path):
     assert run_python(BOOT, tmp_path, "sim") == []
 
 
+def test_the_test_process_never_loads_an_installed_package():
+    # On a PC with MetaTrader5 installed, a test must still have no way to reach the terminal.
+    assert mt5_module.mt5 is None and not mt5_module.MT5_IMPORTED
+
+
 def test_auto_mode_without_the_package_is_simulation(tmp_path):
-    code = PREAMBLE + "from mt5_service import mt5_service\nprint(json.dumps(mt5_service.provider))\n"
+    code = (
+        "import sys\nsys.modules['MetaTrader5'] = None\n"  # as if it were not installed
+        + PREAMBLE
+        + "from mt5_service import mt5_service\nprint(json.dumps(mt5_service.provider))\n"
+    )
     assert run_python(code, tmp_path, with_package=False) == "sim"
 
 
