@@ -216,6 +216,42 @@ def test_a_rewrite_that_fails_keeps_the_migrated_database(tmp_path, monkeypatch,
     assert refused and list(tmp_path.glob("*.rewrite*")) == []  # it was tried, and cleaned up
 
 
+def cache_without_checkpoints(tmp_path):
+    """A cache whose writes stay in the write-ahead log, as when the checkpoint on DETACH fails
+    (DuckDB does not report that)."""
+    cache = CacheService(str(tmp_path / "market_cache.duckdb"))
+    cache.upsert_drawing(DrawingModel(id="d1", symbol="XAUUSD", timeframe="15m", name="segment"))
+    cache.upsert_alert(PriceAlertModel(id="a1", symbol="XAUUSD", price=3700.0))
+    cache.conn.execute("PRAGMA disable_checkpoint_on_shutdown")
+    cache.conn.execute("SET wal_autocheckpoint='10GB'")
+    return cache
+
+
+def test_a_copy_left_in_its_write_ahead_log_is_rejected(tmp_path):
+    cache = cache_without_checkpoints(tmp_path)
+    try:
+        with pytest.raises(OSError):
+            cache._copy_database(str(tmp_path / "copy.duckdb"))
+        assert list(tmp_path.glob("copy.duckdb*")) == []
+    finally:
+        cache.close()
+
+
+def test_a_rewrite_never_swaps_in_an_incomplete_copy(tmp_path):
+    cache = cache_without_checkpoints(tmp_path)
+    cache._drop_old_values()
+    try:
+        assert_drawings_and_alerts_survive(cache)
+        assert list(tmp_path.glob("*.rewrite*")) == []
+    finally:
+        cache.close()
+    reopened = CacheService(str(tmp_path / "market_cache.duckdb"))
+    try:
+        assert_drawings_and_alerts_survive(reopened)
+    finally:
+        reopened.close()
+
+
 @pytest.fixture
 def cache(tmp_path):
     service = CacheService(str(tmp_path / "market_cache.duckdb"))

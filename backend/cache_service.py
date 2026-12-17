@@ -72,21 +72,27 @@ class CacheService:
         quoted = target.replace("'", "''")
         self.conn.execute(f"ATTACH '{quoted}' AS pc_copy")
         try:
-            self.conn.execute(f'COPY FROM DATABASE "{source}" TO pc_copy (SCHEMA)')
-            for (table,) in tables:
-                blank = table == "saved_mt5_accounts" and not keep_passwords
-                columns = "* REPLACE ('' AS password)" if blank else "*"
-                self.conn.execute(f'INSERT INTO pc_copy."{table}" SELECT {columns} FROM "{table}"')
-                rows, copied = self.conn.execute(
-                    f'SELECT (SELECT COUNT(*) FROM "{table}"), (SELECT COUNT(*) FROM pc_copy."{table}")'
-                ).fetchone()
-                if rows != copied:
-                    raise RuntimeError(f"Only {copied} of {rows} rows of {table} were copied")
+            try:
+                self.conn.execute(f'COPY FROM DATABASE "{source}" TO pc_copy (SCHEMA)')
+                for (table,) in tables:
+                    blank = table == "saved_mt5_accounts" and not keep_passwords
+                    columns = "* REPLACE ('' AS password)" if blank else "*"
+                    self.conn.execute(f'INSERT INTO pc_copy."{table}" SELECT {columns} FROM "{table}"')
+                    rows, copied = self.conn.execute(
+                        f'SELECT (SELECT COUNT(*) FROM "{table}"), (SELECT COUNT(*) FROM pc_copy."{table}")'
+                    ).fetchone()
+                    if rows != copied:
+                        raise RuntimeError(f"Only {copied} of {rows} rows of {table} were copied")
+            finally:
+                self.conn.execute("DETACH pc_copy")
+            # DuckDB does not report a failed checkpoint; the file alone would then miss data.
+            if os.path.exists(f"{target}.wal"):
+                raise OSError(f"{target} was not checkpointed")
         except BaseException:
-            self.conn.execute("DETACH pc_copy")
-            os.remove(target)
+            for path in (target, f"{target}.wal"):
+                if os.path.exists(path):
+                    os.remove(path)
             raise
-        self.conn.execute("DETACH pc_copy")
 
     def _drop_old_values(self) -> None:
         """DuckDB leaves overwritten values in free blocks, so a password that moved to the keyring
