@@ -10,7 +10,8 @@ from mt5_service import MT5Service
 
 CHART_PROFILE = "﻿<chart>\r\nsymbol=GOLD\r\n<expert>\r\nname=AnotherEA\r\n</expert>\r\n</chart>\r\n"
 ORDER = PlaceOrderRequest(symbol="GOLD", side="BUY", volume=0.01)
-APP, MANUAL, OTHER_EA = 1, 2, 3
+APP, MANUAL, OTHER_EA, EA_WITHOUT_MAGIC = 1, 2, 3, 4
+EXPERT = 3  # POSITION_REASON_EXPERT: opened by a program, which is also true of this app's orders
 
 
 @pytest.fixture
@@ -28,9 +29,10 @@ def toggles(monkeypatch):
 @pytest.fixture
 def account_with_positions(fake, live):
     fake.positions = [
-        make_position(APP, "GOLD", magic=202611),
+        make_position(APP, "GOLD", magic=202611, reason=EXPERT),
         make_position(MANUAL, "GOLD"),
-        make_position(OTHER_EA, "GOLD", magic=777),
+        make_position(OTHER_EA, "GOLD", magic=777, reason=EXPERT),
+        make_position(EA_WITHOUT_MAGIC, "GOLD", reason=EXPERT),
     ]
     return live
 
@@ -94,21 +96,23 @@ def test_positions_say_who_opened_them(account_with_positions):
         APP: (202611, "pro-charts"),
         MANUAL: (0, "manual"),
         OTHER_EA: (777, "ea"),
+        EA_WITHOUT_MAGIC: (0, "ea"),
     }
 
 
 def test_bulk_close_leaves_other_eas_positions_open(fake, account_with_positions):
-    res = client().post("/api/mt5/trade/bulk/close", json={"tickets": [APP, MANUAL, OTHER_EA]}).json()
-    assert [p.ticket for p in fake.positions] == [OTHER_EA]
+    body = {"tickets": [APP, MANUAL, OTHER_EA, EA_WITHOUT_MAGIC]}
+    res = client().post("/api/mt5/trade/bulk/close", json=body).json()
+    assert [p.ticket for p in fake.positions] == [OTHER_EA, EA_WITHOUT_MAGIC]
     assert res["success"] is True
     assert [r["order_ticket"] for r in res["results"]] != [] and len(res["results"]) == 2
-    assert "1 left open" in res["message"]
+    assert "2 left open" in res["message"]
 
 
 def test_bulk_close_takes_other_eas_positions_only_when_asked(fake, account_with_positions):
     body = {"tickets": [OTHER_EA], "include_external": True}
     assert client().post("/api/mt5/trade/bulk/close", json=body).json()["success"] is True
-    assert [p.ticket for p in fake.positions] == [APP, MANUAL]
+    assert [p.ticket for p in fake.positions] == [APP, MANUAL, EA_WITHOUT_MAGIC]
 
 
 def test_simulated_positions_are_the_apps_own(monkeypatch):

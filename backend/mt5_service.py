@@ -291,13 +291,14 @@ ALGO_OFF_MESSAGE = (
     "(it also lets every other EA in the terminal trade) or press Ctrl+E in MT5."
 )
 APP_MAGIC = 202611  # magic number of every order this app sends
+EXPERT_REASON = 3  # POSITION_REASON_EXPERT: opened by a program running in the terminal
 
 
-def position_source(magic: int) -> str:
-    """Who opened a position, judging by its magic number."""
+def position_source(magic: int, reason: int = 0) -> str:
+    """Who opened a position: this app, an Expert Advisor (some set no magic number) or a person."""
     if magic == APP_MAGIC:
         return "pro-charts"
-    return "ea" if magic else "manual"
+    return "ea" if magic or reason == EXPERT_REASON else "manual"
 UNRESOLVED_TTL_SEC = 30.0  # how long a symbol the broker does not have is not looked up again
 
 
@@ -1615,7 +1616,7 @@ class MT5Service:
                         {
                             "ticket": int(p.ticket),
                             "magic": magic,
-                            "source": position_source(magic),
+                            "source": position_source(magic, getattr(p, "reason", 0)),
                             "symbol": p.symbol,
                             "side": side,
                             "volume": vol,
@@ -2289,7 +2290,10 @@ class MT5Service:
         if not (self.connected and mt5 is not None):
             return False
         found = mt5.positions_get(ticket=int(ticket))
-        return bool(found) and position_source(int(getattr(found[0], "magic", 0) or 0)) == "ea"
+        if not found:
+            return False
+        magic = int(getattr(found[0], "magic", 0) or 0)
+        return position_source(magic, getattr(found[0], "reason", 0)) == "ea"
 
     def bulk_close_positions(
         self, tickets: List[int], include_external: bool = False

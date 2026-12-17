@@ -40,11 +40,11 @@ def broker_symbols():
     ]
 
 
-def make_position(ticket, symbol, magic=0, side=0, volume=0.01, price=100.0):
+def make_position(ticket, symbol, magic=0, side=0, volume=0.01, price=100.0, reason=0):
     return SimpleNamespace(
         ticket=ticket, symbol=symbol, magic=magic, type=side, volume=volume, price_open=price,
         price_current=price, sl=0.0, tp=0.0, profit=0.0, swap=0.0, commission=0.0,
-        time=int(time.time()), time_msc=int(time.time() * 1000), comment="",
+        time=int(time.time()), time_msc=int(time.time() * 1000), comment="", reason=reason,
     )
 
 
