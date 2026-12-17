@@ -6,7 +6,12 @@
 const PREFIX = 'tv_';
 const ENDPOINT = '/api/state';
 const RECORD = 'pc_state_synced'; // fingerprints of what this address last shared with the backend
-const FRESH = 'pc_state_fresh'; // this address started empty while the backend was unreachable
+const BACKUP = 'pc_state_backup'; // the values that lost when this address first synced
+const QUESTION =
+  'This browser has other settings (watchlist, scripts, layout) than the ones saved on this computer.\n\n' +
+  'OK: use the ones saved on this computer.\n' +
+  "Cancel: keep this browser's.\n\n" +
+  'The other copy stays in this browser as a backup.';
 
 type Items = Record<string, string>;
 
@@ -55,27 +60,43 @@ async function fetchServerItems(attempts: number): Promise<Items | null> {
   return null;
 }
 
-/** Bring localStorage and the backend together. False when the backend can't be reached. */
+/**
+ * Bring localStorage and the backend together. False when they could not be: no backend, or no
+ * room to back up what would be replaced. Nothing is synced then.
+ */
 export async function loadUserState(attempts = 3): Promise<boolean> {
   const local = localItems();
   const server = await fetchServerItems(attempts);
-  if (!server) {
-    // Whatever the app writes now are defaults: the backend's values must win next time.
-    if (Object.keys(local).length === 0) localStorage.setItem(FRESH, '1');
-    return false;
+  if (!server) return false;
+
+  // An address that never synced may hold an old or default setup, or the only good one:
+  // only the user knows which side to keep.
+  const synced = localStorage.getItem(RECORD) !== null;
+  const differing = synced
+    ? []
+    : Object.keys(server).filter((key) => local[key] !== undefined && local[key] !== server[key]);
+  let useSaved = false;
+  if (differing.length > 0) {
+    useSaved = window.confirm(QUESTION);
+    const losing = useSaved ? local : server;
+    try {
+      localStorage.setItem(BACKUP, JSON.stringify(Object.fromEntries(differing.map((key) => [key, losing[key]]))));
+    } catch {
+      return false;
+    }
   }
+
   const record = readRecord();
-  const fresh = localStorage.getItem(FRESH) !== null;
   const agreed: Items = {};
   for (const [key, value] of Object.entries(server)) {
     const mine = local[key];
-    // This address keeps its value if it changed since the last sync, or was never synced.
-    if (fresh || mine === undefined || mine === value || record[key] === fingerprint(mine)) {
+    // After a sync, a value changed here since then stays; before the first, the answer decides.
+    const takeSaved = synced ? record[key] === fingerprint(mine ?? '') : useSaved;
+    if (mine === undefined || mine === value || takeSaved) {
       localStorage.setItem(key, value);
       agreed[key] = value;
     }
   }
-  localStorage.removeItem(FRESH);
   remember(agreed);
   known = server;
   await saveUserState();
