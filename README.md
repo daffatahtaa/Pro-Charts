@@ -71,7 +71,7 @@ Core charting workflows—including **unlimited drawings** (now capped at 30 acc
 - **Direct On-Chart Order Execution** — Outlined TradingView-style One-Click `SELL / BUY` legend header, Order Ticket modal, customizable running-trade line styling, thousands-formatted price precision, and interactive on-chart **Stop Loss (SL) / Take Profit (TP)** drag lines.
 - **Bulk Set SL/TP & Bulk Close** — Manage multiple positions effortlessly via `All / Pair / Selected` scopes, **per-symbol SL/TP safety guards** (preventing accidental cross-pair price overwrites), drag-to-bulk chart SL/TP lines, bulk close confirmation dialogs, and Paper/Bar Replay support.
 - **Multi-Broker & Headless MT5 Support** — Built-in local MT5 server scanner, account switcher, Algo Trading toggle, and **Headless MT5 Cloak Mode** to hide the native MT5 window while trading cleanly in the browser.
-- **Built-in Offline / Simulated Mode** — Automatically falls back to a realistic mock market engine when MetaTrader 5 is not running, allowing instant testing on **Windows, macOS, and Linux**.
+- **Built-in Simulated Mode** — Without the MetaTrader5 package (macOS, Linux), or with `PROCHARTS_PROVIDER=sim`, a mock market engine labelled **Simulated** lets you test the app. When MetaTrader 5 can't be reached, the app shows **MT5 OFFLINE** and no made-up prices.
 
 ### 🌲 Full Pine Script v4 / v5 / v6 (`//@version=6`) Engine
 - **Modular 4-File Parser & Hybrid Runtime** (`pineTypes`, `pineTaLib`, `pineParser`, `pineRuntime`) running natively in TypeScript at **60 FPS** on live ticks via `calcCache` memoization and adaptive throttling, backed by automated Vitest compatibility tests.
@@ -129,7 +129,7 @@ plotshape(ta.crossover(direction, 0), title="Sell", style=shape.triangledown, lo
 
 ```mermaid
 flowchart LR
-    MT5["MetaTrader 5 Terminal (Live IPC / Simulated Fallback)"] <--> API["FastAPI Backend (REST + WebSocket /ws/stream)"]
+    MT5["MetaTrader 5 Terminal (Live IPC)"] <--> API["FastAPI Backend (REST + WebSocket /ws/stream)"]
     NEWS["Economic Calendar & News Feed"] --> API
     API <--> DB[("DuckDB Local Cache (Candles, Drawings, News, Alerts)")]
     API <--> UI["React 18 + TypeScript Frontend (Vite + Zustand)"]
@@ -155,7 +155,7 @@ flowchart LR
 
 - **Node.js** `18+` & **npm**
 - **Python** `3.10+`
-- **MetaTrader 5** terminal (Windows, optional for live trading — **Pro-Charts** automatically falls back to a built-in simulated market feed when MT5 is offline or on macOS/Linux)
+- **MetaTrader 5** terminal (Windows, optional — only needed for live data and trading; macOS and Linux run the simulated feed)
 
 ### Option 1 — One-Click Launcher (Windows)
 
@@ -250,7 +250,7 @@ See the full release history in [`CHANGELOG.md`](./CHANGELOG.md).
 Yes. Pro-Charts is 100% open source under the [MIT License](./LICENSE). Unlike TradingView's Basic plan (which caps accounts at **30 total drawings**, 2 indicators per chart, and Daily+ Bar Replay), Pro-Charts stores everything locally in DuckDB with **unlimited drawings, unlimited indicators, 4-pane split layouts, and intraday Bar Replay** for free.
 
 ### Does Pro-Charts require a MetaTrader 5 account to run?
-No. While live market feeds and direct order execution (including Bulk Set SL/TP and Bulk Close) connect to any local **MetaTrader 5** demo or live broker account on Windows, Pro-Charts includes a built-in **Simulated Market Engine** fallback so you can test charting, Pine Script v6, drawings, news overlays, and Bar Replay immediately without MT5 installed.
+No. While live market feeds and direct order execution (including Bulk Set SL/TP and Bulk Close) connect to any local **MetaTrader 5** demo or live broker account on Windows, Pro-Charts includes a built-in **Simulated Market Engine** so you can test charting, Pine Script v6, drawings, news overlays, and Bar Replay without MT5: it runs when the MetaTrader5 package is not installed, or when you set `PROCHARTS_PROVIDER=sim`.
 
 ### Can I paste TradingView Pine Script v6 indicators into Pro-Charts?
 Yes. Pro-Charts includes a custom Pine Script v4 / v5 / v6 parser and execution runtime supporting `method`, `enum`, `map`, `matrix`, multi-timeframe `request.security()`, 40+ `ta.*` functions, tuple destructuring, User-Defined Types (`type`), arrays, `box.new`, `label.new`, `line.new`, `fill()`, `plotshape()`, compiler diagnostics, and automatic `input.*` settings modals.

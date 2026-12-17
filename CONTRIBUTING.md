@@ -18,7 +18,7 @@ Thank you for your interest in contributing to **Pro-Charts**! Whether you are f
 ### Prerequisites
 - **Node.js** 18+ and **npm**
 - **Python** 3.10+
-- **MetaTrader 5** terminal (Windows, optional — Pro-Charts automatically runs in realistic simulated/mock mode when MT5 is unavailable)
+- **MetaTrader 5** terminal (Windows, optional — set `PROCHARTS_PROVIDER=sim` to develop on simulated data; it is also the default when the MetaTrader5 package is not installed)
 
 ### 1. Fork & Clone
 ```bash
@@ -52,7 +52,7 @@ Open `http://localhost:5173`.
 Pro-Charts/
 ├── backend/                  # FastAPI REST + WebSocket server, MT5 IPC, DuckDB cache
 │   ├── main.py               # API routes & /ws/stream WebSocket hub
-│   ├── mt5_service.py        # Live MetaTrader 5 IPC bridge + simulated fallback engine
+│   ├── mt5_service.py        # Live MetaTrader 5 IPC bridge + simulated market engine
 │   ├── cache_service.py      # DuckDB candle, drawing, news & alert persistence
 │   ├── news_service.py       # Pair-correlated economic calendar & news engine
 │   ├── backtest_service.py   # Replay paper-trading backtest metrics & export
