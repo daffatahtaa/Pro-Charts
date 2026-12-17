@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [Unreleased] — Data Integrity & Local API Security
+## [Unreleased] — Data Integrity & Local API Security (#44)
 
 **Upgrade note:** install the new requirement with `pip install -r backend/requirements.txt` (`start-dev.bat` does this for an existing environment).
 
