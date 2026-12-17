@@ -739,7 +739,17 @@ class MT5Service:
                         "category": symbols.classify_info(info, symbols.user_overrides().get(info.name.upper())),
                         **val_spec,
                     }
-            # Fallback mock spec
+                # The broker has no such symbol: no contract values are invented for it. digits
+                # and point only give the empty chart a price scale.
+                unknown = dict.fromkeys(
+                    ("tick_size", "tick_value", "tick_value_profit", "tick_value_loss", "contract_size",
+                     "currency_profit")
+                )
+                return {
+                    "available": False, "symbol": symbol, "description": symbol, "digits": 5,
+                    "point": 0.00001, "category": symbols.OTHER, **unknown,
+                }
+            # Simulation, or no terminal to ask
             mock = MOCK_SYMBOL_MAP.get(symbol.upper())
             if mock:
                 val_spec = self._mock_valuation_spec(

@@ -57,6 +57,16 @@ def test_candles_endpoint_is_empty_for_unavailable_symbols(live):
     assert res.json()["candles"] == []
 
 
+def test_a_symbol_the_broker_does_not_have_gets_no_made_up_contract(live):
+    api = TestClient(app_main.app, base_url="http://127.0.0.1")
+    body = api.get("/api/mt5/candles?symbol=NOSUCH&tf=15m&limit=50").json()
+    values = ("tick_size", "tick_value", "tick_value_profit", "tick_value_loss", "contract_size", "currency_profit")
+    assert body["candles"] == [] and [body[key] for key in values] == [None] * len(values)
+    assert live.get_symbol_spec("NOSUCH")["available"] is False
+    stored = app_main.cache_service.conn.execute("SELECT * FROM symbol_metadata WHERE symbol = 'NOSUCH'")
+    assert stored.fetchall() == []
+
+
 def test_simulation_has_no_data_for_symbols_it_does_not_offer(monkeypatch):
     service = use(monkeypatch, MT5Service(provider="sim"))
     assert_no_prices(service, "XAUUSDc")

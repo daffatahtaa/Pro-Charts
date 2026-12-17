@@ -418,6 +418,8 @@ class CacheService:
             )
 
     def upsert_symbol_metadata(self, spec: Dict[str, Any]) -> None:
+        if not spec.get("available", True):
+            return
         now_ms = int(time.time() * 1000)
         with self._lock:
             self.conn.execute(
