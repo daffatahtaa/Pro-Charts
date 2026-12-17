@@ -40,7 +40,42 @@ def test_partial_names_do_not_match(requested):
 def test_alias_needs_the_same_asset_class():
     barrick = make_symbol("GOLD", "Shares\\US\\GOLD", bid=20.0)
     assert resolve("XAUUSD", [barrick]) is None
-    assert resolve("GOLD", [barrick]) == "GOLD"  # asked for by name, so it is what was asked for
+    assert resolve("GOLD", [barrick]) is None  # GOLD means the metal on every broker
+
+
+# Companies whose ticker is also the name of a metal or an oil; the last one has no telling folder.
+LISTED = [
+    make_symbol("GOLD", "Stocks\\US\\GOLD", calc_mode=32), make_symbol("WTI", "Stocks\\US\\WTI", calc_mode=32),
+    make_symbol("GOLD.N", "Shares\\US\\GOLD.N"), make_symbol("WTI.N", "NYSE\\WTI.N"),
+]
+
+
+@pytest.mark.parametrize("requested", ["XAUUSD", "GOLD", "WTI", "USOIL", "XTIUSD"])
+def test_a_metal_or_oil_name_never_reaches_a_company(requested):
+    assert resolve(requested, LISTED) is None
+    spot = "GOLD" if requested in ("XAUUSD", "GOLD") else "WTI"
+    name = "XAUUSD" if spot == "GOLD" else "USOIL"
+    assert resolve(requested, LISTED + [make_symbol(name)]) == name
+
+
+def test_an_exchange_suffix_asks_for_the_company():
+    spot = [make_symbol("GOLD", "Metals\\GOLD"), make_symbol("XAUUSD", "Metals\\XAUUSD")]
+    assert resolve("GOLD.N", spot) is None
+    assert resolve("GOLD.N", spot + LISTED) == "GOLD.N"
+    assert classify("XAUUSD.n") == "Metals"  # a currency pair code is never a company ticker
+
+
+def test_a_company_sharing_a_metal_name_is_never_priced_or_traded(live, fake):
+    fake.server = "Broker-Stocks"
+    offer(fake, make_symbol("GOLD", "Stocks\\US\\GOLD", bid=33.0, calc_mode=32))
+    api = TestClient(app_main.app, base_url="http://127.0.0.1")
+
+    assert api.get("/api/mt5/ticks?symbols=GOLD").json() == []
+    assert api.get("/api/mt5/candles?symbol=GOLD&tf=15m&limit=50").json()["candles"] == []
+    assert live.get_live_tick_and_candle("GOLD", "15m") is None
+    assert live.estimate_profit("GOLD", "BUY", 0.01, 30.0, 40.0)["profit"] is None
+    order = live.place_order(PlaceOrderRequest(symbol="GOLD", side="BUY", volume=0.01))
+    assert order["success"] is False and fake.requests == []
 
 
 @pytest.mark.parametrize(

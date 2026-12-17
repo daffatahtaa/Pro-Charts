@@ -512,9 +512,15 @@ class MT5Service:
         """True when live data is wanted but there is no terminal to get it from."""
         return not self.simulated and not self.connected
 
+    def _live_info(self, symbol: str) -> Any:
+        """The broker's record for a symbol name from outside, or None when the broker has nothing
+        of that kind under it. Caller holds self._lock."""
+        info = mt5.symbol_info(symbol)
+        return info if info is not None and symbols.fits(symbol, info) else None
+
     def _has_live_symbol(self, symbol: str) -> bool:
         """Caller holds self._lock."""
-        return self.connected and mt5 is not None and mt5.symbol_info(symbol) is not None
+        return self.connected and mt5 is not None and self._live_info(symbol) is not None
 
     def _sim_offers(self, symbol: str) -> bool:
         """Simulation mode invents prices for its own symbol list only."""
@@ -721,7 +727,7 @@ class MT5Service:
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
                 mt5.symbol_select(symbol, True)
-                info = mt5.symbol_info(symbol)
+                info = self._live_info(symbol)
                 if info is not None:
                     val_spec = self._extract_live_valuation_spec(info)
                     return {
@@ -1102,7 +1108,7 @@ class MT5Service:
             missed_at = self._unresolved_at.get(requested_symbol)
             if missed_at is not None and time.monotonic() - missed_at < UNRESOLVED_TTL_SEC:
                 return requested_symbol
-            info = mt5.symbol_info(requested_symbol)
+            info = self._live_info(requested_symbol)
             if info is None or int(getattr(info, "trade_mode", 0)) == 0:
                 # Also covers cent accounts whose plain name is view-only.
                 info = symbols.match_symbol(requested_symbol, mt5.symbols_get() or []) or info
@@ -1252,6 +1258,8 @@ class MT5Service:
 
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
+                if not self._has_live_symbol(resolved_sym):
+                    return None
                 mt5.symbol_select(resolved_sym, True)
                 tick = mt5.symbol_info_tick(resolved_sym)
                 mt5_tf = get_mt5_timeframe(norm_tf)
@@ -1304,6 +1312,8 @@ class MT5Service:
 
         with self._lock:
             if self.connected and MT5_IMPORTED and mt5 is not None:
+                if not self._has_live_symbol(symbol):
+                    return None
                 mt5.symbol_select(symbol, True)
                 tick = mt5.symbol_info_tick(symbol)
                 if tick is not None:
@@ -1776,7 +1786,7 @@ class MT5Service:
                 if not self._algo_trading_on():
                     return {"success": False, "retcode": 10027, "order_ticket": 0, "message": ALGO_OFF_MESSAGE}
                 mt5.symbol_select(symbol, True)
-                info = mt5.symbol_info(symbol)
+                info = self._live_info(symbol)
                 tick = mt5.symbol_info_tick(symbol)
                 acc = mt5.account_info()
                 if info is None or tick is None:

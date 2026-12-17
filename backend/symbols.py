@@ -89,11 +89,14 @@ _EXCHANGE_TAIL = re.compile(r"\.(o|n|l|de|pa|as|mi|mc|hk|t)$", re.IGNORECASE)
 
 def _from_name(name: str, description: str) -> Optional[str]:
     bare = name.lstrip("#")
-    candidates = {re.sub(r"[^A-Z0-9]", "", n.upper()) for n in (bare, split_suffix(bare)[0])}
+    whole, stem = (re.sub(r"[^A-Z0-9]", "", n.upper()) for n in (bare, split_suffix(bare)[0]))
+    candidates = {whole, stem}
+    # GOLD.N is a listed company, not the metal: with an exchange suffix the stem is no commodity word.
+    words = {whole} if _EXCHANGE_TAIL.search(bare) else candidates
     for table, asset_class in (
         (_ENERGY_NAMES, ENERGY), (_METAL_NAMES, METALS), (_INDEX_NAMES, INDICES), (_CRYPTO_NAMES, CRYPTO),
     ):
-        if candidates & table:
+        if words & table:
             return asset_class
     for compact in candidates:
         if compact[:3] in _METAL_CODES and compact[3:] in _FIAT:
@@ -102,7 +105,7 @@ def _from_name(name: str, description: str) -> Optional[str]:
             return CRYPTO
         if len(compact) == 6 and compact[:3] in _FIAT and compact[3:] in _FIAT:
             return FOREX
-    if candidates & _COMMODITY_NAMES:
+    if words & _COMMODITY_NAMES:
         return COMMODITIES
     if re.search(r"\bETF\b", description or "", re.IGNORECASE):
         return ETFS
@@ -189,11 +192,30 @@ def user_overrides() -> Dict[str, str]:
 
 # --- Matching ------------------------------------------------------------------------------
 
+def _alias_group(name: str) -> Optional[Tuple[str, Tuple[str, ...]]]:
+    stem = split_suffix(name)[0].upper()
+    return next((g for g in ALIAS_GROUPS if stem in g[1]), None)
+
+
+def fits(requested: str, info: Any) -> bool:
+    """False when the broker record is another asset class than the name stands for. GOLD and WTI
+    are company tickers too, and a price or an order for the metal must never reach the company."""
+    # ponytail: a company listed as exactly "GOLD" or "WTI" cannot be opened. Telling the two apart
+    # would need the UI to keep the asset class next to every saved symbol name.
+    group = _alias_group(requested)
+    if group is None:
+        return True
+    same_class = classify_info(info, user_overrides().get(info.name.upper())) == group[0]
+    if _EXCHANGE_TAIL.search(requested):  # GOLD.N asks for the listed company, not the metal
+        return info.name.upper() == requested.upper() or not same_class
+    return same_class
+
+
 def match_symbol(requested: str, symbols: Sequence[Any]) -> Optional[Any]:
     """The broker record that means `requested`, or None. Never a merely similar instrument."""
     wanted = requested.upper()
     stem = split_suffix(requested)[0].upper()
-    group = next((g for g in ALIAS_GROUPS if stem in g[1]), None)
+    group = None if _EXCHANGE_TAIL.search(requested) else _alias_group(requested)
 
     def stem_of(info: Any) -> str:
         return split_suffix(info.name)[0].upper()
@@ -202,16 +224,14 @@ def match_symbol(requested: str, symbols: Sequence[Any]) -> Optional[Any]:
         yield [s for s in pool if s.name.upper() == wanted]
         yield [s for s in pool if stem_of(s) == stem]
         if group:
-            asset_class, aliases = group
-            for alias in aliases:
-                yield [
-                    s for s in pool
-                    if stem_of(s) == alias and classify_info(s, user_overrides().get(s.name.upper())) == asset_class
-                ]
+            for alias in group[1]:
+                yield [s for s in pool if stem_of(s) == alias]
 
     tradable = [s for s in symbols if getattr(s, "trade_mode", 0) != 0]
     for pool in (tradable, symbols):  # view-only records are the last resort
         for found in tiers(pool):
+            # The name asked for and the name handed back are both looked up again for prices.
+            found = [s for s in found if fits(requested, s) and fits(s.name, s)]
             if found:
                 return min(found, key=lambda s: (not getattr(s, "visible", False), len(s.name), s.name))
     return None
