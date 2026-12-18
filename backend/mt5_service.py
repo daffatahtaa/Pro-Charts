@@ -1291,7 +1291,8 @@ class MT5Service:
                             if resampled:
                                 candle = resampled[-1]
 
-                if tick is not None and candle is not None:
+                # A bid of 0 is a symbol just added to Market Watch that has no quote yet: no price until one arrives.
+                if tick is not None and candle is not None and tick.bid > 0:
                     bid = round(float(tick.bid), digits)
                     ask = round(float(tick.ask), digits)
                     spread_pts = int(round((ask - bid) / point)) if point > 0 else 0
@@ -1327,7 +1328,7 @@ class MT5Service:
                     return None
                 mt5.symbol_select(symbol, True)
                 tick = mt5.symbol_info_tick(symbol)
-                if tick is not None:
+                if tick is not None and tick.bid > 0:  # see get_live_tick_and_candle
                     bid = round(float(tick.bid), digits)
                     ask = round(float(tick.ask), digits)
                     spread_pts = int(round((ask - bid) / point)) if point > 0 else 0

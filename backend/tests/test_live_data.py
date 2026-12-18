@@ -93,3 +93,12 @@ def test_simulated_candles_are_served_but_never_cached():
         "EURUSD", "15m", [{"timestamp": 1, "open": 1, "high": 1, "low": 1, "close": 1}]
     )
     assert app_main.cache_service.get_total_cached_candles() == 0
+
+
+def test_a_quote_that_has_not_arrived_yet_shows_no_price(live, fake):
+    # A symbol just added to Market Watch answers with a bid of 0 until its first quote comes in.
+    fake.symbols["GOLD"].bid = 0.0
+    assert live.get_tick_snapshot("GOLD") is None
+    assert live.get_live_tick_and_candle("GOLD", "15m") is None
+    fake.symbols["GOLD"].bid = 3675.0
+    assert live.get_tick_snapshot("GOLD")["bid"] == 3675.0

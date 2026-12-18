@@ -103,6 +103,18 @@ export async function loadUserState(attempts = 3): Promise<boolean> {
   return true;
 }
 
+/**
+ * For a page that opened before the backend was ready: wait for it, then bring the two together.
+ * `applied` says that the backend's values replaced ones the page had already started with, so the
+ * page should reload to show them.
+ */
+export async function syncWhenBackendIsUp(intervalMs = 5000): Promise<{ ok: boolean; applied: boolean }> {
+  while ((await fetchServerItems(1)) === null) await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  const before = JSON.stringify(localItems());
+  const ok = await loadUserState(1);
+  return { ok, applied: ok && JSON.stringify(localItems()) !== before };
+}
+
 /** Send the keys that differ from what the backend has. */
 export async function saveUserState(keepalive = false): Promise<void> {
   const changed: Items = {};

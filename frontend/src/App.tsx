@@ -41,6 +41,7 @@ export function App() {
     setMt5Status,
     setTradeState,
     setAlerts,
+    symbol,
     setSymbolModalOpen,
     toastMessage,
     clearToast,
@@ -158,6 +159,22 @@ export function App() {
       window.clearInterval(timer);
     };
   }, [setMt5Status, setTradeState, setAlerts]);
+
+  // Alerts saved under another name of this instrument (XAUUSD, GOLD) are shown under this one.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getAlerts(symbol)
+      .then((mine) => {
+        if (cancelled || mine.length === 0) return;
+        const ids = new Set(mine.map((a) => a.id));
+        setAlerts([...useChartStore.getState().alerts.filter((a) => !ids.has(a.id)), ...mine]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [symbol, setAlerts]);
 
   // Global shortcuts: Ctrl+K, Ctrl+Z/Y, Snapshot (Ctrl+Alt+S, Ctrl+Shift+S, Alt+S), Fullscreen (Shift+F, Esc)
   useEffect(() => {

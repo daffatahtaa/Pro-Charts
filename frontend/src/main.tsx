@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import { applyTheme, readTheme, settleTheme } from './services/theme';
-import { loadUserState, startUserStateSync } from './services/userState';
+import { loadUserState, startUserStateSync, syncWhenBackendIsUp } from './services/userState';
 
 applyTheme(readTheme()); // first paint; the saved state may still change the theme
 
@@ -30,7 +30,16 @@ async function start() {
       <App />
     </React.StrictMode>
   );
-  if (synced) startUserStateSync();
+  if (synced) {
+    startUserStateSync();
+  } else {
+    // The backend was not ready when the page opened: keep trying, then show what it has saved.
+    void syncWhenBackendIsUp().then(({ ok, applied }) => {
+      if (!ok) return;
+      if (applied) window.location.reload();
+      else startUserStateSync();
+    });
+  }
 }
 
 void start();

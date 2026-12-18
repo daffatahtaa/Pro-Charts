@@ -86,10 +86,15 @@ _PATH_WORDS = (
 _CALC_MODES = {0: FOREX, 5: FOREX, 1: FUTURES, 33: FUTURES, 34: FUTURES, 3: INDICES, 32: STOCKS, 38: STOCKS}
 
 _EXCHANGE_TAIL = re.compile(r"\.(o|n|l|de|pa|as|mi|mc|hk|t)$", re.IGNORECASE)
+_WEEKEND_OR_SYNTH = re.compile(r"(365|\.synthx)$", re.IGNORECASE)
 
 
 def _from_name(name: str, description: str) -> Optional[str]:
     bare = name.lstrip("#")
+    # GOLD365 (weekend trading) and EURUSD.SynthX are other feeds of the instrument they are named after.
+    original = _WEEKEND_OR_SYNTH.sub("", bare)
+    if len(original) >= 3:
+        bare = original
     whole, stem = (re.sub(r"[^A-Z0-9]", "", n.upper()) for n in (bare, split_suffix(bare)[0]))
     candidates = {whole, stem}
     # GOLD.N is a listed company, not the metal: with an exchange suffix the stem is no commodity word.
@@ -196,6 +201,13 @@ def user_overrides() -> Dict[str, str]:
 def _alias_group(name: str) -> Optional[Tuple[str, Tuple[str, ...]]]:
     stem = split_suffix(name)[0].upper()
     return next((g for g in ALIAS_GROUPS if stem in g[1]), None)
+
+
+def instrument_key(name: str) -> str:
+    """The same for every name a broker may give one instrument (XAUUSD, GOLD, XAUUSDm), so that
+    drawings and alerts saved under one name are found under another. GOLD.N stays the company."""
+    group = None if _EXCHANGE_TAIL.search(name) else _alias_group(name)
+    return group[1][0] if group else split_suffix(name)[0].upper()
 
 
 def fits(requested: str, info: Any) -> bool:

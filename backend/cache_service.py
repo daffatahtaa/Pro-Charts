@@ -10,6 +10,7 @@ import duckdb
 import config
 import secrets_store
 from models import DrawingModel, PriceAlertModel
+from symbols import instrument_key
 from mt5_service import mt5_service, normalize_tf_code, parse_tf_seconds
 
 logger = logging.getLogger("cache_service")
@@ -705,19 +706,27 @@ class CacheService:
         has_more_after = len(candles) > 0 and (candles[-1]["timestamp"] + tf_ms < now_ms)
         return candles, has_more_after
 
+    def _names_of(self, table: str, symbol: str) -> List[str]:
+        """The names saved in `table` for the same instrument as `symbol` (XAUUSD when asked for GOLD).
+        Call with the lock held."""
+        key = instrument_key(symbol)
+        saved = [r[0] for r in self.conn.execute(f"SELECT DISTINCT symbol FROM {table}").fetchall()]
+        return [n for n in saved if instrument_key(n) == key] or [symbol]
+
     # --- Drawings CRUD ---
 
     def get_drawings(self, symbol: str) -> List[Dict[str, Any]]:
         with self._lock:
+            names = self._names_of("chart_drawings", symbol)
             rows = self.conn.execute(
-                """
+                f"""
                 SELECT id, symbol, timeframe, name, points_json, styles_json,
                        extend_data_json, locked, visible, updated_at, sort_order, created_at
                 FROM chart_drawings
-                WHERE symbol = ?
+                WHERE symbol IN ({",".join("?" * len(names))})
                 ORDER BY sort_order ASC, created_at ASC, id ASC
                 """,
-                (symbol,),
+                names,
             ).fetchall()
 
         results: List[Dict[str, Any]] = []
@@ -725,7 +734,7 @@ class CacheService:
             results.append(
                 {
                     "id": r[0],
-                    "symbol": r[1],
+                    "symbol": symbol,  # under the name asked for; saving moves the drawing to it
                     "timeframe": r[2],
                     "name": r[3],
                     "points": json.loads(r[4]) if r[4] else [],
@@ -760,9 +769,10 @@ class CacheService:
                 if drawing.sort_order is not None and drawing.sort_order > 0:
                     sort_order = int(drawing.sort_order)
                 else:
+                    names = self._names_of("chart_drawings", drawing.symbol)
                     max_row = self.conn.execute(
-                        "SELECT COALESCE(MAX(sort_order), 0) FROM chart_drawings WHERE symbol = ?",
-                        (drawing.symbol,),
+                        f"SELECT COALESCE(MAX(sort_order), 0) FROM chart_drawings WHERE symbol IN ({','.join('?' * len(names))})",
+                        names,
                     ).fetchone()
                     sort_order = int(max_row[0] or 0) + 1
                 created_at = int(drawing.created_at) if drawing.created_at else now_ms
@@ -802,7 +812,10 @@ class CacheService:
 
     def delete_drawings_by_symbol(self, symbol: str) -> bool:
         with self._lock:
-            self.conn.execute("DELETE FROM chart_drawings WHERE symbol = ?", (symbol,))
+            names = self._names_of("chart_drawings", symbol)
+            self.conn.execute(
+                f"DELETE FROM chart_drawings WHERE symbol IN ({','.join('?' * len(names))})", names
+            )
         return True
 
     # --- Economic Calendar & News Cache (Issue #17) ---
@@ -914,16 +927,17 @@ class CacheService:
     def get_alerts(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
         with self._lock:
             if symbol:
+                names = self._names_of("price_alerts", symbol)
                 rows = self.conn.execute(
-                    """
+                    f"""
                     SELECT id, symbol, price, condition, note, active, triggered,
                            COALESCE(sound_enabled, TRUE), COALESCE(repeat_limit, 1),
                            COALESCE(trigger_count, 0), created_at
                     FROM price_alerts
-                    WHERE symbol = ?
+                    WHERE symbol IN ({",".join("?" * len(names))})
                     ORDER BY created_at DESC
                     """,
-                    (symbol,),
+                    names,
                 ).fetchall()
             else:
                 rows = self.conn.execute(
@@ -939,7 +953,7 @@ class CacheService:
         return [
             {
                 "id": r[0],
-                "symbol": r[1],
+                "symbol": symbol or r[1],
                 "price": float(r[2]),
                 "condition": r[3],
                 "note": r[4] or "",
