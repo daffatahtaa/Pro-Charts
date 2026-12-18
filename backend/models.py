@@ -315,6 +315,10 @@ class BrokerInfoModel(BaseModel):
     is_installed_locally: bool = False
 
 
+class WatchlistRequest(BaseModel):
+    items: List[str] = Field(default_factory=list, max_length=1000)
+
+
 class CustomServerRequest(BaseModel):
     broker_name: str = "Custom Broker"
     server_name: str
