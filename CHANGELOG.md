@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Switching accounts inside the MT5 terminal no longer keeps the previous broker's symbol names.
 - No contract values are made up for symbols the broker does not have.
 - Report file names are built from a sanitised session id.
+- Drawings placed in the empty space after the last candle (or before the first loaded candle) keep their time position after switching timeframe, loading more history, using replay or jumping to a date, and clicking one without dragging no longer saves it again (#47).
 
 ---
 

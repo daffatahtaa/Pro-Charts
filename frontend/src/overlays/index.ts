@@ -191,9 +191,7 @@ function snapPointTo45DegreeAngle(anchorPoint: any, movingPoint: any): void {
     if (typeof anchorPoint.dataIndex === 'number') {
       movingPoint.dataIndex = anchorPoint.dataIndex;
     }
-    if (anchorPoint.timestamp !== undefined) {
-      movingPoint.timestamp = anchorPoint.timestamp;
-    }
+    movingPoint.timestamp = anchorPoint.timestamp;
     return;
   }
 
@@ -205,9 +203,7 @@ function snapPointTo45DegreeAngle(anchorPoint: any, movingPoint: any): void {
     if (typeof snappedBar.dataIndex === 'number') {
       movingPoint.dataIndex = snappedBar.dataIndex;
     }
-    if (snappedBar.timestamp !== undefined) {
-      movingPoint.timestamp = snappedBar.timestamp;
-    }
+    movingPoint.timestamp = snappedBar.timestamp;
     const actualPx = convertOverlayPointsToPixel([movingPoint]);
     const actualX = typeof actualPx[0]?.x === 'number' ? actualPx[0].x : targetX;
     const absDx = Math.abs(actualX - cA.x);
