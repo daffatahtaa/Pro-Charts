@@ -62,7 +62,7 @@ Pro-Charts/
 └── frontend/                 # React 18 + TypeScript + Tailwind + Zustand + KLineCharts
     └── src/
         ├── components/       # Toolbar, ChartContainer, SecondaryChartPane, BulkSlTpEditor, ChartNewsOverlay, Modals
-        ├── overlays/         # 80+ custom TradingView-style KLineCharts drawing tools
+        ├── overlays/         # 80+ custom KLineCharts drawing tools
         ├── services/
         │   ├── pine/         # Modular Pine Script v4/v5/v6 parser, ta.* library, runtime & Vitest suite
         │   ├── replayEngine.ts

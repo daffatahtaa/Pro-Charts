@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
@@ -27,9 +28,9 @@ import {
 } from '../services/pineEngine';
 
 function getVersionBadgeClass(v?: PineVersion): string {
-  if (v === 6) return 'bg-[#089981]/20 text-[#22c55e] border border-[#089981]/30';
-  if (v === 4) return 'bg-[#787b86]/20 text-[#b2b5be] border border-[#787b86]/30';
-  return 'bg-[#f59e0b]/15 text-[#f59e0b] border border-[#f59e0b]/30';
+  if (v === 6) return 'bg-up/20 text-green-500 border border-up/30';
+  if (v === 4) return 'bg-muted/20 text-soft border border-muted/30';
+  return 'bg-warn/15 text-warn border border-warn/30';
 }
 
 interface IndicatorTemplate {
@@ -126,6 +127,11 @@ export const IndicatorsModal: React.FC = () => {
   } = useChartStore();
 
   const [tab, setTab] = useState<'catalog' | 'pine'>('catalog');
+  const requestedTab = useChartStore((s) => s.indicatorsModalTab);
+  const indicatorsOpen = useChartStore((s) => s.indicatorsModalOpen);
+  React.useEffect(() => {
+    if (indicatorsOpen) setTab(requestedTab);
+  }, [indicatorsOpen, requestedTab]);
   const [query, setQuery] = useState('');
   const [paramDrafts, setParamDrafts] = useState<Record<string, string>>({});
   const [savedPine, setSavedPine] = useState<SavedPineIndicator[]>(() => getSavedPineIndicators());
@@ -270,25 +276,22 @@ export const IndicatorsModal: React.FC = () => {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-12 px-4"
-      onClick={() => setIndicatorsModalOpen(false)}
-    >
+    <Dialog onClose={() => setIndicatorsModalOpen(false)} label="Indicators" className="mt-12 mb-auto">
       <div
-        className="w-full max-w-[700px] bg-[#1e222d] border border-[#2a2e39] rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[82vh]"
+        className="w-full max-w-[700px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[82vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header + Tabs */}
-        <div className="px-4 py-3 border-b border-[#2a2e39] flex items-center justify-between gap-4">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <h2 className="text-[15px] font-semibold text-[#d1d4dc]">Indicators &amp; Pine Script</h2>
-            <div className="flex items-center bg-[#131722] rounded p-0.5 border border-[#2a2e39]">
+            <h2 className="text-[15px] font-semibold text-fg">Indicators &amp; Pine Script</h2>
+            <div className="flex items-center bg-panel rounded p-0.5 border border-line">
               <button
                 onClick={() => setTab('catalog')}
                 className={`px-3 py-1 rounded text-[12px] font-medium transition-colors cursor-pointer ${
                   tab === 'catalog'
-                    ? 'bg-[#2962ff] text-white'
-                    : 'text-[#787b86] hover:text-[#d1d4dc]'
+                    ? 'bg-accent text-white'
+                    : 'text-muted hover:text-fg'
                 }`}
               >
                 Catalog &amp; Saved Scripts
@@ -300,8 +303,8 @@ export const IndicatorsModal: React.FC = () => {
                 }}
                 className={`px-3 py-1 rounded text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
                   tab === 'pine'
-                    ? 'bg-[#2962ff] text-white'
-                    : 'text-[#787b86] hover:text-[#d1d4dc]'
+                    ? 'bg-accent text-white'
+                    : 'text-muted hover:text-fg'
                 }`}
               >
                 <Code2 className="w-3.5 h-3.5" />
@@ -311,7 +314,7 @@ export const IndicatorsModal: React.FC = () => {
           </div>
           <button
             onClick={() => setIndicatorsModalOpen(false)}
-            className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc] cursor-pointer"
+            className="p-1 rounded text-muted hover:bg-line hover:text-fg cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -319,15 +322,15 @@ export const IndicatorsModal: React.FC = () => {
 
         {/* Active Indicators Bar */}
         {activeIndicators.length > 0 && (
-          <div className="px-4 py-2 border-b border-[#2a2e39] bg-[#131722]/40">
-            <div className="text-[10.5px] uppercase tracking-wider text-[#787b86] mb-1.5">
+          <div className="px-4 py-2 border-b border-line bg-panel/40">
+            <div className="text-[10.5px] uppercase tracking-wider text-muted mb-1.5">
               Active on Chart
             </div>
             <div className="flex flex-wrap gap-1.5">
               {activeIndicators.map((ind) => (
                 <div
                   key={ind.id}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#2962ff]/15 border border-[#2962ff]/30 text-[11.5px] text-[#d1d4dc]"
+                  className="flex items-center gap-1.5 px-2 py-1 rounded bg-accent/15 border border-accent/30 text-[11.5px] text-fg"
                 >
                   <span>
                     {resolveDisplayName(ind.name)}
@@ -335,7 +338,7 @@ export const IndicatorsModal: React.FC = () => {
                   </span>
                   <button
                     onClick={() => removeIndicator(ind.id)}
-                    className="text-[#787b86] hover:text-[#f23645] cursor-pointer"
+                    className="text-muted hover:text-down cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -347,22 +350,22 @@ export const IndicatorsModal: React.FC = () => {
 
         {tab === 'catalog' ? (
           <>
-            <div className="px-4 py-2.5 border-b border-[#2a2e39] flex items-center gap-2 bg-[#131722]/60">
-              <Search className="w-4 h-4 text-[#787b86]" />
+            <div className="px-4 py-2.5 border-b border-line flex items-center gap-2 bg-panel/60">
+              <Search className="w-4 h-4 text-muted" />
               <input
-                autoFocus
+                data-autofocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search built-in or saved Pine scripts (EMA, RSI, SuperTrend, Keltner)..."
-                className="flex-1 bg-transparent text-[#d1d4dc] placeholder-[#787b86] outline-none text-[13px]"
+                className="flex-1 bg-transparent text-fg placeholder-muted outline-none text-[13px]"
               />
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-[#2a2e39]/40">
+            <div className="flex-1 overflow-y-auto divide-y divide-line/40">
               {/* Saved Custom Pine Scripts Section */}
               {filteredPine.length > 0 && (
                 <div>
-                  <div className="px-4 py-1.5 bg-[#131722]/50 text-[10px] font-semibold uppercase tracking-wider text-[#f59e0b] flex items-center gap-1.5">
+                  <div className="px-4 py-1.5 bg-panel/50 text-[10px] font-semibold uppercase tracking-wider text-warn flex items-center gap-1.5">
                     <Sparkles className="w-3 h-3" />
                     My Custom Pine Scripts ({filteredPine.length})
                   </div>
@@ -372,11 +375,11 @@ export const IndicatorsModal: React.FC = () => {
                     return (
                       <div
                         key={item.id}
-                        className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[#2a2e39]/50 transition-colors border-t border-[#2a2e39]/30"
+                        className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-line/50 transition-colors border-t border-line/30"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[13px] font-medium text-[#d1d4dc]">
+                            <span className="text-[13px] font-medium text-fg">
                               {item.title}
                             </span>
                             <span
@@ -389,18 +392,18 @@ export const IndicatorsModal: React.FC = () => {
                             <span
                               className={`text-[10px] px-1.5 py-0.5 rounded ${
                                 item.isMain
-                                  ? 'bg-[#2962ff]/15 text-[#2962ff]'
-                                  : 'bg-[#089981]/15 text-[#089981]'
+                                  ? 'bg-accent/15 text-accent'
+                                  : 'bg-up/15 text-up'
                               }`}
                             >
                               {item.isMain ? 'Main Pane' : 'Sub-Pane'}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#787b86] mt-0.5">
+                          <p className="text-[11px] text-muted mt-0.5">
                             {item.plots.length} plot(s) · {item.inputs.length} input(s)
                           </p>
                           {runtimeDiagnostics[item.name] && (
-                            <div className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-[#f23645] bg-[#f23645]/10 border border-[#f23645]/30 rounded px-1.5 py-0.5 max-w-full">
+                            <div className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-down bg-down/10 border border-down/30 rounded px-1.5 py-0.5 max-w-full">
                               <AlertCircle className="w-3 h-3 shrink-0" />
                               <span className="truncate" title={runtimeDiagnostics[item.name].message}>
                                 Runtime: {runtimeDiagnostics[item.name].message}
@@ -417,26 +420,26 @@ export const IndicatorsModal: React.FC = () => {
                                 setParamDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
                               }
                               title="Inputs (comma-separated)"
-                              className="w-24 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11px] font-mono-num text-[#d1d4dc] outline-none focus:border-[#2962ff]"
+                              className="w-24 px-2 py-1 rounded bg-panel border border-line text-[11px] font-mono-num text-fg outline-none focus:border-accent"
                             />
                           )}
                           <button
                             onClick={() => handleEditPine(item)}
                             title="Edit Pine Code"
-                            className="p-1.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] cursor-pointer"
+                            className="p-1.5 rounded bg-line hover:bg-line-strong text-fg cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDeletePine(item)}
                             title="Delete Script"
-                            className="p-1.5 rounded bg-[#2a2e39] hover:bg-[#f23645]/20 text-[#787b86] hover:text-[#f23645] cursor-pointer"
+                            className="p-1.5 rounded bg-line hover:bg-down/20 text-muted hover:text-down cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleAddSavedPine(item)}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#2962ff] hover:bg-[#1e53e5] text-white text-[11.5px] font-medium transition-colors cursor-pointer"
+                            className="flex items-center gap-1 px-2.5 py-1 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium transition-colors cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             Add
@@ -449,7 +452,7 @@ export const IndicatorsModal: React.FC = () => {
               )}
 
               {/* Built-in Technical Indicators */}
-              <div className="px-4 py-1.5 bg-[#131722]/50 text-[10px] font-semibold uppercase tracking-wider text-[#787b86]">
+              <div className="px-4 py-1.5 bg-panel/50 text-[10px] font-semibold uppercase tracking-wider text-muted">
                 Built-in Technicals
               </div>
               {filteredBuiltIn.map((tpl) => {
@@ -457,22 +460,22 @@ export const IndicatorsModal: React.FC = () => {
                 return (
                   <div
                     key={tpl.name}
-                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[#2a2e39]/50 transition-colors"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-line/50 transition-colors"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-[13px] font-medium text-[#d1d4dc]">{tpl.label}</span>
+                        <span className="text-[13px] font-medium text-fg">{tpl.label}</span>
                         <span
                           className={`text-[10px] px-1.5 py-0.5 rounded ${
                             tpl.isMain
-                              ? 'bg-[#2962ff]/15 text-[#2962ff]'
-                              : 'bg-[#089981]/15 text-[#089981]'
+                              ? 'bg-accent/15 text-accent'
+                              : 'bg-up/15 text-up'
                           }`}
                         >
                           {tpl.isMain ? 'Main Pane' : 'Sub-Pane'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#787b86] mt-0.5">{tpl.description}</p>
+                      <p className="text-[11px] text-muted mt-0.5">{tpl.description}</p>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -482,11 +485,11 @@ export const IndicatorsModal: React.FC = () => {
                           setParamDrafts((prev) => ({ ...prev, [tpl.name]: e.target.value }))
                         }
                         title="Parameters (comma-separated)"
-                        className="w-24 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11px] font-mono-num text-[#d1d4dc] outline-none focus:border-[#2962ff]"
+                        className="w-24 px-2 py-1 rounded bg-panel border border-line text-[11px] font-mono-num text-fg outline-none focus:border-accent"
                       />
                       <button
                         onClick={() => handleAddBuiltIn(tpl)}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#2962ff] hover:bg-[#1e53e5] text-white text-[11.5px] font-medium transition-colors cursor-pointer"
+                        className="flex items-center gap-1 px-2.5 py-1 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium transition-colors cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Add
@@ -501,8 +504,8 @@ export const IndicatorsModal: React.FC = () => {
           /* Pine Script Editor Tab */
           <div className="flex-1 flex flex-col overflow-hidden">
             {/* Starter Templates Strip */}
-            <div className="px-4 py-2 border-b border-[#2a2e39] bg-[#131722]/60 flex items-center gap-1.5 overflow-x-auto">
-              <span className="text-[10.5px] uppercase tracking-wider text-[#787b86] mr-1 shrink-0">
+            <div className="px-4 py-2 border-b border-line bg-panel/60 flex items-center gap-1.5 overflow-x-auto">
+              <span className="text-[10.5px] uppercase tracking-wider text-muted mr-1 shrink-0">
                 Templates:
               </span>
               {PINE_STARTER_TEMPLATES.map((tpl) => (
@@ -514,7 +517,7 @@ export const IndicatorsModal: React.FC = () => {
                     setCompileError(null);
                   }}
                   title={tpl.description}
-                  className="px-2 py-1 rounded bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] text-[11px] text-[#d1d4dc] shrink-0 cursor-pointer transition-colors"
+                  className="px-2 py-1 rounded bg-surface hover:bg-line border border-line text-[11px] text-fg shrink-0 cursor-pointer transition-colors"
                 >
                   {tpl.label}
                 </button>
@@ -522,7 +525,7 @@ export const IndicatorsModal: React.FC = () => {
             </div>
 
             {/* Live Metadata Detection Bar */}
-            <div className="px-4 py-2 border-b border-[#2a2e39] bg-[#131722]/30 flex items-center justify-between gap-2 text-[11.5px]">
+            <div className="px-4 py-2 border-b border-line bg-panel/30 flex items-center justify-between gap-2 text-[11.5px]">
               {livePreview.ok ? (
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
                   <span
@@ -532,17 +535,17 @@ export const IndicatorsModal: React.FC = () => {
                   >
                     v{livePreview.parsed.version}
                   </span>
-                  <span className="font-semibold text-white">{livePreview.parsed.title}</span>
+                  <span className="font-semibold text-strong">{livePreview.parsed.title}</span>
                   <span
                     className={`text-[10px] px-1.5 py-0.5 rounded ${
                       livePreview.parsed.isMain
-                        ? 'bg-[#2962ff]/15 text-[#2962ff]'
-                        : 'bg-[#089981]/15 text-[#089981]'
+                        ? 'bg-accent/15 text-accent'
+                        : 'bg-up/15 text-up'
                     }`}
                   >
                     {livePreview.parsed.isMain ? 'Main Overlay' : 'Sub-Pane'}
                   </span>
-                  <span className="text-[#787b86]">
+                  <span className="text-muted">
                     Inputs: {livePreview.parsed.inputs.length} · Plots:{' '}
                     {livePreview.parsed.plots.length}
                     {livePreview.parsed.fills.length > 0
@@ -563,7 +566,7 @@ export const IndicatorsModal: React.FC = () => {
                       type="button"
                       onClick={() => setShowWarningsList((v) => !v)}
                       title={livePreview.parsed.warnings.join('\n')}
-                      className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[#f59e0b]/15 text-[#f59e0b] border border-[#f59e0b]/30 cursor-pointer hover:bg-[#f59e0b]/25"
+                      className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-warn/15 text-warn border border-warn/30 cursor-pointer hover:bg-warn/25"
                     >
                       <AlertTriangle className="w-3 h-3 shrink-0" />
                       {livePreview.parsed.warnings.length} notice
@@ -572,7 +575,7 @@ export const IndicatorsModal: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 text-[#f23645] min-w-0">
+                <div className="flex items-center gap-1.5 text-down min-w-0">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate" title={livePreview.error}>
                     {livePreview.phase === 'runtime' ? 'Runtime error: ' : 'Syntax error: '}
@@ -583,7 +586,7 @@ export const IndicatorsModal: React.FC = () => {
               {editingPineId && (
                 <button
                   onClick={() => setEditingPineId(undefined)}
-                  className="text-[11px] text-[#787b86] hover:text-white underline cursor-pointer shrink-0"
+                  className="text-[11px] text-muted hover:text-strong underline cursor-pointer shrink-0"
                 >
                   Save as New
                 </button>
@@ -591,7 +594,7 @@ export const IndicatorsModal: React.FC = () => {
             </div>
 
             {showWarningsList && livePreview.warnings.length > 0 && (
-              <div className="px-4 py-1.5 border-b border-[#2a2e39] bg-[#f59e0b]/10 text-[#f59e0b] text-[11px] space-y-0.5 max-h-24 overflow-y-auto">
+              <div className="px-4 py-1.5 border-b border-line bg-warn/10 text-warn text-[11px] space-y-0.5 max-h-24 overflow-y-auto">
                 {livePreview.warnings.map((w, idx) => (
                   <div key={idx} className="flex items-start gap-1.5">
                     <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
@@ -602,7 +605,7 @@ export const IndicatorsModal: React.FC = () => {
             )}
 
             {/* Code Editor Textarea */}
-            <div className="flex-1 p-3 bg-[#131722] overflow-hidden flex flex-col">
+            <div className="flex-1 p-3 bg-panel overflow-hidden flex flex-col">
               <textarea
                 value={pineCode}
                 onChange={(e) => {
@@ -624,10 +627,10 @@ export const IndicatorsModal: React.FC = () => {
                 }}
                 spellCheck={false}
                 placeholder="//@version=6&#10;indicator(&quot;My Indicator&quot;, overlay=true)&#10;..."
-                className="flex-1 w-full min-h-[240px] bg-[#0f131c] border border-[#2a2e39] rounded p-3 text-[12.5px] leading-relaxed font-mono-num text-[#e2e8f0] outline-none focus:border-[#2962ff] resize-none"
+                className="flex-1 w-full min-h-[240px] bg-canvas border border-line rounded p-3 text-[12.5px] leading-relaxed font-mono-num text-slate-200 outline-none focus:border-accent resize-none"
               />
               {compileError && (
-                <div className="mt-2 px-3 py-2 rounded bg-[#f23645]/15 border border-[#f23645]/40 text-[#f23645] text-[12px] flex items-center gap-2">
+                <div className="mt-2 px-3 py-2 rounded bg-down/15 border border-down/40 text-down text-[12px] flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{compileError}</span>
                 </div>
@@ -635,14 +638,14 @@ export const IndicatorsModal: React.FC = () => {
             </div>
 
             {/* Footer Actions */}
-            <div className="px-4 py-2.5 border-t border-[#2a2e39] bg-[#1e222d] flex items-center justify-between gap-2">
-              <span className="text-[11px] text-[#787b86]">
+            <div className="px-4 py-2.5 border-t border-line bg-surface flex items-center justify-between gap-2">
+              <span className="text-[11px] text-muted">
                 Pine v6: type/method/enum, map/matrix/array, line/box/label/table/linefill/polyline,
                 plotcandle, MTF request.security, dynamic ta.*
               </span>
               <button
                 onClick={handleCompileAndAdd}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#089981] hover:bg-[#067a67] text-white text-[12px] font-semibold transition-colors cursor-pointer shrink-0"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-up hover:bg-up-hover text-white text-[12px] font-semibold transition-colors cursor-pointer shrink-0"
               >
                 <Play className="w-3.5 h-3.5" />
                 Compile &amp; Add to Chart
@@ -651,6 +654,6 @@ export const IndicatorsModal: React.FC = () => {
           </div>
         )}
       </div>
-    </div>
+    </Dialog>
   );
 };

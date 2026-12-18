@@ -67,8 +67,8 @@ const TOOL_META: Record<string, { label: string; icon: React.ReactNode }> = {
   highlighterTool: { label: 'Highlighter', icon: <TrendingUp className="w-3.5 h-3.5" /> },
   arrowMarker: { label: 'Arrow marker', icon: <MoveUpRight className="w-3.5 h-3.5" /> },
   arrowLine: { label: 'Arrow', icon: <MoveUpRight className="w-3.5 h-3.5" /> },
-  arrowMarkUp: { label: 'Arrow mark up', icon: <ArrowUpRight className="w-3.5 h-3.5 text-[#089981]" /> },
-  arrowMarkDown: { label: 'Arrow mark down', icon: <ArrowDownRight className="w-3.5 h-3.5 text-[#f23645]" /> },
+  arrowMarkUp: { label: 'Arrow mark up', icon: <ArrowUpRight className="w-3.5 h-3.5 text-up" /> },
+  arrowMarkDown: { label: 'Arrow mark down', icon: <ArrowDownRight className="w-3.5 h-3.5 text-down" /> },
   rectBox: { label: 'Rectangle (Alt+Shift+R)', icon: <Square className="w-3.5 h-3.5" /> },
   rotatedRectangle: { label: 'Rotated rectangle', icon: <Square className="w-3.5 h-3.5" /> },
   pathTool: { label: 'Path', icon: <TrendingUp className="w-3.5 h-3.5" /> },
@@ -82,17 +82,17 @@ const TOOL_META: Record<string, { label: string; icon: React.ReactNode }> = {
   iconStamp: { label: 'Icon / Emoji', icon: <Type className="w-3.5 h-3.5" /> },
   riskRewardLong: {
     label: 'Long position',
-    icon: <ArrowUpRight className="w-3.5 h-3.5 text-[#089981]" />,
+    icon: <ArrowUpRight className="w-3.5 h-3.5 text-up" />,
   },
   riskRewardShort: {
     label: 'Short position',
-    icon: <ArrowDownRight className="w-3.5 h-3.5 text-[#f23645]" />,
+    icon: <ArrowDownRight className="w-3.5 h-3.5 text-down" />,
   },
-  forecastLine: { label: 'Position forecast', icon: <MoveUpRight className="w-3.5 h-3.5 text-[#089981]" /> },
+  forecastLine: { label: 'Position forecast', icon: <MoveUpRight className="w-3.5 h-3.5 text-up" /> },
   barsPattern: { label: 'Bars pattern', icon: <TrendingUp className="w-3.5 h-3.5" /> },
   ghostFeed: { label: 'Ghost feed', icon: <TrendingUp className="w-3.5 h-3.5" /> },
   sectorTool: { label: 'Sector', icon: <Square className="w-3.5 h-3.5" /> },
-  anchoredVwap: { label: 'Anchored VWAP', icon: <TrendingUp className="w-3.5 h-3.5 text-[#2962ff]" /> },
+  anchoredVwap: { label: 'Anchored VWAP', icon: <TrendingUp className="w-3.5 h-3.5 text-accent" /> },
   fixedRangeVolumeProfile: { label: 'Fixed range volume profile', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
   anchoredVolumeProfile: { label: 'Anchored volume profile', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
   priceRange: { label: 'Price range', icon: <Ruler className="w-3.5 h-3.5" /> },
@@ -110,7 +110,7 @@ const TOOL_META: Record<string, { label: string; icon: React.ReactNode }> = {
   flagMarker: { label: 'Flag mark', icon: <Type className="w-3.5 h-3.5" /> },
   chartImage: { label: 'Image', icon: <Square className="w-3.5 h-3.5" /> },
   socialPostTag: { label: 'Post', icon: <Type className="w-3.5 h-3.5" /> },
-  tradingIdeaTag: { label: 'Idea', icon: <Type className="w-3.5 h-3.5 text-[#f59e0b]" /> },
+  tradingIdeaTag: { label: 'Idea', icon: <Type className="w-3.5 h-3.5 text-warn" /> },
 };
 
 export const FloatingFavoritesBar: React.FC = () => {
@@ -211,12 +211,12 @@ export const FloatingFavoritesBar: React.FC = () => {
   return (
     <div
       style={{ left: `${floatingFavPos.x}px`, top: `${floatingFavPos.y}px` }}
-      className="fixed z-30 flex items-center gap-0.5 px-1 py-1 rounded bg-[#1e222d]/95 border border-[#2a2e39] shadow-tv backdrop-blur-sm select-none"
+      className="fixed z-30 flex items-center gap-0.5 px-1 py-1 rounded bg-surface/95 border border-line shadow-tv backdrop-blur-sm select-none"
     >
       <div
         onMouseDown={handleBarMouseDown}
         title="Drag Favorites Toolbar"
-        className="px-0.5 py-1 cursor-grab active:cursor-grabbing text-[#787b86] hover:text-[#d1d4dc]"
+        className="px-0.5 py-1 cursor-grab active:cursor-grabbing text-muted hover:text-fg"
       >
         <GripVertical className="w-3.5 h-3.5" />
       </div>
@@ -238,10 +238,10 @@ export const FloatingFavoritesBar: React.FC = () => {
             title={`${meta.label} (Click to use · Drag left/right to reorder)`}
             className={`w-7 h-7 rounded flex items-center justify-center transition-transform duration-150 ease-out ${
               isDragging
-                ? 'scale-110 bg-[#2962ff]/30 ring-1 ring-[#2962ff] z-10 shadow-lg cursor-grabbing text-white'
+                ? 'scale-110 bg-accent/30 ring-1 ring-accent z-10 shadow-lg cursor-grabbing text-white'
                 : isActive
-                ? 'bg-[#2962ff]/20 text-[#2962ff]'
-                : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                ? 'bg-accent/20 text-accent'
+                : 'text-fg hover:bg-line'
             }`}
           >
             {meta.icon}

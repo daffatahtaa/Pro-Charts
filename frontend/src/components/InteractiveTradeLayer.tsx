@@ -1,3 +1,4 @@
+import { COLORS } from '../utils/palette';
 import React, { useEffect, useRef, useState } from 'react';
 import { Chart } from 'klinecharts';
 import { Plus, X, ArrowUpDown, AlertTriangle, Bell, RotateCcw } from 'lucide-react';
@@ -705,7 +706,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
     <div className="absolute inset-0 pointer-events-none z-[12] overflow-hidden">
       {/* Drag Clamping Warning Banner */}
       {dragState?.warning && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#f59e0b] text-[#131722] text-[11.5px] font-semibold shadow-tv">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded bg-warn text-panel text-[11.5px] font-semibold shadow-tv">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           <span>{dragState.warning}</span>
         </div>
@@ -744,8 +745,8 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
         );
         const posLineStyle = chartSettings.positionLineStyle || 'solid';
         const posLineWidth = Math.max(1, Math.min(3, chartSettings.positionLineWidth || 1));
-        const slColor = chartSettings.slLineColor || '#f23645';
-        const tpColor = chartSettings.tpLineColor || '#089981';
+        const slColor = chartSettings.slLineColor || COLORS.down;
+        const tpColor = chartSettings.tpLineColor || COLORS.up;
 
         const toRgba = (hex: string, alpha: number) => {
           const clean = (hex || '').replace('#', '');
@@ -759,12 +760,12 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
         };
 
         const entryColor = tr.isPending
-          ? chartSettings.pendingOrderLineColor || '#2962ff'
+          ? chartSettings.pendingOrderLineColor || COLORS.accent
           : chartSettings.positionColorMode === 'custom'
-          ? chartSettings.positionCustomColor || '#2962ff'
+          ? chartSettings.positionCustomColor || COLORS.accent
           : tr.profit >= 0
-          ? chartSettings.positionProfitColor || '#089981'
-          : chartSettings.positionLossColor || '#f23645';
+          ? chartSettings.positionProfitColor || COLORS.up
+          : chartSettings.positionLossColor || COLORS.down;
 
         const accountCurrency = tr.mode === 'paper' ? 'USD' : account?.currency || 'USD';
         const slSignedDist =
@@ -882,7 +883,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                   }}
                 />
                 <div
-                  className="absolute right-7 flex items-center gap-1.5 px-2.5 py-0.5 rounded text-white font-mono-num text-[10.5px] font-bold shadow-tv whitespace-nowrap select-none"
+                  className="absolute right-7 flex items-center gap-1.5 px-2.5 py-0.5 rounded text-strong font-mono-num text-[10.5px] font-bold shadow-tv whitespace-nowrap select-none"
                   style={{ backgroundColor: tpColor }}
                 >
                   <ArrowUpDown className="w-3 h-3 opacity-85 shrink-0" />
@@ -914,7 +915,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                   }}
                 />
                 <div
-                  className="absolute right-7 flex items-center gap-1.5 px-2.5 py-0.5 rounded text-white font-mono-num text-[10.5px] font-bold shadow-tv whitespace-nowrap select-none"
+                  className="absolute right-7 flex items-center gap-1.5 px-2.5 py-0.5 rounded text-strong font-mono-num text-[10.5px] font-bold shadow-tv whitespace-nowrap select-none"
                   style={{ backgroundColor: slColor }}
                 >
                   <ArrowUpDown className="w-3 h-3 opacity-85 shrink-0" />
@@ -995,7 +996,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                     onMouseDown={(e) => startDrag(e, tr, 'sl')}
                     onClick={(e) => e.stopPropagation()}
                     title="Press and drag vertically to set Stop Loss"
-                    className="px-1.5 py-[3px] rounded bg-[#f23645] hover:bg-[#d92638] text-white font-mono-num text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
+                    className="px-1.5 py-[3px] rounded bg-down hover:bg-down-hover text-white font-mono-num text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
                   >
                     + Drag SL
                   </button>
@@ -1006,7 +1007,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                     onMouseDown={(e) => startDrag(e, tr, 'tp')}
                     onClick={(e) => e.stopPropagation()}
                     title="Press and drag vertically to set Take Profit"
-                    className="px-1.5 py-[3px] rounded bg-[#089981] hover:bg-[#067a66] text-white font-mono-num text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
+                    className="px-1.5 py-[3px] rounded bg-up hover:bg-up-hover text-white font-mono-num text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
                   >
                     + Drag TP
                   </button>
@@ -1014,7 +1015,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
 
                 {/* Main Entry Pill */}
                 <div
-                  className={`flex items-center gap-1.5 px-2 py-[3px] rounded text-white font-mono-num text-[10.5px] font-bold whitespace-nowrap ${
+                  className={`flex items-center gap-1.5 px-2 py-[3px] rounded text-strong font-mono-num text-[10.5px] font-bold whitespace-nowrap ${
                     tr.isPending ? 'cursor-ns-resize' : 'cursor-pointer'
                   }`}
                   style={{ backgroundColor: entryColor }}
@@ -1042,10 +1043,10 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
 
                   {/* Compact SL / TP indicators in default state */}
                   {!isSelected && effSl > 0 && (
-                    <span className="px-1 rounded bg-[#f23645] text-[9px] font-semibold">SL</span>
+                    <span className="px-1 rounded bg-down text-[9px] font-semibold">SL</span>
                   )}
                   {!isSelected && effTp > 0 && (
-                    <span className="px-1 rounded bg-[#089981] text-[9px] font-semibold">TP</span>
+                    <span className="px-1 rounded bg-up text-[9px] font-semibold">TP</span>
                   )}
 
                   {/* Quick Close / Cancel X */}
@@ -1128,12 +1129,12 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
               onMouseLeave={() => setHoveringTradePill(false)}
               onClick={(e) => e.stopPropagation()}
               style={{ top: `${clampedAvgY}px` }}
-              className="absolute left-3 -translate-y-1/2 pointer-events-auto z-[17] flex items-center gap-1 px-2 py-[3px] rounded bg-[#1e222d]/95 border border-[#6366f1]/80 text-[#d1d4dc] font-mono-num text-[10.5px] font-bold shadow-tv select-none"
+              className="absolute left-3 -translate-y-1/2 pointer-events-auto z-[17] flex items-center gap-1 px-2 py-[3px] rounded bg-surface/95 border border-indigo-500/80 text-fg font-mono-num text-[10.5px] font-bold shadow-tv select-none"
             >
-              <span className="text-[#a5b4fc]">
+              <span className="text-indigo-300">
                 BULK ({n} · {totalVol.toFixed(2)}L)
               </span>
-              <span className={totalProfit >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+              <span className={totalProfit >= 0 ? 'text-up' : 'text-down'}>
                 {formatAccountMoney(totalProfit, currency, { signed: true })}
               </span>
               <button
@@ -1141,7 +1142,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                 onMouseDown={(e) => startBulkDrag(e, 'sl')}
                 onClick={(e) => e.stopPropagation()}
                 title={`Drag vertically to set SL for all ${n} ${symbol} positions`}
-                className="ml-1 px-1.5 py-[2px] rounded bg-[#f23645] hover:bg-[#d92638] text-white text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
+                className="ml-1 px-1.5 py-[2px] rounded bg-down hover:bg-down-hover text-white text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
               >
                 + Bulk SL ({n})
               </button>
@@ -1150,7 +1151,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                 onMouseDown={(e) => startBulkDrag(e, 'tp')}
                 onClick={(e) => e.stopPropagation()}
                 title={`Drag vertically to set TP for all ${n} ${symbol} positions`}
-                className="px-1.5 py-[2px] rounded bg-[#089981] hover:bg-[#067a66] text-white text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
+                className="px-1.5 py-[2px] rounded bg-up hover:bg-up-hover text-white text-[10px] font-bold cursor-ns-resize whitespace-nowrap"
               >
                 + Bulk TP ({n})
               </button>
@@ -1162,7 +1163,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                   setShowBulkChartSlider(false);
                 }}
                 title="Hide On-Chart Bulk Slider"
-                className="ml-0.5 p-0.5 rounded text-[#787b86] hover:text-white hover:bg-[#2a2e39] cursor-pointer"
+                className="ml-0.5 p-0.5 rounded text-muted hover:text-strong hover:bg-line cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -1177,13 +1178,13 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                 <div
                   className="w-full"
                   style={{
-                    borderTop: `2px dashed ${bulkDragState.kind === 'sl' ? '#f23645' : '#089981'}`,
+                    borderTop: `2px dashed ${bulkDragState.kind === 'sl' ? 'rgb(var(--c-down))' : 'rgb(var(--c-up))'}`,
                   }}
                 />
                 <div
-                  className="absolute left-3 flex items-center gap-1.5 px-2.5 py-0.5 rounded text-white font-mono-num text-[10.5px] font-bold shadow-tv whitespace-nowrap"
+                  className="absolute left-3 flex items-center gap-1.5 px-2.5 py-0.5 rounded text-strong font-mono-num text-[10.5px] font-bold shadow-tv whitespace-nowrap"
                   style={{
-                    backgroundColor: bulkDragState.kind === 'sl' ? '#f23645' : '#089981',
+                    backgroundColor: bulkDragState.kind === 'sl' ? 'rgb(var(--c-down))' : 'rgb(var(--c-up))',
                   }}
                 >
                   <ArrowUpDown className="w-3 h-3 opacity-85 shrink-0" />
@@ -1229,17 +1230,17 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
               >
                 <div
                   className={`w-full border-t border-dashed group-hover:border-solid ${
-                    isTriggered ? 'border-[#787b86]' : 'border-[#f59e0b]'
+                    isTriggered ? 'border-muted' : 'border-warn'
                   }`}
                 />
                 <div
                   className={`absolute left-3 flex items-center gap-1.5 px-2 py-[2px] rounded font-mono-num text-[10.5px] font-bold shadow-sm select-none whitespace-nowrap ${
                     isTriggered
-                      ? 'bg-[#2a2e39] border border-[#f59e0b]/60 text-[#d1d4dc]'
-                      : 'bg-[#f59e0b] text-[#131722]'
+                      ? 'bg-line border border-warn/60 text-fg'
+                      : 'bg-warn text-panel'
                   }`}
                 >
-                  <Bell className={`w-3 h-3 shrink-0 ${isTriggered ? 'text-[#f59e0b]' : ''}`} />
+                  <Bell className={`w-3 h-3 shrink-0 ${isTriggered ? 'text-warn' : ''}`} />
                   <span>
                     {isTriggered ? 'TRIGGERED · ' : ''}
                     {formatTradePrice(effPrice, digits)}
@@ -1254,7 +1255,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
                         rearmAlert(alert.id);
                       }}
                       title="Re-arm Alert"
-                      className="px-1 py-0.5 rounded bg-[#f59e0b]/20 hover:bg-[#f59e0b]/35 text-[#f59e0b] flex items-center gap-0.5 text-[9.5px] cursor-pointer"
+                      className="px-1 py-0.5 rounded bg-warn/20 hover:bg-warn/35 text-warn flex items-center gap-0.5 text-[9.5px] cursor-pointer"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
                       <span>Re-arm</span>
@@ -1278,7 +1279,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
             );
           })}
 
-      {/* TradingView-style '+' Quick Add Alert Button next to Y-Axis (hidden near trade/alert pills) */}
+      {/* '+' Quick Add Alert Button next to Y-Axis (hidden near trade/alert pills) */}
       {(() => {
         if (
           !hoverCursor ||
@@ -1315,7 +1316,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
             className="absolute -translate-y-1/2 z-[18] pointer-events-auto group flex items-center"
             style={{ top: `${hoverCursor.y}px`, right: `${yAxisWidth + 2}px` }}
           >
-            <span className="hidden group-hover:inline-block mr-1 px-1.5 py-0.5 rounded bg-[#1e222d] border border-[#2a2e39] text-[#d1d4dc] font-mono-num text-[10px] whitespace-nowrap shadow-tv">
+            <span className="hidden group-hover:inline-block mr-1 px-1.5 py-0.5 rounded bg-surface border border-line text-fg font-mono-num text-[10px] whitespace-nowrap shadow-tv">
               + Alert @ {formatTradePrice(hoverCursor.price, digits)}
             </span>
             <button
@@ -1323,7 +1324,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
               onMouseDown={(e) => e.stopPropagation()}
               onClick={handleQuickAddAlert}
               title={`Add Price Alert @ ${formatTradePrice(hoverCursor.price, digits)}`}
-              className="w-[18px] h-[18px] rounded-[3px] bg-[#2a2e39] hover:bg-[#2962ff] border border-[#363a45] text-[#d1d4dc] hover:text-white flex items-center justify-center shadow-sm transition-colors cursor-pointer"
+              className="w-[18px] h-[18px] rounded-[3px] bg-line hover:bg-accent border border-line-strong text-fg hover:text-white flex items-center justify-center shadow-sm transition-colors cursor-pointer"
             >
               <Plus className="w-3 h-3" />
             </button>

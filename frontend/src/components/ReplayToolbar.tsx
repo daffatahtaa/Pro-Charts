@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Play,
@@ -172,7 +173,7 @@ export const ReplayToolbar: React.FC = () => {
         data-no-marquee="true"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className="absolute bottom-10 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#131722]/95 border border-[#2a2e39] shadow-2xl backdrop-blur-md select-none"
+        className="absolute bottom-10 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-panel/95 border border-line shadow-2xl backdrop-blur-md select-none"
       >
         {/* Split Button: [ |← Select bar ] [ ^ ] + SELECT STARTING POINT Popover */}
         <div className="relative flex items-center">
@@ -184,8 +185,8 @@ export const ReplayToolbar: React.FC = () => {
             title="Select Starting Bar on Chart"
             className={`flex items-center gap-1.5 px-2.5 h-7 rounded-l text-[12px] font-medium transition-colors cursor-pointer ${
               replay.isSelectingCut
-                ? 'bg-[#2962ff] text-white'
-                : 'bg-[#1e222d] hover:bg-[#2a2e39] text-[#d1d4dc]'
+                ? 'bg-accent text-white'
+                : 'bg-surface hover:bg-line text-fg'
             }`}
           >
             <BarCutIcon className="w-3.5 h-3.5" />
@@ -198,18 +199,18 @@ export const ReplayToolbar: React.FC = () => {
               setStartMenuOpen((v) => !v);
             }}
             title="Select Starting Point"
-            className={`px-1.5 h-7 rounded-r border-l border-[#2a2e39] flex items-center justify-center transition-colors cursor-pointer ${
+            className={`px-1.5 h-7 rounded-r border-l border-line flex items-center justify-center transition-colors cursor-pointer ${
               startMenuOpen
-                ? 'bg-[#2962ff] text-white'
-                : 'bg-[#1e222d] hover:bg-[#2a2e39] text-[#d1d4dc]'
+                ? 'bg-accent text-white'
+                : 'bg-surface hover:bg-line text-fg'
             }`}
           >
             <ChevronUp className="w-3.5 h-3.5" />
           </button>
 
           {startMenuOpen && (
-            <div className="absolute bottom-full left-0 mb-2 w-[235px] bg-[#1e222d] border border-[#363a45] rounded-lg shadow-2xl py-2 z-50">
-              <div className="px-3.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#787b86]">
+            <div className="absolute bottom-full left-0 mb-2 w-[235px] bg-surface border border-line-strong rounded-lg shadow-2xl py-2 z-50">
+              <div className="px-3.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
                 SELECT STARTING POINT
               </div>
               <button
@@ -219,8 +220,8 @@ export const ReplayToolbar: React.FC = () => {
                 }}
                 className={`w-full px-3.5 py-2 flex items-center gap-2.5 text-[12.5px] text-left cursor-pointer transition-colors ${
                   replay.isSelectingCut
-                    ? 'bg-white text-[#131722] font-semibold'
-                    : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                    ? 'bg-white text-panel font-semibold'
+                    : 'text-fg hover:bg-line'
                 }`}
               >
                 <BarCutIcon className="w-4 h-4 shrink-0" />
@@ -231,9 +232,9 @@ export const ReplayToolbar: React.FC = () => {
                   setStartMenuOpen(false);
                   setDateModalOpen(true);
                 }}
-                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-[12.5px] text-[#d1d4dc] hover:bg-[#2a2e39] text-left cursor-pointer transition-colors"
+                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-[12.5px] text-fg hover:bg-line text-left cursor-pointer transition-colors"
               >
-                <Calendar className="w-4 h-4 shrink-0 text-[#9598a1]" />
+                <Calendar className="w-4 h-4 shrink-0 text-soft" />
                 <span>Date...</span>
               </button>
               <button
@@ -241,9 +242,9 @@ export const ReplayToolbar: React.FC = () => {
                   setStartMenuOpen(false);
                   startReplayFromFirstAvailable();
                 }}
-                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-[12.5px] text-[#d1d4dc] hover:bg-[#2a2e39] text-left cursor-pointer transition-colors"
+                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-[12.5px] text-fg hover:bg-line text-left cursor-pointer transition-colors"
               >
-                <Flag className="w-4 h-4 shrink-0 text-[#9598a1]" />
+                <Flag className="w-4 h-4 shrink-0 text-soft" />
                 <span>First available date</span>
               </button>
               <button
@@ -251,23 +252,23 @@ export const ReplayToolbar: React.FC = () => {
                   setStartMenuOpen(false);
                   startReplayFromRandomBar();
                 }}
-                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-[12.5px] text-[#d1d4dc] hover:bg-[#2a2e39] text-left cursor-pointer transition-colors"
+                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-[12.5px] text-fg hover:bg-line text-left cursor-pointer transition-colors"
               >
-                <Dices className="w-4 h-4 shrink-0 text-[#9598a1]" />
+                <Dices className="w-4 h-4 shrink-0 text-soft" />
                 <span>Random bar</span>
               </button>
             </div>
           )}
         </div>
 
-        <div className="w-[1px] h-5 bg-[#2a2e39]" />
+        <div className="w-[1px] h-5 bg-line" />
 
         {/* Playback Controls */}
         <button
           onClick={toggleReplayPlaying}
           disabled={replay.isSelectingCut || replay.isLoadingReplayData || atEnd}
           title="Play / Pause (Space or Shift+Down)"
-          className="w-7 h-7 rounded flex items-center justify-center bg-[#2962ff] hover:bg-[#1e53e5] disabled:opacity-40 text-white transition-colors cursor-pointer"
+          className="w-7 h-7 rounded flex items-center justify-center bg-accent hover:bg-accent-hover disabled:opacity-40 text-white transition-colors cursor-pointer"
         >
           {replay.isLoadingReplayData ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -282,7 +283,7 @@ export const ReplayToolbar: React.FC = () => {
           onClick={stepReplayBackward}
           disabled={replay.isSelectingCut || replay.isLoadingReplayData || replay.cutIndex <= 20}
           title="Step Backward -1 Bar (Shift + Left Arrow)"
-          className="w-7 h-7 rounded flex items-center justify-center text-[#d1d4dc] hover:bg-[#2a2e39] disabled:opacity-35 transition-colors cursor-pointer"
+          className="w-7 h-7 rounded flex items-center justify-center text-fg hover:bg-line disabled:opacity-35 transition-colors cursor-pointer"
         >
           <StepBack className="w-4 h-4" />
         </button>
@@ -291,7 +292,7 @@ export const ReplayToolbar: React.FC = () => {
           onClick={stepReplayForward}
           disabled={replay.isSelectingCut || replay.isLoadingReplayData || atEnd}
           title="Step Forward +1 (Shift + Right Arrow)"
-          className="w-7 h-7 rounded flex items-center justify-center text-[#d1d4dc] hover:bg-[#2a2e39] disabled:opacity-35 transition-colors cursor-pointer"
+          className="w-7 h-7 rounded flex items-center justify-center text-fg hover:bg-line disabled:opacity-35 transition-colors cursor-pointer"
         >
           <StepForward className="w-4 h-4" />
         </button>
@@ -305,12 +306,12 @@ export const ReplayToolbar: React.FC = () => {
               setSpeedMenuOpen((v) => !v);
             }}
             title="Replay Playback Speed"
-            className="px-2 h-7 rounded text-[12px] font-mono-num font-semibold text-[#d1d4dc] hover:bg-[#2a2e39] cursor-pointer transition-colors"
+            className="px-2 h-7 rounded text-[12px] font-mono-num font-semibold text-fg hover:bg-line cursor-pointer transition-colors"
           >
             {activeSpeed.label}
           </button>
           {speedMenuOpen && (
-            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-24 bg-[#1e222d] border border-[#363a45] rounded-md shadow-2xl py-1 z-50">
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-24 bg-surface border border-line-strong rounded-md shadow-2xl py-1 z-50">
               {SPEEDS.map((s) => (
                 <button
                   key={s.ms}
@@ -320,8 +321,8 @@ export const ReplayToolbar: React.FC = () => {
                   }}
                   className={`w-full px-3 py-1.5 text-left text-[12px] font-mono-num cursor-pointer ${
                     replay.speedMs === s.ms
-                      ? 'bg-[#2962ff]/20 text-[#2962ff] font-semibold'
-                      : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                      ? 'bg-accent/20 text-accent font-semibold'
+                      : 'text-fg hover:bg-line'
                   }`}
                 >
                   {s.label}
@@ -340,13 +341,13 @@ export const ReplayToolbar: React.FC = () => {
               setStepTfMenuOpen((v) => !v);
             }}
             title="Update interval (Intra-bar step resolution)"
-            className="px-2 h-7 rounded text-[12px] font-mono-num font-semibold text-[#2962ff] bg-[#2962ff]/12 hover:bg-[#2962ff]/22 cursor-pointer transition-colors"
+            className="px-2 h-7 rounded text-[12px] font-mono-num font-semibold text-accent bg-accent/12 hover:bg-accent/22 cursor-pointer transition-colors"
           >
             {replay.stepTimeframe || timeframe}
           </button>
           {stepTfMenuOpen && (
-            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-44 bg-[#1e222d] border border-[#363a45] rounded-md shadow-2xl py-1.5 z-50">
-              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#787b86]">
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-44 bg-surface border border-line-strong rounded-md shadow-2xl py-1.5 z-50">
+              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
                 Update interval (Intra-bar)
               </div>
               {allowedStepTfs.map((tf) => (
@@ -358,13 +359,13 @@ export const ReplayToolbar: React.FC = () => {
                   }}
                   className={`w-full px-3 py-1.5 flex items-center justify-between text-[12px] font-mono-num cursor-pointer ${
                     (replay.stepTimeframe || timeframe) === tf
-                      ? 'bg-[#2962ff]/20 text-[#2962ff] font-semibold'
-                      : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                      ? 'bg-accent/20 text-accent font-semibold'
+                      : 'text-fg hover:bg-line'
                   }`}
                 >
                   <span>{tf}</span>
                   {tf === timeframe && (
-                    <span className="text-[10px] text-[#787b86]">Chart TF</span>
+                    <span className="text-[10px] text-muted">Chart TF</span>
                   )}
                 </button>
               ))}
@@ -372,22 +373,22 @@ export const ReplayToolbar: React.FC = () => {
           )}
         </div>
 
-        <div className="w-[1px] h-5 bg-[#2a2e39]" />
+        <div className="w-[1px] h-5 bg-line" />
 
         {/* Jump to Real-Time (▷||) */}
         <button
           onClick={exitReplayMode}
           title="Jump to Real-Time (Exit Replay Cut)"
-          className="w-7 h-7 rounded flex items-center justify-center text-[#d1d4dc] hover:bg-[#2a2e39] hover:text-white transition-colors cursor-pointer"
+          className="w-7 h-7 rounded flex items-center justify-center text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
         >
           <JumpRealTimeIcon className="w-4 h-4" />
         </button>
 
-        <div className="w-[1px] h-5 bg-[#2a2e39]" />
+        <div className="w-[1px] h-5 bg-line" />
 
         {/* Current Replay Clock Badge */}
         {formattedClock && !replay.isSelectingCut && (
-          <span className="hidden lg:inline-block px-1.5 text-[11px] font-mono-num text-[#9598a1] whitespace-nowrap">
+          <span className="hidden lg:inline-block px-1.5 text-[11px] font-mono-num text-soft whitespace-nowrap">
             {formattedClock}
           </span>
         )}
@@ -405,7 +406,7 @@ export const ReplayToolbar: React.FC = () => {
             }
             disabled={replay.isSelectingCut}
             title="Quick Paper SELL at current replay bar"
-            className="px-2 h-6 rounded bg-[#f23645] hover:bg-[#d92b3a] disabled:opacity-40 text-white text-[10.5px] font-semibold cursor-pointer"
+            className="px-2 h-6 rounded bg-down hover:bg-down-hover disabled:opacity-40 text-white text-[10.5px] font-semibold cursor-pointer"
           >
             Sell
           </button>
@@ -420,7 +421,7 @@ export const ReplayToolbar: React.FC = () => {
             }
             disabled={replay.isSelectingCut}
             title="Quick Paper BUY at current replay bar"
-            className="px-2 h-6 rounded bg-[#089981] hover:bg-[#07826e] disabled:opacity-40 text-white text-[10.5px] font-semibold cursor-pointer"
+            className="px-2 h-6 rounded bg-up hover:bg-up-hover disabled:opacity-40 text-white text-[10.5px] font-semibold cursor-pointer"
           >
             Buy
           </button>
@@ -431,8 +432,8 @@ export const ReplayToolbar: React.FC = () => {
           <span
             className={
               paperAccount.equity >= paperAccount.startingBalance
-                ? 'text-[#089981] font-semibold'
-                : 'text-[#f23645] font-semibold'
+                ? 'text-up font-semibold'
+                : 'text-down font-semibold'
             }
           >
             ${paperAccount.equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}
@@ -442,7 +443,7 @@ export const ReplayToolbar: React.FC = () => {
         <button
           onClick={() => setBacktestModalOpen(true)}
           title="Open Backtest Strategy Report & AI Telemetry"
-          className="flex items-center gap-1 px-2 h-7 rounded bg-[#2962ff]/15 hover:bg-[#2962ff]/25 text-[#2962ff] text-[11px] font-semibold transition-colors cursor-pointer"
+          className="flex items-center gap-1 px-2 h-7 rounded bg-accent/15 hover:bg-accent/25 text-accent text-[11px] font-semibold transition-colors cursor-pointer"
         >
           <BarChart3 className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Report</span>
@@ -452,7 +453,7 @@ export const ReplayToolbar: React.FC = () => {
         <button
           onClick={exitReplayMode}
           title="Exit Bar Replay"
-          className="p-1 rounded text-[#787b86] hover:bg-[#f23645]/15 hover:text-[#f23645] transition-colors cursor-pointer"
+          className="p-1 rounded text-muted hover:bg-down/15 hover:text-down transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -460,26 +461,21 @@ export const ReplayToolbar: React.FC = () => {
 
       {/* Date... Starting Point Modal */}
       {dateModalOpen && (
-        <div
-          data-no-marquee="true"
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={() => setDateModalOpen(false)}
-        >
+        <Dialog onClose={() => setDateModalOpen(false)} label="Replay start date" data-no-marquee="true">
           <form
             onSubmit={handleApplyDate}
             onClick={(e) => e.stopPropagation()}
-            className="w-[360px] bg-[#1e222d] border border-[#363a45] rounded-lg shadow-2xl p-4 space-y-3.5 text-[12px] text-[#d1d4dc]"
+            className="w-[360px] bg-surface border border-line-strong rounded-lg shadow-2xl p-4 space-y-3.5 text-[12px] text-fg"
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-semibold text-[14px] text-white">
-                <Calendar className="w-4 h-4 text-[#2962ff]" />
+              <div className="flex items-center gap-2 font-semibold text-[14px] text-strong">
+                <Calendar className="w-4 h-4 text-accent" />
                 <span>Select Replay Starting Date</span>
               </div>
               <button
                 type="button"
                 onClick={() => setDateModalOpen(false)}
-                className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-white cursor-pointer"
+                className="p-1 rounded text-muted hover:bg-line hover:text-strong cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -493,7 +489,7 @@ export const ReplayToolbar: React.FC = () => {
                   onClick={() =>
                     setDateDraft(toLocalDateTimeInput(Date.now() - p.days * 86400_000))
                   }
-                  className="py-1.5 rounded bg-[#131722] hover:bg-[#2962ff]/20 border border-[#2a2e39] hover:border-[#2962ff]/50 text-[11.5px] font-medium text-[#d1d4dc] cursor-pointer transition-colors"
+                  className="py-1.5 rounded bg-panel hover:bg-accent/20 border border-line hover:border-accent/50 text-[11.5px] font-medium text-fg cursor-pointer transition-colors"
                 >
                   {p.label}
                 </button>
@@ -501,7 +497,7 @@ export const ReplayToolbar: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[11px] text-[#787b86] mb-1">
+              <label className="block text-[11px] text-muted mb-1">
                 Target Date &amp; Time
               </label>
               <input
@@ -509,7 +505,7 @@ export const ReplayToolbar: React.FC = () => {
                 required
                 value={dateDraft}
                 onChange={(e) => setDateDraft(e.target.value)}
-                className="w-full px-2.5 py-2 rounded bg-[#131722] border border-[#2a2e39] focus:border-[#2962ff] text-[12.5px] font-mono-num text-white outline-none"
+                className="w-full px-2.5 py-2 rounded bg-panel border border-line focus:border-accent text-[12.5px] font-mono-num text-strong outline-none"
               />
             </div>
 
@@ -517,21 +513,21 @@ export const ReplayToolbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDateModalOpen(false)}
-                className="px-3 py-1.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] cursor-pointer"
+                className="px-3 py-1.5 rounded bg-line hover:bg-line-strong text-fg cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={replay.isLoadingReplayData}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#2962ff] hover:bg-[#1e53e5] disabled:opacity-50 text-white font-semibold cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-50 text-white font-semibold cursor-pointer"
               >
                 {replay.isLoadingReplayData && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Go to Date &amp; Start Replay</span>
               </button>
             </div>
           </form>
-        </div>
+        </Dialog>
       )}
     </>
   );

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
+import { addToSection, nextFlag } from '../utils/watchlist';
 import {
   simulatePaperBarTick,
   sliceCandlesAtReplayTime,
@@ -143,6 +144,7 @@ const LS_TZ_KEY = 'tv_timezone';
 const LS_PINNED_TFS_KEY = 'tv_pinned_tfs';
 const LS_CUSTOM_TFS_KEY = 'tv_custom_tfs';
 const LS_WATCHLIST_KEY = 'tv_watchlist_items';
+const LS_WATCHLIST_FLAGS_KEY = 'tv_watchlist_flags';
 const LS_TABS_KEY = 'tv_workspace_tabs_v1';
 const LS_DRAWING_GROUPS_KEY = 'tv_drawing_groups_v1';
 
@@ -240,6 +242,9 @@ interface ChartStore {
   pinnedTimeframes: string[];
   customTimeframes: string[];
   symbolSearchInitialQuery: string;
+  symbolSearchInitialCategory: string;
+  watchlistAddTarget: string | null; // the section a "+" was pressed on
+  watchlistFlags: Record<string, string>;
   chartType: ChartType;
 
   // Data state
@@ -296,6 +301,8 @@ interface ChartStore {
   watchlistTicks: Record<string, TickSnapshot>;
   symbolModalOpen: boolean;
   indicatorsModalOpen: boolean;
+  indicatorsModalTab: 'catalog' | 'pine';
+  openPineEditor: () => void;
   logScale: boolean;
   autoScale: boolean;
   timezone: string; // IANA timezone string e.g. 'Asia/Jakarta'
@@ -403,6 +410,9 @@ interface ChartStore {
   removeWatchlistSymbol: (symbol: string) => void;
   setWatchlistTicks: (ticks: TickSnapshot[]) => void;
   setSymbolModalOpen: (open: boolean) => void;
+  openSymbolSearch: (category?: string, sectionEntry?: string) => void;
+  cycleWatchlistFlag: (symbol: string) => void;
+  organizeWatchlist: () => Promise<void>;
   setIndicatorsModalOpen: (open: boolean) => void;
   toggleLogScale: () => void;
   toggleAutoScale: () => void;
@@ -522,6 +532,17 @@ const DEFAULT_WATCHLIST = [
   'BTCUSD',
 ];
 
+function loadWatchlistFlags(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LS_WATCHLIST_FLAGS_KEY) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
 function loadInitialWatchlist(): string[] {
   try {
     const raw = localStorage.getItem(LS_WATCHLIST_KEY);
@@ -555,6 +576,9 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   pinnedTimeframes: sortTimeframesAsc(loadLSArray(LS_PINNED_TFS_KEY, DEFAULT_PINNED_TIMEFRAMES)),
   customTimeframes: sortTimeframesAsc(loadLSArray(LS_CUSTOM_TFS_KEY, ['3m', '45m', '2h', '2D'])),
   symbolSearchInitialQuery: '',
+  symbolSearchInitialCategory: '',
+  watchlistAddTarget: null,
+  watchlistFlags: loadWatchlistFlags(),
   chartType: 'candle_solid',
 
   candles: [],
@@ -584,7 +608,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   favoriteTools: loadLSArray(LS_FAV_TOOLS_KEY, DEFAULT_FAV_TOOLS),
   floatingFavVisible: true,
-  floatingFavPos: loadLS(LS_FAV_POS_KEY, { x: 60, y: 52 }),
+  floatingFavPos: loadLS(LS_FAV_POS_KEY, { x: 64, y: 100 }),
 
   chartSettings: loadLS(LS_SETTINGS_KEY, DEFAULT_CHART_SETTINGS),
   chartSettingsModalOpen: false,
@@ -607,6 +631,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   watchlistTicks: {},
   symbolModalOpen: false,
   indicatorsModalOpen: false,
+  indicatorsModalTab: 'catalog',
   logScale: false,
   autoScale: true,
   timezone: (() => {
@@ -1386,7 +1411,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   addWatchlistSymbol: (sym) =>
     set((state) => {
       if (state.watchlistSymbols.includes(sym)) return state;
-      const next = [...state.watchlistSymbols, sym];
+      const next = addToSection(state.watchlistSymbols, sym, state.watchlistAddTarget);
       try {
         localStorage.setItem(LS_WATCHLIST_KEY, JSON.stringify(next));
       } catch {}
@@ -1480,9 +1505,48 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       return { watchlistTicks: next };
     }),
 
-  setSymbolModalOpen: (symbolModalOpen) => set({ symbolModalOpen }),
+  setSymbolModalOpen: (symbolModalOpen) =>
+    set({
+      symbolModalOpen,
+      ...(symbolModalOpen ? {} : { symbolSearchInitialCategory: '', watchlistAddTarget: null }),
+    }),
 
-  setIndicatorsModalOpen: (indicatorsModalOpen) => set({ indicatorsModalOpen }),
+  openSymbolSearch: (category = '', sectionEntry) =>
+    set({
+      symbolModalOpen: true,
+      symbolSearchInitialCategory: category === 'All' ? '' : category,
+      watchlistAddTarget: sectionEntry ?? null,
+    }),
+
+  cycleWatchlistFlag: (sym) =>
+    set((state) => {
+      const flags = { ...state.watchlistFlags };
+      const next = nextFlag(flags[sym]);
+      if (next) flags[sym] = next;
+      else delete flags[sym];
+      try {
+        localStorage.setItem(LS_WATCHLIST_FLAGS_KEY, JSON.stringify(flags));
+      } catch {}
+      return { watchlistFlags: flags };
+    }),
+
+  // An empty or untouched default list gets the sections by asset class; sections named after a
+  // broker are regrouped; the server leaves any other list alone.
+  organizeWatchlist: async () => {
+    const items = get().watchlistSymbols;
+    const untouched = sameList(items, DEFAULT_WATCHLIST) || sameList(items, LEGACY_DEFAULT_WATCHLIST);
+    try {
+      const res = await api.organizeWatchlist(untouched ? [] : items);
+      if (res.changed) get().setWatchlistSymbols(res.items);
+    } catch {
+      // The backend is not ready: the list stays and the next start tries again.
+    }
+  },
+
+  setIndicatorsModalOpen: (indicatorsModalOpen) =>
+    set({ indicatorsModalOpen, ...(indicatorsModalOpen ? { indicatorsModalTab: 'catalog' as const } : {}) }),
+
+  openPineEditor: () => set({ indicatorsModalOpen: true, indicatorsModalTab: 'pine' }),
 
   toggleLogScale: () => set((state) => ({ logScale: !state.logScale })),
 

@@ -15,6 +15,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 
 import config
+import symbols as asset_symbols
 from backtest_service import compute_and_export_backtest
 from broker_catalog import discover_brokers, scan_local_mt5_servers
 from cache_service import cache_service
@@ -46,6 +47,7 @@ from models import (
     TickSnapshot,
     TradeResultResponse,
     UserStatePayload,
+    WatchlistRequest,
     WindowStateRequest,
     WindowStateResponse,
 )
@@ -74,7 +76,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="TradingView Clone + MT5 Live Engine",
+    title="Pro-Charts MT5 Engine",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -215,6 +217,22 @@ async def get_mt5_symbols(
     return result
 
 
+@app.post("/api/watchlist/organize")
+async def organize_watchlist(req: WatchlistRequest):
+    """The watchlist grouped by asset class: the default for an empty list, and the move away from
+    sections named after a broker. The client keeps what comes back only when `changed`."""
+    rows = await asyncio.to_thread(mt5_service.get_symbols)
+    names: List[str] = []
+    for b in discover_brokers(
+        custom_servers=cache_service.get_custom_broker_servers(),
+        saved_servers=[a["server"] for a in cache_service.get_saved_accounts() if a.get("server")],
+    ):
+        names += [b["broker_name"], b["id"]]
+    names.append(mt5_service.get_connection_status().get("terminal_company", ""))
+    items, changed = asset_symbols.organize_watchlist(req.items, rows, names)
+    return {"items": items, "changed": changed}
+
+
 @app.get("/api/mt5/ticks", response_model=List[TickSnapshot])
 async def get_mt5_ticks(
     symbols: str = Query(..., description="Comma-separated list of symbols"),
@@ -348,7 +366,7 @@ async def get_drawings(
     symbol: str = Query(...),
     tf: Optional[str] = Query(default=None),
 ):
-    # Return all drawings for the symbol (cross-timeframe visibility like TradingView)
+    # Return all drawings for the symbol (visible on every timeframe)
     return cache_service.get_drawings(symbol=symbol)
 
 

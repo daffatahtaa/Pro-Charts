@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { init, dispose, Chart, ActionType, OverlayEvent } from 'klinecharts';
 import { Scissors, Loader2, Settings, X, Crosshair, GripHorizontal, ChevronsRight } from 'lucide-react';
 import { api } from '../services/api';
+import { tokenHex } from '../services/theme';
+import { COLORS } from '../utils/palette';
 import { hasPineForceOverlay } from '../services/pineEngine';
 import { marketWs } from '../services/ws';
 import { playAlertSound } from '../services/sound';
@@ -233,7 +235,7 @@ export const ChartContainer: React.FC = () => {
   const [yMarkers, setYMarkers] = useState<YAxisMarkersState>({
     lastY: null,
     lastPrice: null,
-    lastColor: '#089981',
+    lastColor: COLORS.up,
     bidY: null,
     bidPrice: null,
     askY: null,
@@ -248,7 +250,7 @@ export const ChartContainer: React.FC = () => {
   const [tpDraft, setTpDraft] = useState<string>('');
   const [pickMode, setPickMode] = useState<'sl' | 'tp' | null>(null);
 
-  // Right-Click TradingView Chart Context Menu, Locked Vertical Cursor & Modals
+  // Right-click chart context menu, locked Vertical Cursor & Modals
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [lockedCursorTs, setLockedCursorTs] = useState<number | null>(null);
   const [copiedClipboard, setCopiedClipboard] = useState<CopiedClipboardState>(null);
@@ -428,7 +430,7 @@ export const ChartContainer: React.FC = () => {
       ? lastBar.close >= lastBar.open
         ? state.chartSettings.bullBodyColor
         : state.chartSettings.bearBodyColor
-      : '#787b86';
+      : COLORS.muted;
 
     const showBA = state.chartSettings.showBidAskLines && !state.replay.isActive && !!state.liveTick;
     const bidPrice = showBA && state.liveTick ? state.liveTick.bid : null;
@@ -635,7 +637,7 @@ export const ChartContainer: React.FC = () => {
           state.setSelectedOverlay({
             id: String(ov.id),
             name: String(ov.name),
-            color: lineStyleObj.color || '#2962ff',
+            color: lineStyleObj.color || COLORS.accent,
             lineWidth: lineStyleObj.size || 1.5,
             lineStyle: lineStyleObj.style === 'dashed' ? 'dashed' : 'solid',
             locked: Boolean(ov.lock),
@@ -887,7 +889,7 @@ export const ChartContainer: React.FC = () => {
         const info: SelectedOverlayInfo = {
           id: String(ov.id),
           name: String(ov.name),
-          color: lineStyleObj.color || '#2962ff',
+          color: lineStyleObj.color || COLORS.accent,
           lineWidth: lineStyleObj.size || 1,
           lineStyle: lineStyleObj.style === 'dashed' ? 'dashed' : 'solid',
           locked: Boolean(ov.lock),
@@ -940,7 +942,7 @@ export const ChartContainer: React.FC = () => {
           st.setSelectedOverlay({
             id,
             name,
-            color: lineStyleObj.color || '#2962ff',
+            color: lineStyleObj.color || COLORS.accent,
             lineWidth: lineStyleObj.size || 1,
             lineStyle: lineStyleObj.style === 'dashed' ? 'dashed' : 'solid',
             locked: Boolean(ov.lock),
@@ -1029,7 +1031,7 @@ export const ChartContainer: React.FC = () => {
       state.setSelectedOverlay({
         id: finalId,
         name: 'pathTool',
-        color: lineStyleObj.color || '#2962ff',
+        color: lineStyleObj.color || COLORS.accent,
         lineWidth: lineStyleObj.size || 1.8,
         lineStyle: lineStyleObj.style === 'dashed' ? 'dashed' : 'solid',
         locked: Boolean(finalOv.lock),
@@ -1206,7 +1208,7 @@ export const ChartContainer: React.FC = () => {
       },
       captureChartBaseImage: () => {
         try {
-          const bg = useChartStore.getState().chartSettings.canvasBgColor || '#131722';
+          const bg = useChartStore.getState().chartSettings.canvasBgColor || COLORS.ink;
           return chart.getConvertPictureUrl(true, 'png', bg);
         } catch {
           return null;
@@ -1531,7 +1533,7 @@ export const ChartContainer: React.FC = () => {
           const ov: any = chart.getOverlayById(id);
           if (!ov) continue;
           const prevLine = ov?.styles?.line || {};
-          const nextColor = patch.color ?? prevLine.color ?? '#2962ff';
+          const nextColor = patch.color ?? prevLine.color ?? COLORS.accent;
           const nextSize = patch.lineWidth ?? prevLine.size ?? 1;
           const nextStyle = patch.lineStyle ?? (prevLine.style === 'dashed' ? 'dashed' : 'solid');
           const overrideObj: any = { id };
@@ -1716,7 +1718,7 @@ export const ChartContainer: React.FC = () => {
         useChartStore.getState().setSelectedOverlay({
           id: String(ov.id),
           name: String(ov.name),
-          color: lineStyleObj.color || '#2962ff',
+          color: lineStyleObj.color || COLORS.accent,
           lineWidth: lineStyleObj.size || 1,
           lineStyle: lineStyleObj.style === 'dashed' ? 'dashed' : 'solid',
           locked: Boolean(ov.lock),
@@ -1827,17 +1829,17 @@ export const ChartContainer: React.FC = () => {
         bar: {
           upColor: chartSettings.bullBodyColor,
           downColor: chartSettings.bearBodyColor,
-          noChangeColor: '#787b86',
+          noChangeColor: COLORS.muted,
           upBorderColor: chartSettings.showBorders ? chartSettings.bullBorderColor : 'transparent',
           downBorderColor: chartSettings.showBorders ? chartSettings.bearBorderColor : 'transparent',
-          noChangeBorderColor: '#787b86',
+          noChangeBorderColor: COLORS.muted,
           upWickColor: chartSettings.showWicks ? chartSettings.bullWickColor : 'transparent',
           downWickColor: chartSettings.showWicks ? chartSettings.bearWickColor : 'transparent',
-          noChangeWickColor: '#787b86',
+          noChangeWickColor: COLORS.muted,
         },
         area: {
           lineSize: 2,
-          lineColor: chartType === 'baseline' ? baselineColor : '#2962ff',
+          lineColor: chartType === 'baseline' ? baselineColor : COLORS.accent,
           backgroundColor:
             chartType === 'line'
               ? [
@@ -1870,7 +1872,7 @@ export const ChartContainer: React.FC = () => {
             show: chartSettings.showLastPriceLine,
             upColor: chartSettings.bullBodyColor,
             downColor: chartSettings.bearBodyColor,
-            noChangeColor: '#787b86',
+            noChangeColor: COLORS.muted,
             line: {
               show: chartSettings.showLastPriceLine,
               style: 'dashed' as any,
@@ -1885,23 +1887,23 @@ export const ChartContainer: React.FC = () => {
         tooltip: { showRule: 'none' as any },
       },
       xAxis: {
-        axisLine: { show: true, color: '#2a2e39', size: 1 },
+        axisLine: { show: true, color: tokenHex('line'), size: 1 },
         tickText: {
-          color: '#787b86',
+          color: tokenHex('muted'),
           size: Math.round(11 * (chartSettings.uiScale || 1)),
           family: 'Trebuchet MS, sans-serif',
         },
-        tickLine: { show: true, size: 1, length: 3, color: '#2a2e39' },
+        tickLine: { show: true, size: 1, length: 3, color: tokenHex('line') },
       },
       yAxis: {
         type: (logScale ? 'log' : 'normal') as any,
-        axisLine: { show: true, color: '#2a2e39', size: 1 },
+        axisLine: { show: true, color: tokenHex('line'), size: 1 },
         tickText: {
-          color: '#787b86',
+          color: tokenHex('muted'),
           size: Math.round(11 * (chartSettings.uiScale || 1)),
           family: 'JetBrains Mono, monospace',
         },
-        tickLine: { show: true, size: 1, length: 3, color: '#2a2e39' },
+        tickLine: { show: true, size: 1, length: 3, color: tokenHex('line') },
       },
       crosshair: {
         show: true,
@@ -1916,10 +1918,10 @@ export const ChartContainer: React.FC = () => {
           },
           text: {
             show: true,
-            color: '#ffffff',
+            color: COLORS.white,
             size: Math.round(11 * (chartSettings.uiScale || 1)),
-            backgroundColor: '#2962ff',
-            borderColor: '#2962ff',
+            backgroundColor: COLORS.accent,
+            borderColor: COLORS.accent,
           },
         },
         vertical: {
@@ -1933,35 +1935,35 @@ export const ChartContainer: React.FC = () => {
           },
           text: {
             show: true,
-            color: '#ffffff',
+            color: COLORS.white,
             size: Math.round(11 * (chartSettings.uiScale || 1)),
-            backgroundColor: '#2962ff',
-            borderColor: '#2962ff',
+            backgroundColor: COLORS.accent,
+            borderColor: COLORS.accent,
           },
         },
       },
       separator: {
         size: 1,
-        color: '#2a2e39',
+        color: tokenHex('line'),
         fill: true,
         activeBackgroundColor: 'rgba(41, 98, 255, 0.25)',
       },
       overlay: {
-        line: { color: '#2962ff', size: hairline },
-        rect: { color: 'rgba(41, 98, 255, 0.18)', borderColor: '#2962ff', borderSize: hairline },
-        polygon: { color: 'rgba(41, 98, 255, 0.18)', borderColor: '#2962ff', borderSize: hairline },
+        line: { color: COLORS.accent, size: hairline },
+        rect: { color: 'rgba(41, 98, 255, 0.18)', borderColor: COLORS.accent, borderSize: hairline },
+        polygon: { color: 'rgba(41, 98, 255, 0.18)', borderColor: COLORS.accent, borderSize: hairline },
         point: {
-          color: '#131722',
-          borderColor: '#2962ff',
+          color: tokenHex('panel'),
+          borderColor: COLORS.accent,
           borderSize: 2,
           radius: 5,
-          activeColor: '#ffffff',
-          activeBorderColor: '#2962ff',
+          activeColor: COLORS.white,
+          activeBorderColor: COLORS.accent,
           activeBorderSize: 2,
           activeRadius: 6,
         },
         text: {
-          color: '#d1d4dc',
+          color: tokenHex('fg'),
           size: 11,
           family: 'Trebuchet MS, sans-serif',
           backgroundColor: 'transparent',
@@ -2480,7 +2482,7 @@ export const ChartContainer: React.FC = () => {
         points: [{ timestamp: lockedCursorTs }],
         styles: {
           line: {
-            color: '#2962ff',
+            color: COLORS.accent,
             size: 1,
             style: 'dashed' as any,
             dashedValue: [4, 4],
@@ -2513,7 +2515,7 @@ export const ChartContainer: React.FC = () => {
           id: newId,
           name: 'horizontalStraightLine',
           points: [{ value: copiedClipboard.price }],
-          styles: { line: { color: '#2962ff', size: 1.5 } },
+          styles: { line: { color: COLORS.accent, size: 1.5 } },
           ...buildOverlayEvents(),
         });
         const ov = chart.getOverlayById(newId);
@@ -3077,7 +3079,7 @@ export const ChartContainer: React.FC = () => {
           st.setSelectedOverlay({
             id: first.id,
             name: first.name,
-            color: ls.color || '#2962ff',
+            color: ls.color || COLORS.accent,
             lineWidth: ls.size || 1,
             lineStyle: ls.style === 'dashed' ? 'dashed' : 'solid',
             locked: Boolean(first.locked),
@@ -3514,16 +3516,16 @@ export const ChartContainer: React.FC = () => {
       {/* Background Symbol Watermark */}
       {chartSettings.showWatermark && (
         <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center opacity-[0.05] select-none z-0">
-          <span className="text-6xl font-bold tracking-widest text-[#d1d4dc]">
+          <span className="text-6xl font-bold tracking-widest text-fg">
             {symbol} · {timeframe}
           </span>
-          <span className="text-xl tracking-wider text-[#d1d4dc] mt-1">
+          <span className="text-xl tracking-wider text-fg mt-1">
             {symbolInfo.description}
           </span>
         </div>
       )}
 
-      {/* Top-Left TradingView Chart Legend */}
+      {/* Top-left chart legend */}
       <ChartLegend />
 
       {/* Drawing Style + Label + R:R Execution Floating Toolbar */}
@@ -3532,7 +3534,7 @@ export const ChartContainer: React.FC = () => {
       {/* KLineCharts Canvas Mount */}
       <div ref={containerRef} className="w-full h-full relative z-[1]" />
 
-      {/* Selected & Live Marquee-Hovered Drawings TradingView-Style Anchor Handles (stays lit on all selected items) */}
+      {/* Anchor handles of selected & live marquee-hovered drawings (stay lit on all selected items) */}
       {selectedOverlayIds.length > 0 &&
         chartRef.current &&
         (() => {
@@ -3593,7 +3595,7 @@ export const ChartContainer: React.FC = () => {
               );
 
               if (d.name === 'rectBox' && valid.length >= 2) {
-                // TradingView 8-handle Rectangle: all 4 corners + 4 edges are draggable when single-selected & unlocked (Issue #2)
+                // 8-handle rectangle: all 4 corners + 4 edges are draggable when single-selected & unlocked (Issue #2)
                 const x1 = Math.min(valid[0].x, valid[1].x);
                 const x2 = Math.max(valid[0].x, valid[1].x);
                 const y1 = Math.min(valid[0].y, valid[1].y);
@@ -3619,7 +3621,7 @@ export const ChartContainer: React.FC = () => {
               }
 
               if ((d.name === 'riskRewardLong' || d.name === 'riskRewardShort') && valid.length >= 3) {
-                // TradingView 4-handle Position: Top-Left square, Mid-Left circle, Bot-Left square,
+                // 4-handle position: Top-Left square, Mid-Left circle, Bot-Left square,
                 // and Mid-Right interactive circle handle (horizontal-only expand/shrink!)
                 const xLeft = Math.min(...valid.map((p) => p.x));
                 const xRight = Math.max(xLeft + 24, Math.max(...valid.map((p) => p.x)));
@@ -3917,7 +3919,7 @@ export const ChartContainer: React.FC = () => {
                     )}`}
                   >
                     <span
-                      className={`w-[10px] h-[10px] bg-white border-[2px] border-[#2962ff] shadow-sm group-hover:scale-125 transition-transform ${
+                      className={`w-[10px] h-[10px] bg-white border-[2px] border-accent shadow-sm group-hover:scale-125 transition-transform ${
                         h.shape === 'square' ? 'rounded-[2px]' : 'rounded-full'
                       }`}
                     />
@@ -3932,13 +3934,13 @@ export const ChartContainer: React.FC = () => {
                     style={{ left: `${h.x}px`, top: `${h.y}px` }}
                     className="absolute -translate-x-1/2 -translate-y-1/2 w-[18px] h-[18px] flex items-center justify-center pointer-events-auto cursor-ew-resize group"
                   >
-                    <span className="w-[11px] h-[11px] bg-white border-[2px] border-[#2962ff] rounded-full shadow-sm group-hover:scale-125 transition-transform" />
+                    <span className="w-[11px] h-[11px] bg-white border-[2px] border-accent rounded-full shadow-sm group-hover:scale-125 transition-transform" />
                   </div>
                 ) : (
                   <div
                     key={h.key}
                     style={{ left: `${h.x}px`, top: `${h.y}px` }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] bg-white border-[2px] border-[#2962ff] shadow-sm ${
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] bg-white border-[2px] border-accent shadow-sm ${
                       h.shape === 'square' ? 'rounded-[2px]' : 'rounded-full'
                     }`}
                   />
@@ -3950,8 +3952,8 @@ export const ChartContainer: React.FC = () => {
 
       {/* Unlimited Path Tool Hint Pill (Issue #12) */}
       {activeTool === 'pathTool' && (
-        <div className="absolute bottom-9 left-1/2 -translate-x-1/2 z-[28] pointer-events-none px-3 py-1 rounded-full bg-[#1e222d]/95 border border-[#2962ff]/50 text-[11px] text-[#d1d4dc] shadow-tv backdrop-blur-sm">
-          <span className="text-[#2962ff] font-semibold">Path:</span> Click to add unlimited points
+        <div className="absolute bottom-9 left-1/2 -translate-x-1/2 z-[28] pointer-events-none px-3 py-1 rounded-full bg-surface/95 border border-accent/50 text-[11px] text-fg shadow-tv backdrop-blur-sm">
+          <span className="text-accent font-semibold">Path:</span> Click to add unlimited points
           {' · '}Double-click / Right-click / Esc / Enter to finish
         </div>
       )}
@@ -3966,7 +3968,7 @@ export const ChartContainer: React.FC = () => {
             width: `${Math.abs(marqueeBox.curX - marqueeBox.startX)}px`,
             height: `${Math.abs(marqueeBox.curY - marqueeBox.startY)}px`,
             backgroundColor: 'rgba(41, 98, 255, 0.22)',
-            border: '1px solid #2962ff',
+            border: `1px solid ${COLORS.accent}`,
           }}
         />
       )}
@@ -4005,13 +4007,13 @@ export const ChartContainer: React.FC = () => {
 
       {/* Pick-on-Chart Banner */}
       {pickMode && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded bg-[#2962ff] text-white text-[11.5px] font-medium shadow-tv">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded bg-accent text-white text-[11.5px] font-medium shadow-tv">
           <Crosshair className="w-3.5 h-3.5" />
           <span>Click on chart to pick {pickMode.toUpperCase()} price (Esc / Right-click to cancel)</span>
         </div>
       )}
 
-      {/* TradingView-Style Y-Axis Split Price Pills (Ask, Bid, Symbol | Countdown) — Aligned Exact to Y-Axis Divider */}
+      {/* Y-axis split price pills (Ask, Bid, Symbol | Countdown) — Aligned Exact to Y-Axis Divider */}
       {(() => {
         const pills: YAxisPillItem[] = [];
         const showBA = chartSettings.showBidAskLines && !replay.isActive;
@@ -4141,8 +4143,8 @@ export const ChartContainer: React.FC = () => {
         }}
         className={`absolute z-20 w-8 h-8 rounded-full flex items-center justify-center border shadow-tv transition-all cursor-pointer ${
           isScrolledAway
-            ? 'bg-[#1e222d]/95 border-[#2962ff] text-[#2962ff] hover:bg-[#2962ff] hover:text-white opacity-100'
-            : 'bg-[#1e222d]/80 border-[#2a2e39] text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39] opacity-75 hover:opacity-100'
+            ? 'bg-surface/95 border-accent text-accent hover:bg-accent hover:text-white opacity-100'
+            : 'bg-surface/80 border-line text-muted hover:text-fg hover:bg-line opacity-75 hover:opacity-100'
         }`}
       >
         <ChevronsRight className="w-4 h-4" />
@@ -4160,7 +4162,7 @@ export const ChartContainer: React.FC = () => {
           height: `${axisDims.xAxisHeight}px`,
           backgroundColor: chartSettings.canvasBgColor,
         }}
-        className="absolute right-0 bottom-0 z-20 flex items-center justify-center hover:bg-[#2a2e39]/70 border-t border-l border-[#2a2e39] text-[#787b86] hover:text-[#d1d4dc] transition-colors cursor-pointer"
+        className="absolute right-0 bottom-0 z-20 flex items-center justify-center hover:bg-line/70 border-t border-l border-line text-muted hover:text-fg transition-colors cursor-pointer"
       >
         <Settings className="w-3.5 h-3.5" />
       </button>
@@ -4176,31 +4178,31 @@ export const ChartContainer: React.FC = () => {
               ? { left: `${posEditorPos.x}px`, top: `${posEditorPos.y}px` }
               : { right: `${axisDims.yAxisWidth + 16}px`, top: '64px' }
           }
-          className="absolute z-30 w-[300px] rounded-md bg-[#1e222d] border border-[#2a2e39] shadow-tv overflow-hidden text-[12px]"
+          className="absolute z-30 w-[300px] rounded-md bg-surface border border-line shadow-tv overflow-hidden text-[12px]"
         >
           {/* Draggable Header */}
           <div
             onMouseDown={handlePosEditorDragStart}
             title="Drag to move panel"
-            className="flex items-center justify-between px-3 py-2 bg-[#131722] border-b border-[#2a2e39] cursor-grab active:cursor-grabbing select-none"
+            className="flex items-center justify-between px-3 py-2 bg-panel border-b border-line cursor-grab active:cursor-grabbing select-none"
           >
             <div className="flex items-center gap-1.5 min-w-0">
-              <GripHorizontal className="w-3.5 h-3.5 text-[#787b86] shrink-0" />
+              <GripHorizontal className="w-3.5 h-3.5 text-muted shrink-0" />
               <span
                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                   posEditor.isPending
-                    ? 'bg-[#2962ff]/20 text-[#2962ff]'
+                    ? 'bg-accent/20 text-accent'
                     : posEditor.side === 'BUY'
-                    ? 'bg-[#089981]/20 text-[#089981]'
-                    : 'bg-[#f23645]/20 text-[#f23645]'
+                    ? 'bg-up/20 text-up'
+                    : 'bg-down/20 text-down'
                 }`}
               >
                 {posEditor.isPending ? posEditor.orderType.replace('_', ' ') : posEditor.side}
               </span>
-              <span className="font-mono-num font-semibold text-[#d1d4dc]">
+              <span className="font-mono-num font-semibold text-fg">
                 {posEditor.volume.toFixed(2)} {posEditor.symbol}
               </span>
-              <span className="text-[10px] text-[#787b86]">
+              <span className="text-[10px] text-muted">
                 {posEditor.mode === 'paper' ? 'PAPER' : `#${posEditor.id}`}
               </span>
             </div>
@@ -4210,7 +4212,7 @@ export const ChartContainer: React.FC = () => {
                 setPosEditor(null);
                 setPickMode(null);
               }}
-              className="p-0.5 rounded text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39] cursor-pointer"
+              className="p-0.5 rounded text-muted hover:text-fg hover:bg-line cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -4221,7 +4223,7 @@ export const ChartContainer: React.FC = () => {
             {posEditor.isPending ? (
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] font-medium text-[#2962ff]">
+                  <span className="text-[11px] font-medium text-accent">
                     Pending Entry Price (Drag on Chart or Type)
                   </span>
                 </div>
@@ -4230,20 +4232,20 @@ export const ChartContainer: React.FC = () => {
                   step={symbolInfo.point || 0.01}
                   value={entryDraft}
                   onChange={(e) => setEntryDraft(e.target.value)}
-                  className="w-full h-7 px-2 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] font-mono-num text-[12px] focus:outline-none focus:border-[#2962ff]"
+                  className="w-full h-7 px-2 rounded bg-panel border border-line text-fg font-mono-num text-[12px] focus:outline-none focus:border-accent"
                 />
               </div>
             ) : (
-              <div className="flex items-center justify-between text-[11px] px-2 py-1.5 rounded bg-[#131722] border border-[#2a2e39]">
+              <div className="flex items-center justify-between text-[11px] px-2 py-1.5 rounded bg-panel border border-line">
                 <div>
-                  <span className="text-[#787b86]">Entry: </span>
-                  <span className="font-mono-num text-[#d1d4dc] font-medium">
+                  <span className="text-muted">Entry: </span>
+                  <span className="font-mono-num text-fg font-medium">
                     {posEditor.entryPrice.toFixed(digits)}
                   </span>
                 </div>
                 <div
                   className={`font-mono-num font-bold ${
-                    activeEditorProfit >= 0 ? 'text-[#089981]' : 'text-[#f23645]'
+                    activeEditorProfit >= 0 ? 'text-up' : 'text-down'
                   }`}
                 >
                   {formatAccountMoney(activeEditorProfit, activeEditorCurrency, { signed: true })}
@@ -4254,9 +4256,9 @@ export const ChartContainer: React.FC = () => {
             {/* Stop Loss Controls */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[11px] font-medium text-[#f23645]">Stop Loss (SL)</span>
+                <span className="text-[11px] font-medium text-down">Stop Loss (SL)</span>
                 {slPipsDist !== null && (
-                  <span className="text-[10px] font-mono-num text-[#787b86]">
+                  <span className="text-[10px] font-mono-num text-muted">
                     {Number(slPipsDist) >= 0 ? `+${slPipsDist}` : slPipsDist}p
                     {slMoneyEst !== null
                       ? ` (${formatAccountMoney(slMoneyEst, activeEditorCurrency, { signed: true })})`
@@ -4271,15 +4273,15 @@ export const ChartContainer: React.FC = () => {
                   value={slDraft}
                   onChange={(e) => setSlDraft(e.target.value)}
                   placeholder="0.00"
-                  className="flex-1 h-7 px-2 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] font-mono-num text-[12px] focus:outline-none focus:border-[#f23645]"
+                  className="flex-1 h-7 px-2 rounded bg-panel border border-line text-fg font-mono-num text-[12px] focus:outline-none focus:border-down"
                 />
                 <button
                   onClick={() => setPickMode(pickMode === 'sl' ? null : 'sl')}
                   title="Pick SL price directly on chart"
                   className={`h-7 px-2 rounded border text-[10.5px] flex items-center gap-1 cursor-pointer ${
                     pickMode === 'sl'
-                      ? 'bg-[#f23645] border-[#f23645] text-white'
-                      : 'bg-[#131722] border-[#2a2e39] text-[#d1d4dc] hover:bg-[#2a2e39]'
+                      ? 'bg-down border-down text-white'
+                      : 'bg-panel border-line text-fg hover:bg-line'
                   }`}
                 >
                   <Crosshair className="w-3 h-3" />
@@ -4289,25 +4291,25 @@ export const ChartContainer: React.FC = () => {
               <div className="flex items-center gap-1 mt-1.5">
                 <button
                   onClick={() => applyQuickSlPips(0)}
-                  className="flex-1 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] text-[10px] font-medium cursor-pointer"
+                  className="flex-1 py-0.5 rounded bg-line hover:bg-line-strong text-fg text-[10px] font-medium cursor-pointer"
                 >
                   BE
                 </button>
                 <button
                   onClick={() => applyQuickSlPips(20)}
-                  className="flex-1 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] text-[10px] font-mono-num cursor-pointer"
+                  className="flex-1 py-0.5 rounded bg-line hover:bg-line-strong text-fg text-[10px] font-mono-num cursor-pointer"
                 >
                   -20p
                 </button>
                 <button
                   onClick={() => applyQuickSlPips(50)}
-                  className="flex-1 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] text-[10px] font-mono-num cursor-pointer"
+                  className="flex-1 py-0.5 rounded bg-line hover:bg-line-strong text-fg text-[10px] font-mono-num cursor-pointer"
                 >
                   -50p
                 </button>
                 <button
                   onClick={() => setSlDraft('')}
-                  className="px-2 py-0.5 rounded bg-[#131722] border border-[#2a2e39] hover:text-[#f23645] text-[#787b86] text-[10px] cursor-pointer"
+                  className="px-2 py-0.5 rounded bg-panel border border-line hover:text-down text-muted text-[10px] cursor-pointer"
                 >
                   Clear
                 </button>
@@ -4317,9 +4319,9 @@ export const ChartContainer: React.FC = () => {
             {/* Take Profit Controls */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[11px] font-medium text-[#089981]">Take Profit (TP)</span>
+                <span className="text-[11px] font-medium text-up">Take Profit (TP)</span>
                 {tpPipsDist !== null && (
-                  <span className="text-[10px] font-mono-num text-[#787b86]">
+                  <span className="text-[10px] font-mono-num text-muted">
                     {Number(tpPipsDist) >= 0 ? `+${tpPipsDist}` : tpPipsDist}p
                     {tpMoneyEst !== null
                       ? ` (${formatAccountMoney(tpMoneyEst, activeEditorCurrency, { signed: true })})`
@@ -4334,15 +4336,15 @@ export const ChartContainer: React.FC = () => {
                   value={tpDraft}
                   onChange={(e) => setTpDraft(e.target.value)}
                   placeholder="0.00"
-                  className="flex-1 h-7 px-2 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] font-mono-num text-[12px] focus:outline-none focus:border-[#089981]"
+                  className="flex-1 h-7 px-2 rounded bg-panel border border-line text-fg font-mono-num text-[12px] focus:outline-none focus:border-up"
                 />
                 <button
                   onClick={() => setPickMode(pickMode === 'tp' ? null : 'tp')}
                   title="Pick TP price directly on chart"
                   className={`h-7 px-2 rounded border text-[10.5px] flex items-center gap-1 cursor-pointer ${
                     pickMode === 'tp'
-                      ? 'bg-[#089981] border-[#089981] text-white'
-                      : 'bg-[#131722] border-[#2a2e39] text-[#d1d4dc] hover:bg-[#2a2e39]'
+                      ? 'bg-up border-up text-white'
+                      : 'bg-panel border-line text-fg hover:bg-line'
                   }`}
                 >
                   <Crosshair className="w-3 h-3" />
@@ -4352,31 +4354,31 @@ export const ChartContainer: React.FC = () => {
               <div className="flex items-center gap-1 mt-1.5">
                 <button
                   onClick={() => applyQuickTpRR(1)}
-                  className="flex-1 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] text-[10px] font-mono-num cursor-pointer"
+                  className="flex-1 py-0.5 rounded bg-line hover:bg-line-strong text-fg text-[10px] font-mono-num cursor-pointer"
                 >
                   1:1
                 </button>
                 <button
                   onClick={() => applyQuickTpRR(2)}
-                  className="flex-1 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] text-[10px] font-mono-num cursor-pointer"
+                  className="flex-1 py-0.5 rounded bg-line hover:bg-line-strong text-fg text-[10px] font-mono-num cursor-pointer"
                 >
                   1:2
                 </button>
                 <button
                   onClick={() => applyQuickTpRR(3)}
-                  className="flex-1 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] text-[10px] font-mono-num cursor-pointer"
+                  className="flex-1 py-0.5 rounded bg-line hover:bg-line-strong text-fg text-[10px] font-mono-num cursor-pointer"
                 >
                   1:3
                 </button>
                 <button
                   onClick={() => applyQuickTpPips(50)}
-                  className="flex-1 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] text-[10px] font-mono-num cursor-pointer"
+                  className="flex-1 py-0.5 rounded bg-line hover:bg-line-strong text-fg text-[10px] font-mono-num cursor-pointer"
                 >
                   +50p
                 </button>
                 <button
                   onClick={() => setTpDraft('')}
-                  className="px-1.5 py-0.5 rounded bg-[#131722] border border-[#2a2e39] hover:text-[#f23645] text-[#787b86] text-[10px] cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-panel border border-line hover:text-down text-muted text-[10px] cursor-pointer"
                 >
                   Clear
                 </button>
@@ -4384,18 +4386,18 @@ export const ChartContainer: React.FC = () => {
             </div>
 
             {/* Action Buttons */}
-            <div className="flex items-center gap-2 pt-1 border-t border-[#2a2e39]">
+            <div className="flex items-center gap-2 pt-1 border-t border-line">
               <button
                 onClick={handleSubmitPosEditor}
                 disabled={isSubmittingPos}
-                className="flex-1 h-8 rounded bg-[#2962ff] hover:bg-[#1e53e5] disabled:opacity-50 text-white font-semibold text-[11.5px] cursor-pointer"
+                className="flex-1 h-8 rounded bg-accent hover:bg-accent-hover disabled:opacity-50 text-white font-semibold text-[11.5px] cursor-pointer"
               >
                 {isSubmittingPos ? 'Saving...' : 'Update SL / TP'}
               </button>
               <button
                 onClick={handleClosePosFromEditor}
                 disabled={isSubmittingPos}
-                className="h-8 px-3 rounded bg-[#f23645]/15 hover:bg-[#f23645]/25 border border-[#f23645]/40 text-[#f23645] font-semibold text-[11.5px] cursor-pointer"
+                className="h-8 px-3 rounded bg-down/15 hover:bg-down/25 border border-down/40 text-down font-semibold text-[11.5px] cursor-pointer"
               >
                 Close
               </button>
@@ -4406,9 +4408,9 @@ export const ChartContainer: React.FC = () => {
 
       {/* Loading Indicator */}
       {isLoadingCandles && (
-        <div className="absolute inset-0 bg-[#131722]/60 flex items-center justify-center z-20 pointer-events-none">
-          <div className="flex items-center gap-2 px-3 py-2 rounded bg-[#1e222d] border border-[#2a2e39] text-[12px] text-[#d1d4dc]">
-            <Loader2 className="w-4 h-4 animate-spin text-[#2962ff]" />
+        <div className="absolute inset-0 bg-panel/60 flex items-center justify-center z-20 pointer-events-none">
+          <div className="flex items-center gap-2 px-3 py-2 rounded bg-surface border border-line text-[12px] text-fg">
+            <Loader2 className="w-4 h-4 animate-spin text-accent" />
             <span>Loading {symbol} ({timeframe})...</span>
           </div>
         </div>
@@ -4428,10 +4430,10 @@ export const ChartContainer: React.FC = () => {
             className="absolute top-0 bottom-0"
             style={{
               left: `${scissorHover.x}px`,
-              borderLeft: '2px dashed #2962ff',
+              borderLeft: `2px dashed ${COLORS.accent}`,
             }}
           >
-            <div className="mt-14 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#2962ff] text-white text-[11px] font-medium whitespace-nowrap shadow-tv">
+            <div className="mt-14 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded bg-accent text-white text-[11px] font-medium whitespace-nowrap shadow-tv">
               <Scissors className="w-3.5 h-3.5" />
               <span>
                 Click to start replay here
@@ -4462,7 +4464,7 @@ export const ChartContainer: React.FC = () => {
       {/* Floating Bar Replay Toolbar */}
       <ReplayToolbar />
 
-      {/* TradingView Right-Click Chart Context Menu + Order Ticket + Table View */}
+      {/* Right-click chart context menu + order ticket + table view */}
       <ChartContextMenu
         menu={contextMenu}
         onClose={() => setContextMenu(null)}

@@ -1,3 +1,5 @@
+import { Dialog } from './ui/Dialog';
+import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
@@ -24,13 +26,13 @@ type BrokerCatFilter = 'ALL' | 'LOCAL' | 'FOREX' | 'PROP';
 type ServerTypeFilter = 'ALL' | 'LIVE' | 'DEMO';
 
 const AVATAR_COLORS = [
-  '#2962ff',
-  '#089981',
-  '#f59e0b',
-  '#8b5cf6',
-  '#06b6d4',
-  '#ec4899',
-  '#10b981',
+  COLORS.accent,
+  COLORS.up,
+  COLORS.warn,
+  COLORS.violet,
+  COLORS.cyan,
+  COLORS.pink,
+  COLORS.emerald,
 ];
 
 function getAvatarColor(id: string): string {
@@ -224,25 +226,22 @@ export const AccountLoginModal: React.FC = () => {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-      onClick={() => setAccountModalOpen(false)}
-    >
+    <Dialog onClose={() => setAccountModalOpen(false)} label="Account">
       <div
-        className="w-full max-w-[660px] bg-[#1e222d] border border-[#2a2e39] rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-[660px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#2a2e39] flex items-center justify-between shrink-0">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-[#2962ff]" />
-            <h2 className="text-[15px] font-semibold text-[#d1d4dc]">
+            <Shield className="w-4 h-4 text-accent" />
+            <h2 className="text-[15px] font-semibold text-fg">
               MT5 Broker Directory &amp; Account Switcher
             </h2>
           </div>
           <button
             onClick={() => setAccountModalOpen(false)}
-            className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]"
+            className="p-1 rounded text-muted hover:bg-line hover:text-fg"
           >
             <X className="w-4 h-4" />
           </button>
@@ -250,28 +249,28 @@ export const AccountLoginModal: React.FC = () => {
 
         <div className="p-4 space-y-4 overflow-y-auto">
           {/* Current Active Account Card */}
-          <div className="p-3 rounded bg-[#131722] border border-[#2a2e39] flex items-center justify-between">
+          <div className="p-3 rounded bg-panel border border-line flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10.5px] uppercase tracking-wider text-[#089981] font-semibold">
+                <span className="text-[10.5px] uppercase tracking-wider text-up font-semibold">
                   Active MT5 Account
                 </span>
-                <span className="font-mono-num text-[12.5px] text-white font-bold">
+                <span className="font-mono-num text-[12.5px] text-strong font-bold">
                   #{account?.login || 0}
                 </span>
               </div>
-              <div className="text-[12px] text-[#787b86] mt-0.5">
+              <div className="text-[12px] text-muted mt-0.5">
                 {account?.server || 'Disconnected'} · Leverage 1:{account?.leverage || 100}
               </div>
             </div>
             <div className="text-right font-mono-num">
-              <div className="text-[12px] text-[#d1d4dc]">
+              <div className="text-[12px] text-fg">
                 Bal:{' '}
-                <span className="text-white font-semibold">
+                <span className="text-strong font-semibold">
                   {formatAccountMoney(account?.balance ?? 0, account?.currency)}
                 </span>
               </div>
-              <div className="text-[11px] text-[#787b86]">
+              <div className="text-[11px] text-muted">
                 Eq: {formatAccountMoney(account?.equity ?? 0, account?.currency)}
               </div>
             </div>
@@ -280,7 +279,7 @@ export const AccountLoginModal: React.FC = () => {
           {/* Saved Accounts - 1-Click Switch */}
           {savedAccounts.length > 0 && (
             <div>
-              <div className="text-[10.5px] uppercase tracking-wider text-[#787b86] mb-1.5">
+              <div className="text-[10.5px] uppercase tracking-wider text-muted mb-1.5">
                 Saved Accounts (1-Click Switch)
               </div>
               <div className="space-y-1.5">
@@ -291,30 +290,30 @@ export const AccountLoginModal: React.FC = () => {
                       key={sa.login}
                       className={`px-3 py-2 rounded border flex items-center justify-between ${
                         isCurrent
-                          ? 'bg-[#2962ff]/10 border-[#2962ff]/50'
-                          : 'bg-[#131722]/70 border-[#2a2e39]'
+                          ? 'bg-accent/10 border-accent/50'
+                          : 'bg-panel/70 border-line'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono-num text-[12.5px] font-semibold text-[#d1d4dc]">
+                          <span className="font-mono-num text-[12.5px] font-semibold text-fg">
                             #{sa.login}
                           </span>
-                          <span className="text-[11.5px] text-[#787b86] truncate">
+                          <span className="text-[11.5px] text-muted truncate">
                             {sa.server}
                           </span>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {isCurrent ? (
-                          <span className="px-2 py-0.5 rounded bg-[#089981]/20 text-[#089981] text-[10.5px] font-semibold">
+                          <span className="px-2 py-0.5 rounded bg-up/20 text-up text-[10.5px] font-semibold">
                             Connected
                           </span>
                         ) : (
                           <button
                             onClick={() => handleQuickSwitch(sa)}
                             disabled={submitting}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#2962ff] hover:bg-[#1e53e5] text-white text-[11px] font-medium disabled:opacity-50"
+                            className="flex items-center gap-1 px-2.5 py-1 rounded bg-accent hover:bg-accent-hover text-white text-[11px] font-medium disabled:opacity-50"
                           >
                             <RefreshCw className="w-3 h-3" />
                             Switch
@@ -323,7 +322,7 @@ export const AccountLoginModal: React.FC = () => {
                         <button
                           onClick={() => handleDeleteSaved(sa.login)}
                           title="Remove saved account"
-                          className="p-1 rounded text-[#787b86] hover:text-[#f23645]"
+                          className="p-1 rounded text-muted hover:text-down"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -336,30 +335,30 @@ export const AccountLoginModal: React.FC = () => {
           )}
 
           {/* STEP 1: Interactive Broker Directory Search */}
-          <div className="space-y-2.5 pt-2 border-t border-[#2a2e39]">
+          <div className="space-y-2.5 pt-2 border-t border-line">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] uppercase tracking-wider text-[#d1d4dc] font-semibold">
+              <span className="text-[11px] uppercase tracking-wider text-fg font-semibold">
                 1. Find Your Broker / Prop Firm
               </span>
-              <span className="text-[10.5px] text-[#787b86]">
+              <span className="text-[10.5px] text-muted">
                 {filteredBrokers.length} brokers available
               </span>
             </div>
 
             {/* Search Input */}
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#131722] border border-[#2a2e39] focus-within:border-[#2962ff]">
-              <Search className="w-4 h-4 text-[#787b86]" />
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-panel border border-line focus-within:border-accent">
+              <Search className="w-4 h-4 text-muted" />
               <input
                 type="text"
                 value={brokerSearch}
                 onChange={(e) => setBrokerSearch(e.target.value)}
                 placeholder="Search broker or server (e.g. Exness, IC Markets, FTMO, Pepperstone, XM)..."
-                className="flex-1 bg-transparent text-[12.5px] text-white placeholder-[#787b86] outline-none"
+                className="flex-1 bg-transparent text-[12.5px] text-strong placeholder-muted outline-none"
               />
               {brokerSearch && (
                 <button
                   onClick={() => setBrokerSearch('')}
-                  className="text-[#787b86] hover:text-[#d1d4dc]"
+                  className="text-muted hover:text-fg"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -380,8 +379,8 @@ export const AccountLoginModal: React.FC = () => {
                   onClick={() => setCatFilter(pill.id)}
                   className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
                     catFilter === pill.id
-                      ? 'bg-[#2962ff] text-white'
-                      : 'bg-[#131722] text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39]'
+                      ? 'bg-accent text-white'
+                      : 'bg-panel text-muted hover:text-fg hover:bg-line'
                   }`}
                 >
                   {pill.icon}
@@ -391,9 +390,9 @@ export const AccountLoginModal: React.FC = () => {
             </div>
 
             {/* Scrollable Broker Cards */}
-            <div className="max-h-[185px] overflow-y-auto rounded border border-[#2a2e39] bg-[#131722]/70 divide-y divide-[#2a2e39]/50">
+            <div className="max-h-[185px] overflow-y-auto rounded border border-line bg-panel/70 divide-y divide-line/50">
               {filteredBrokers.length === 0 ? (
-                <div className="py-6 text-center text-[12px] text-[#787b86]">
+                <div className="py-6 text-center text-[12px] text-muted">
                   No broker matched &ldquo;{brokerSearch}&rdquo;. Use &ldquo;+ Custom Server&rdquo; below.
                 </div>
               ) : (
@@ -405,34 +404,34 @@ export const AccountLoginModal: React.FC = () => {
                       onClick={() => handleSelectBroker(b)}
                       className={`px-3 py-2 flex items-center justify-between cursor-pointer transition-colors ${
                         isSel
-                          ? 'bg-[#2962ff]/15 border-l-2 border-l-[#2962ff]'
-                          : 'hover:bg-[#1e222d]'
+                          ? 'bg-accent/15 border-l-2 border-l-accent'
+                          : 'hover:bg-surface'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className="w-7 h-7 rounded flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                          className="w-7 h-7 rounded flex items-center justify-center text-[11px] font-bold text-strong shrink-0"
                           style={{ backgroundColor: getAvatarColor(b.id) }}
                         >
                           {b.short_code}
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[12.5px] font-semibold text-[#d1d4dc] truncate">
+                            <span className="text-[12.5px] font-semibold text-fg truncate">
                               {b.broker_name}
                             </span>
                             {b.is_installed_locally && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#089981]/20 text-[#089981] text-[9.5px] font-semibold shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-up/20 text-up text-[9.5px] font-semibold shrink-0">
                                 Installed on PC
                               </span>
                             )}
                           </div>
-                          <div className="text-[10.5px] text-[#787b86]">
+                          <div className="text-[10.5px] text-muted">
                             {b.category} {b.website ? `· ${b.website}` : ''}
                           </div>
                         </div>
                       </div>
-                      <span className="text-[11px] font-mono-num text-[#787b86] shrink-0 ml-2">
+                      <span className="text-[11px] font-mono-num text-muted shrink-0 ml-2">
                         {b.servers.length} servers
                       </span>
                     </div>
@@ -443,9 +442,9 @@ export const AccountLoginModal: React.FC = () => {
           </div>
 
           {/* STEP 2: Server Picker Pills */}
-          <div className="space-y-2 pt-2 border-t border-[#2a2e39]">
+          <div className="space-y-2 pt-2 border-t border-line">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[11px] uppercase tracking-wider text-[#d1d4dc] font-semibold">
+              <span className="text-[11px] uppercase tracking-wider text-fg font-semibold">
                 2. Select Server {selectedBroker ? `(${selectedBroker.broker_name})` : ''}
               </span>
 
@@ -459,8 +458,8 @@ export const AccountLoginModal: React.FC = () => {
                         onClick={() => setServerTypeFilter(t)}
                         className={`px-2 py-0.5 rounded text-[10.5px] font-medium ${
                           serverTypeFilter === t
-                            ? 'bg-[#2962ff]/20 text-[#2962ff]'
-                            : 'text-[#787b86] hover:text-[#d1d4dc]'
+                            ? 'bg-accent/20 text-accent'
+                            : 'text-muted hover:text-fg'
                         }`}
                       >
                         {t === 'ALL' ? 'All' : t === 'LIVE' ? 'Live / Real' : 'Demo / Trial'}
@@ -471,7 +470,7 @@ export const AccountLoginModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowCustomServer((v) => !v)}
-                  className="flex items-center gap-0.5 px-2 py-0.5 rounded bg-[#131722] border border-[#2a2e39] hover:border-[#2962ff] text-[10.5px] text-[#d1d4dc]"
+                  className="flex items-center gap-0.5 px-2 py-0.5 rounded bg-panel border border-line hover:border-accent text-[10.5px] text-fg"
                 >
                   <Plus className="w-3 h-3" />
                   Custom Server
@@ -485,12 +484,12 @@ export const AccountLoginModal: React.FC = () => {
                 value={serverFilterText}
                 onChange={(e) => setServerFilterText(e.target.value)}
                 placeholder={`Filter ${selectedBroker.servers.length} servers (e.g. Real8, Trial2)...`}
-                className="w-full px-2.5 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] text-white placeholder-[#787b86] outline-none focus:border-[#2962ff]"
+                className="w-full px-2.5 py-1 rounded bg-panel border border-line text-[11.5px] text-strong placeholder-muted outline-none focus:border-accent"
               />
             )}
 
             {selectedBroker && (
-              <div className="flex flex-wrap gap-1.5 max-h-[96px] overflow-y-auto p-2 rounded bg-[#131722]/60 border border-[#2a2e39]">
+              <div className="flex flex-wrap gap-1.5 max-h-[96px] overflow-y-auto p-2 rounded bg-panel/60 border border-line">
                 {filteredServers.map((srv) => {
                   const isPicked = serverInput === srv;
                   const isLocal = selectedBroker.installed_servers.includes(srv);
@@ -501,14 +500,14 @@ export const AccountLoginModal: React.FC = () => {
                       onClick={() => setServerInput(srv)}
                       className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono-num border transition-colors ${
                         isPicked
-                          ? 'bg-[#2962ff] border-[#2962ff] text-white font-semibold'
-                          : 'bg-[#1e222d] border-[#2a2e39] text-[#d1d4dc] hover:border-[#2962ff]'
+                          ? 'bg-accent border-accent text-white font-semibold'
+                          : 'bg-surface border-line text-fg hover:border-accent'
                       }`}
                     >
                       {isLocal && (
                         <span
                           title="Installed locally on this PC"
-                          className="w-1.5 h-1.5 rounded-full bg-[#089981]"
+                          className="w-1.5 h-1.5 rounded-full bg-up"
                         />
                       )}
                       <span>{srv}</span>
@@ -526,12 +525,12 @@ export const AccountLoginModal: React.FC = () => {
                   value={customServerDraft}
                   onChange={(e) => setCustomServerDraft(e.target.value)}
                   placeholder="Enter exact MT5 server name (e.g. MyBroker-Live01)"
-                  className="flex-1 px-2.5 py-1.5 rounded bg-[#131722] border border-[#2a2e39] text-[12px] font-mono-num text-white outline-none focus:border-[#2962ff]"
+                  className="flex-1 px-2.5 py-1.5 rounded bg-panel border border-line text-[12px] font-mono-num text-strong outline-none focus:border-accent"
                 />
                 <button
                   type="button"
                   onClick={handleAddCustomServer}
-                  className="px-3 py-1.5 rounded bg-[#089981] hover:bg-[#07826e] text-white text-[11.5px] font-semibold"
+                  className="px-3 py-1.5 rounded bg-up hover:bg-up-hover text-white text-[11.5px] font-semibold"
                 >
                   Save &amp; Use
                 </button>
@@ -540,58 +539,58 @@ export const AccountLoginModal: React.FC = () => {
           </div>
 
           {/* STEP 3: Credentials Form */}
-          <form onSubmit={handleLogin} className="space-y-3 pt-2 border-t border-[#2a2e39]">
-            <div className="text-[11px] uppercase tracking-wider text-[#d1d4dc] font-semibold">
+          <form onSubmit={handleLogin} className="space-y-3 pt-2 border-t border-line">
+            <div className="text-[11px] uppercase tracking-wider text-fg font-semibold">
               3. Enter MT5 Account Credentials
             </div>
 
             <div>
-              <label className="block text-[11px] text-[#787b86] mb-1">Selected Server</label>
-              <div className="flex items-center bg-[#131722] border border-[#2a2e39] rounded px-2">
-                <Server className="w-3.5 h-3.5 text-[#2962ff] mr-1.5" />
+              <label className="block text-[11px] text-muted mb-1">Selected Server</label>
+              <div className="flex items-center bg-panel border border-line rounded px-2">
+                <Server className="w-3.5 h-3.5 text-accent mr-1.5" />
                 <input
                   required
                   value={serverInput}
                   onChange={(e) => setServerInput(e.target.value)}
                   placeholder="Select a broker server above or type exact server name"
-                  className="w-full py-1.5 bg-transparent text-[12px] font-mono-num text-white outline-none"
+                  className="w-full py-1.5 bg-transparent text-[12px] font-mono-num text-strong outline-none"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] text-[#787b86] mb-1">Account Login (ID)</label>
-                <div className="flex items-center bg-[#131722] border border-[#2a2e39] rounded px-2 focus-within:border-[#2962ff]">
-                  <UserCheck className="w-3.5 h-3.5 text-[#787b86] mr-1.5" />
+                <label className="block text-[11px] text-muted mb-1">Account Login (ID)</label>
+                <div className="flex items-center bg-panel border border-line rounded px-2 focus-within:border-accent">
+                  <UserCheck className="w-3.5 h-3.5 text-muted mr-1.5" />
                   <input
                     type="number"
                     required
                     value={loginInput}
                     onChange={(e) => setLoginInput(e.target.value)}
                     placeholder="e.g. 7360004"
-                    className="no-spinner w-full py-1.5 bg-transparent text-[12px] font-mono-num text-white outline-none"
+                    className="no-spinner w-full py-1.5 bg-transparent text-[12px] font-mono-num text-strong outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] text-[#787b86] mb-1">Password</label>
-                <div className="flex items-center bg-[#131722] border border-[#2a2e39] rounded px-2 focus-within:border-[#2962ff]">
-                  <KeyRound className="w-3.5 h-3.5 text-[#787b86] mr-1.5" />
+                <label className="block text-[11px] text-muted mb-1">Password</label>
+                <div className="flex items-center bg-panel border border-line rounded px-2 focus-within:border-accent">
+                  <KeyRound className="w-3.5 h-3.5 text-muted mr-1.5" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
                     placeholder="Master / Investor password"
-                    className="w-full py-1.5 bg-transparent text-[12px] text-white outline-none"
+                    className="w-full py-1.5 bg-transparent text-[12px] text-strong outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     title={showPassword ? 'Hide password' : 'Show password'}
-                    className="p-1 text-[#787b86] hover:text-[#d1d4dc]"
+                    className="p-1 text-muted hover:text-fg"
                   >
                     {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
@@ -599,12 +598,12 @@ export const AccountLoginModal: React.FC = () => {
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-[12px] text-[#d1d4dc] cursor-pointer">
+            <label className="flex items-center gap-2 text-[12px] text-fg cursor-pointer">
               <input
                 type="checkbox"
                 checked={saveAccount}
                 onChange={(e) => setSaveAccount(e.target.checked)}
-                className="accent-[#2962ff]"
+                className="accent-accent"
               />
               Save password in the system keychain for 1-click switching
             </label>
@@ -612,13 +611,13 @@ export const AccountLoginModal: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2 rounded bg-[#2962ff] hover:bg-[#1e53e5] disabled:opacity-50 text-white text-[12.5px] font-semibold transition-colors"
+              className="w-full py-2 rounded bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-[12.5px] font-semibold transition-colors"
             >
               {submitting ? 'Connecting to MT5 Broker...' : `Connect & Switch to ${serverInput || 'MT5'}`}
             </button>
           </form>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

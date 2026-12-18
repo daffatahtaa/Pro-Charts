@@ -230,7 +230,7 @@ class PlaceOrderRequest(BaseModel):
     tp: Optional[float] = None
     volume: Optional[float] = None
     risk_pct: Optional[float] = None
-    comment: str = "TV-Web"
+    comment: str = "Pro-Charts"
 
 
 class ModifyPositionRequest(BaseModel):
@@ -313,6 +313,10 @@ class BrokerInfoModel(BaseModel):
     servers: List[str] = Field(default_factory=list)
     installed_servers: List[str] = Field(default_factory=list)
     is_installed_locally: bool = False
+
+
+class WatchlistRequest(BaseModel):
+    items: List[str] = Field(default_factory=list, max_length=1000)
 
 
 class CustomServerRequest(BaseModel):

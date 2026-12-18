@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { COLORS } from '../utils/palette';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus,
   X,
@@ -22,13 +23,21 @@ import {
   Volume2,
   VolumeX,
   RotateCcw,
+  Flag as FlagIcon,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
 import { AlertCondition, DrawingItem } from '../types/chart';
+import { SymbolDetail } from './SymbolDetail';
+import { FLAG_COLORS, Quote, SECTION_PREFIX, SortKey, changeOf, classOfSection, sortRun } from '../utils/watchlist';
 
-const SECTION_PREFIX = '###SECTION:';
+const GRID = 'grid grid-cols-[82px_1fr_62px_52px] items-center gap-x-1 px-2';
+const COLUMNS: [SortKey, string][] = [
+  ['last', 'Last'],
+  ['chg', 'Chg'],
+  ['pct', 'Chg%'],
+];
 
 export const RightWatchlist: React.FC = () => {
   const {
@@ -48,7 +57,10 @@ export const RightWatchlist: React.FC = () => {
     watchlistTicks,
     setSymbol,
     setWatchlistTicks,
-    setSymbolModalOpen,
+    openSymbolSearch,
+    watchlistFlags,
+    cycleWatchlistFlag,
+    organizeWatchlist,
     mt5Status,
     drawingsList,
     drawingGroups,
@@ -80,6 +92,7 @@ export const RightWatchlist: React.FC = () => {
   const [draggingDrawingId, setDraggingDrawingId] = useState<string | null>(null);
   const [dropTargetGroupId, setDropTargetGroupId] = useState<string | null>(null);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [sort, setSort] = useState<{ key: SortKey | null; dir: 1 | -1 }>({ key: null, dir: -1 });
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
   const suppressClickRef = useRef(false);
 
@@ -92,6 +105,12 @@ export const RightWatchlist: React.FC = () => {
   useEffect(() => {
     setAlertPrice('');
   }, [symbol]);
+
+  // Sections by asset class for a new list, and broker-named sections regrouped; once the
+  // connection is known, because that is when the symbols are.
+  useEffect(() => {
+    void organizeWatchlist();
+  }, [organizeWatchlist, mt5Status?.connected, mt5Status?.mode]);
 
   useEffect(() => {
     const realSymbols = watchlistSymbols.filter((s) => !s.startsWith(SECTION_PREFIX));
@@ -120,7 +139,7 @@ export const RightWatchlist: React.FC = () => {
   }, [watchlistVisible, watchlistSymbols, setWatchlistTicks]);
 
   const handleRowDragStart = (e: React.MouseEvent, idx: number, immediate = false) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || sort.key) return; // a sorted view has no order to change
     // Don't start row drag when interacting with buttons or inputs inside the row
     const target = e.target as HTMLElement | null;
     if (!immediate && target?.closest('button, input')) return;
@@ -176,6 +195,31 @@ export const RightWatchlist: React.FC = () => {
     window.addEventListener('mouseup', onUp);
   };
 
+  const toggleSort = (key: SortKey) =>
+    setSort((s) => (s.key !== key ? { key, dir: -1 } : s.dir < 0 ? { key, dir: 1 } : { key: null, dir: -1 }));
+
+  // Each section's symbols in the sorted order; sections keep their place.
+  const rows = useMemo(() => {
+    const live: Record<string, Quote> = {};
+    for (const [s, t] of Object.entries(watchlistTicks)) if (!unavailable.has(s)) live[s] = t;
+    const out: { entry: string; idx: number }[] = [];
+    let run: { entry: string; idx: number }[] = [];
+    const flush = () => {
+      out.push(...sortRun(run, live, sort.key, sort.dir));
+      run = [];
+    };
+    watchlistSymbols.forEach((entry, idx) => {
+      if (entry.startsWith(SECTION_PREFIX)) {
+        flush();
+        out.push({ entry, idx });
+      } else {
+        run.push({ entry, idx });
+      }
+    });
+    flush();
+    return out;
+  }, [watchlistSymbols, watchlistTicks, unavailable, sort]);
+
   if (!watchlistVisible) return null;
 
   const handleCreateAlert = async (e: React.FormEvent) => {
@@ -199,86 +243,58 @@ export const RightWatchlist: React.FC = () => {
   };
 
   return (
-    <aside className="w-[270px] bg-[#1e222d] border-l border-[#2a2e39] flex flex-col shrink-0 z-20">
-      {/* 3-Tab Header */}
-      <div className="h-[34px] px-1.5 border-b border-[#2a2e39] flex items-center gap-0.5">
-        <button
-          onClick={() => setRightSidebarTab('watchlist')}
-          className={`flex-1 flex items-center justify-center gap-1 h-[26px] rounded text-[11px] font-medium transition-colors ${
-            rightSidebarTab === 'watchlist'
-              ? 'bg-[#2962ff]/15 text-[#2962ff]'
-              : 'text-[#787b86] hover:text-[#d1d4dc]'
-          }`}
-        >
-          <List className="w-3.5 h-3.5" />
-          <span>Watch</span>
-        </button>
-        <button
-          onClick={() => setRightSidebarTab('objects')}
-          className={`flex-1 flex items-center justify-center gap-1 h-[26px] rounded text-[11px] font-medium transition-colors ${
-            rightSidebarTab === 'objects'
-              ? 'bg-[#2962ff]/15 text-[#2962ff]'
-              : 'text-[#787b86] hover:text-[#d1d4dc]'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>Objects ({drawingsList.length})</span>
-        </button>
-        <button
-          onClick={() => setRightSidebarTab('alerts')}
-          className={`flex-1 flex items-center justify-center gap-1 h-[26px] rounded text-[11px] font-medium transition-colors ${
-            rightSidebarTab === 'alerts'
-              ? 'bg-[#2962ff]/15 text-[#2962ff]'
-              : 'text-[#787b86] hover:text-[#d1d4dc]'
-          }`}
-        >
-          <Bell className="w-3.5 h-3.5" />
-          <span>Alerts ({alerts.filter((a) => a.active).length})</span>
-        </button>
+    <aside className="w-full h-full min-w-0 min-h-0 flex flex-col bg-panel">
+      {/* The rail picks the panel; this names it */}
+      <div className="h-[34px] px-3 border-b border-line flex items-center text-[11px] font-semibold uppercase tracking-wide text-soft">
+        {rightSidebarTab === 'watchlist' && 'Watchlist'}
+        {rightSidebarTab === 'objects' && `Object tree (${drawingsList.length})`}
+        {rightSidebarTab === 'alerts' && `Alerts (${alerts.filter((a) => a.active).length})`}
       </div>
 
       {/* TAB 1: WATCHLIST */}
       {rightSidebarTab === 'watchlist' && (
         <>
-          <div className="px-3 py-1.5 border-b border-[#2a2e39] flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-[#787b86] uppercase tracking-wider">
-              MT5 Watchlist
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => {
-                  addWatchlistSection('NEW BROKER / GROUP');
-                  setEditingSecIdx(0);
-                  setEditingSecText('NEW BROKER / GROUP');
-                }}
-                title="Add Section Separator (Broker / Group)"
-                className="p-0.5 rounded hover:bg-[#2a2e39] text-[#787b86] hover:text-[#2962ff]"
-              >
-                <FolderPlus className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setSymbolModalOpen(true)}
-                title="Add Symbol (Ctrl+K)"
-                className="p-0.5 rounded hover:bg-[#2a2e39] text-[#787b86] hover:text-[#d1d4dc]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
+          <div className="px-3 py-1.5 border-b border-line flex items-center justify-end gap-1">
+            <button
+              onClick={() => {
+                addWatchlistSection('NEW GROUP');
+                setEditingSecIdx(0);
+                setEditingSecText('NEW GROUP');
+              }}
+              title="Add section"
+              className="p-0.5 rounded hover:bg-line text-muted hover:text-accent"
+            >
+              <FolderPlus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => openSymbolSearch()}
+              title="Add symbol (Ctrl+K)"
+              className="p-0.5 rounded hover:bg-line text-muted hover:text-fg"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          <div className="grid grid-cols-12 px-3 py-1 text-[10.5px] text-[#787b86] border-b border-[#2a2e39]">
-            <span className="col-span-4">Symbol</span>
-            <span className="col-span-3 text-right">Bid</span>
-            <span className="col-span-3 text-right">Ask</span>
-            <span className="col-span-2 text-right">Spr</span>
+          <div className={`${GRID} py-1 text-[10.5px] text-muted border-b border-line`}>
+            <span>Symbol</span>
+            {COLUMNS.map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => toggleSort(key)}
+                title={`Sort by ${label}`}
+                className={`text-right hover:text-fg ${sort.key === key ? 'text-fg' : ''}`}
+              >
+                {label}
+                {sort.key === key ? (sort.dir < 0 ? ' ▼' : ' ▲') : ''}
+              </button>
+            ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-[#2a2e39]/30">
+          <div className="flex-1 overflow-y-auto divide-y divide-line/30">
             {(() => {
               let activeSectionKey = '';
-              return watchlistSymbols.map((entry, idx) => {
-                const isSection = entry.startsWith(SECTION_PREFIX);
-                if (isSection) {
+              return rows.map(({ entry, idx }) => {
+                if (entry.startsWith(SECTION_PREFIX)) {
                   activeSectionKey = entry;
                   const label = entry.slice(SECTION_PREFIX.length);
                   const isCollapsed = Boolean(collapsedSections[entry]);
@@ -290,9 +306,9 @@ export const RightWatchlist: React.FC = () => {
                         rowRefs.current[idx] = el;
                       }}
                       onMouseDown={(e) => handleRowDragStart(e, idx)}
-                      className={`group bg-[#131722] border-y border-[#2a2e39] px-2 py-1.5 flex items-center justify-between gap-1 select-none ${
+                      className={`group bg-surface border-y border-line px-2 py-1.5 flex items-center justify-between gap-1 select-none ${
                         draggingIdx === idx
-                          ? 'ring-1 ring-[#2962ff] opacity-80 cursor-grabbing'
+                          ? 'ring-1 ring-accent opacity-80 cursor-grabbing'
                           : 'cursor-grab'
                       }`}
                     >
@@ -300,13 +316,13 @@ export const RightWatchlist: React.FC = () => {
                         <div
                           onMouseDown={(e) => handleRowDragStart(e, idx, true)}
                           title="Drag to reorder section"
-                          className="cursor-grab text-[#787b86] hover:text-[#d1d4dc]"
+                          className="cursor-grab text-muted hover:text-fg"
                         >
                           <GripVertical className="w-3 h-3" />
                         </div>
                         <button
                           onClick={() => toggleSectionCollapsed(entry)}
-                          className="text-[#787b86] hover:text-[#d1d4dc]"
+                          className="text-muted hover:text-fg"
                         >
                           {isCollapsed ? (
                             <ChevronRight className="w-3.5 h-3.5" />
@@ -331,7 +347,7 @@ export const RightWatchlist: React.FC = () => {
                                 setEditingSecIdx(null);
                               }
                             }}
-                            className="flex-1 min-w-0 px-1 py-0.5 rounded bg-[#1e222d] border border-[#2962ff] text-[10.5px] font-bold uppercase text-white outline-none"
+                            className="flex-1 min-w-0 px-1 py-0.5 rounded bg-surface border border-accent text-[10.5px] font-bold uppercase text-strong outline-none"
                           />
                         ) : (
                           <span
@@ -339,7 +355,7 @@ export const RightWatchlist: React.FC = () => {
                               setEditingSecIdx(idx);
                               setEditingSecText(label);
                             }}
-                            className="text-[10.5px] font-bold uppercase tracking-wider text-[#2962ff] truncate cursor-pointer"
+                            className="text-[10.5px] font-bold uppercase tracking-wider text-muted truncate cursor-pointer"
                             title="Double-click to rename section"
                           >
                             {label}
@@ -354,18 +370,28 @@ export const RightWatchlist: React.FC = () => {
                             setEditingSecText(label);
                           }}
                           title="Rename section"
-                          className="p-0.5 rounded text-[#787b86] hover:text-[#d1d4dc]"
+                          className="p-0.5 rounded text-muted hover:text-fg"
                         >
                           <Pencil className="w-3 h-3" />
                         </button>
                         <button
                           onClick={() => removeWatchlistItemAt(idx)}
                           title="Remove section separator"
-                          className="p-0.5 rounded text-[#787b86] hover:text-[#f23645]"
+                          className="p-0.5 rounded text-muted hover:text-down"
                         >
                           <X className="w-3 h-3" />
                         </button>
                       </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openSymbolSearch(classOfSection(label), entry);
+                        }}
+                        title={`Add symbols to ${label}`}
+                        className="p-0.5 rounded text-muted hover:bg-line hover:text-fg shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   );
                 }
@@ -379,8 +405,10 @@ export const RightWatchlist: React.FC = () => {
                 const tick = unavailable.has(sym) ? undefined : watchlistTicks[sym];
                 const isSelected = sym === symbol;
                 const digits = tick?.digits ?? 2;
-                const chg = tick?.change_pct ?? 0;
-                const isUp = chg >= 0;
+                const pct = tick?.change_pct ?? 0;
+                const chg = tick ? changeOf(tick) : 0;
+                const tone = pct >= 0 ? 'text-up' : 'text-down';
+                const flag = watchlistFlags[sym] as keyof typeof FLAG_COLORS | undefined;
 
                 return (
                   <div
@@ -393,52 +421,57 @@ export const RightWatchlist: React.FC = () => {
                       if (suppressClickRef.current) return;
                       setSymbol(sym);
                     }}
-                    className={`group grid grid-cols-12 items-center px-2 py-2 transition-colors select-none ${
+                    className={`group ${GRID} py-2 transition-colors select-none ${
                       draggingIdx === idx
-                        ? 'bg-[#2962ff]/25 ring-1 ring-[#2962ff] cursor-grabbing'
+                        ? 'bg-accent/25 ring-1 ring-accent cursor-grabbing'
                         : isSelected
-                        ? 'bg-[#2962ff]/15 border-l-2 border-l-[#2962ff] cursor-pointer'
-                        : 'hover:bg-[#2a2e39]/60 border-l-2 border-l-transparent cursor-pointer'
+                        ? 'bg-accent/15 border-l-2 border-l-accent cursor-pointer'
+                        : 'hover:bg-line/60 border-l-2 border-l-transparent cursor-pointer'
                     }`}
                   >
-                    <div className="col-span-4 flex items-center gap-1 min-w-0">
+                    <div className="flex items-center gap-1 min-w-0">
                       <div
                         onMouseDown={(e) => handleRowDragStart(e, idx, true)}
                         title="Drag to reorder pair"
-                        className="opacity-0 group-hover:opacity-100 cursor-grab text-[#787b86] hover:text-[#d1d4dc] shrink-0"
+                        className="opacity-0 group-hover:opacity-100 cursor-grab text-muted hover:text-fg shrink-0"
                       >
                         <GripVertical className="w-3 h-3" />
                       </div>
-                      <div className="flex flex-col min-w-0">
-                        <span className="text-[12px] font-semibold text-[#d1d4dc] truncate">
-                          {sym}
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono-num ${
-                            isUp ? 'text-[#089981]' : 'text-[#f23645]'
-                          }`}
-                        >
-                          {tick ? `${isUp ? '+' : ''}${chg.toFixed(2)}%` : '—'}
-                        </span>
-                      </div>
+                      <span className="text-[12px] font-semibold text-fg truncate">{sym}</span>
+                      {flag && FLAG_COLORS[flag] && (
+                        <i
+                          className="w-2 h-2 rounded-sm shrink-0"
+                          style={{ backgroundColor: FLAG_COLORS[flag] }}
+                        />
+                      )}
                     </div>
-                    <div className="col-span-3 text-right font-mono-num text-[11.5px] text-[#089981]">
+                    <span className="text-right font-mono-num text-[11.5px] text-fg">
                       {tick ? tick.bid.toFixed(digits) : '—'}
-                    </div>
-                    <div className="col-span-3 text-right font-mono-num text-[11.5px] text-[#f23645]">
-                      {tick ? tick.ask.toFixed(digits) : '—'}
-                    </div>
-                    <div className="col-span-2 flex items-center justify-end gap-1">
-                      <span className="font-mono-num text-[10.5px] text-[#787b86] group-hover:hidden">
-                        {tick ? tick.spread_points : '—'}
+                    </span>
+                    <span className={`text-right font-mono-num text-[11px] ${tone}`}>
+                      {tick ? `${chg >= 0 ? '+' : ''}${chg.toFixed(digits)}` : '—'}
+                    </span>
+                    <div className="flex items-center justify-end gap-1">
+                      <span className={`font-mono-num text-[11px] group-hover:hidden ${tone}`}>
+                        {tick ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '—'}
                       </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          cycleWatchlistFlag(sym);
+                        }}
+                        title="Flag"
+                        className="hidden group-hover:flex p-0.5 rounded text-muted hover:text-fg"
+                      >
+                        <FlagIcon className="w-3 h-3" />
+                      </button>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           removeWatchlistItemAt(idx);
                         }}
                         title="Remove from watchlist"
-                        className="hidden group-hover:flex p-0.5 rounded text-[#787b86] hover:text-[#f23645]"
+                        className="hidden group-hover:flex p-0.5 rounded text-muted hover:text-down"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -448,13 +481,14 @@ export const RightWatchlist: React.FC = () => {
               });
             })()}
           </div>
+          <SymbolDetail />
         </>
       )}
 
       {/* TAB 2: OBJECT TREE (LAYER MANAGER & DRAWING GROUPS) */}
       {rightSidebarTab === 'objects' && (
         <div className="flex-1 flex flex-col overflow-hidden">
-          <div className="px-3 py-1.5 border-b border-[#2a2e39] flex items-center justify-between text-[11px] text-[#787b86]">
+          <div className="px-3 py-1.5 border-b border-line flex items-center justify-between text-[11px] text-muted">
             <span>Drawings on {symbol}</span>
             <div className="flex items-center gap-2">
               <button
@@ -477,7 +511,7 @@ export const RightWatchlist: React.FC = () => {
                   }
                 }}
                 title="Create New Group Folder (from selection or empty)"
-                className="flex items-center gap-0.5 text-[#2962ff] hover:underline text-[10.5px] font-medium cursor-pointer"
+                className="flex items-center gap-0.5 text-accent hover:underline text-[10.5px] font-medium cursor-pointer"
               >
                 <FolderPlus className="w-3 h-3" />
                 <span>New Group</span>
@@ -485,7 +519,7 @@ export const RightWatchlist: React.FC = () => {
               {drawingsList.length > 0 && (
                 <button
                   onClick={() => bridge.clearAllOverlays?.()}
-                  className="text-[#f23645] hover:underline text-[10.5px] cursor-pointer"
+                  className="text-down hover:underline text-[10.5px] cursor-pointer"
                 >
                   Clear All
                 </button>
@@ -495,20 +529,20 @@ export const RightWatchlist: React.FC = () => {
 
           {/* Multi-Select Batch Action Bar */}
           {selectedOverlayIds.length > 1 && (
-            <div className="px-2.5 py-1.5 border-b border-[#2a2e39] bg-[#2962ff]/10 flex items-center justify-between gap-1.5 text-[11px]">
-              <span className="font-semibold text-[#2962ff]">
+            <div className="px-2.5 py-1.5 border-b border-line bg-accent/10 flex items-center justify-between gap-1.5 text-[11px]">
+              <span className="font-semibold text-accent">
                 {selectedOverlayIds.length} selected
               </span>
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => bridge.groupOverlays?.(selectedOverlayIds)}
-                  className="px-2 py-0.5 rounded bg-[#2962ff] hover:bg-[#1e53e5] text-white text-[10.5px] font-medium cursor-pointer"
+                  className="px-2 py-0.5 rounded bg-accent hover:bg-accent-hover text-white text-[10.5px] font-medium cursor-pointer"
                 >
                   + Group
                 </button>
                 <button
                   onClick={() => bridge.deleteMultipleOverlays?.(selectedOverlayIds)}
-                  className="px-2 py-0.5 rounded bg-[#f23645]/20 hover:bg-[#f23645]/35 text-[#f23645] text-[10.5px] font-medium cursor-pointer"
+                  className="px-2 py-0.5 rounded bg-down/20 hover:bg-down/35 text-down text-[10.5px] font-medium cursor-pointer"
                 >
                   Delete ({selectedOverlayIds.length})
                 </button>
@@ -516,10 +550,10 @@ export const RightWatchlist: React.FC = () => {
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto divide-y divide-[#2a2e39]/40">
+          <div className="flex-1 overflow-y-auto divide-y divide-line/40">
             {drawingsList.length === 0 &&
             drawingGroups.filter((g) => g.symbol === symbol).length === 0 ? (
-              <div className="p-6 text-center text-[11.5px] text-[#787b86]">
+              <div className="p-6 text-center text-[11.5px] text-muted">
                 No drawings on {symbol}. Draw lines, zones, or R:R boxes to manage them here.
               </div>
             ) : (
@@ -562,7 +596,7 @@ export const RightWatchlist: React.FC = () => {
                   const label = (d.extendData as any)?.label || d.label || '';
                   const isMultiSelected = selectedOverlayIds.includes(d.id);
                   const isRowLocked = drawingsLocked || d.locked;
-                  const rowColor = (d.styles as any)?.line?.color || '#2962ff';
+                  const rowColor = (d.styles as any)?.line?.color || COLORS.accent;
                   return (
                     <div
                       key={d.id}
@@ -589,29 +623,29 @@ export const RightWatchlist: React.FC = () => {
                         draggingDrawingId === d.id ? 'opacity-50' : ''
                       } ${
                         isMultiSelected
-                          ? 'bg-[#2962ff]/15 border-l-2 border-l-[#2962ff]'
-                          : 'hover:bg-[#2a2e39]/60 border-l-2 border-l-transparent'
+                          ? 'bg-accent/15 border-l-2 border-l-accent'
+                          : 'hover:bg-line/60 border-l-2 border-l-transparent'
                       }`}
                       title="Click to select · Ctrl+Click multi-select · Drag to move into/out of a group"
                     >
                       <div className="min-w-0 flex items-center gap-1.5">
-                        <GripVertical className="w-3 h-3 text-[#787b86]/60 shrink-0 cursor-grab" />
+                        <GripVertical className="w-3 h-3 text-muted/60 shrink-0 cursor-grab" />
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: rowColor }}
                         />
                         <div className="min-w-0 flex flex-col">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[12px] font-medium text-[#d1d4dc] truncate">
+                            <span className="text-[12px] font-medium text-fg truncate">
                               {d.name}
                             </span>
                             {label && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#f59e0b]/20 text-[#f59e0b] text-[10px] font-semibold truncate max-w-[90px]">
+                              <span className="px-1.5 py-0.5 rounded bg-warn/20 text-warn text-[10px] font-semibold truncate max-w-[90px]">
                                 {label}
                               </span>
                             )}
                           </div>
-                          <span className="text-[10px] text-[#787b86] font-mono-num">
+                          <span className="text-[10px] text-muted font-mono-num">
                             {d.timeframe}
                           </span>
                         </div>
@@ -625,7 +659,7 @@ export const RightWatchlist: React.FC = () => {
                           <button
                             onClick={() => bridge.removeOverlayFromGroup?.(d.id)}
                             title="Remove from group"
-                            className="p-1 rounded text-[#787b86] hover:text-[#f59e0b] opacity-0 group-hover:opacity-100 cursor-pointer"
+                            className="p-1 rounded text-muted hover:text-warn opacity-0 group-hover:opacity-100 cursor-pointer"
                           >
                             <FolderMinus className="w-3.5 h-3.5" />
                           </button>
@@ -634,7 +668,7 @@ export const RightWatchlist: React.FC = () => {
                           onClick={() => bridge.toggleSingleOverlayLock?.(d.id)}
                           title={d.locked ? 'Unlock' : 'Lock'}
                           className={`p-1 rounded cursor-pointer ${
-                            d.locked ? 'text-[#f59e0b]' : 'text-[#787b86] hover:text-[#d1d4dc]'
+                            d.locked ? 'text-warn' : 'text-muted hover:text-fg'
                           }`}
                         >
                           {d.locked ? (
@@ -647,7 +681,7 @@ export const RightWatchlist: React.FC = () => {
                           onClick={() => bridge.toggleSingleOverlayVisible?.(d.id)}
                           title={d.visible ? 'Hide' : 'Show'}
                           className={`p-1 rounded cursor-pointer ${
-                            !d.visible ? 'text-[#2962ff]' : 'text-[#787b86] hover:text-[#d1d4dc]'
+                            !d.visible ? 'text-accent' : 'text-muted hover:text-fg'
                           }`}
                         >
                           {d.visible ? (
@@ -662,8 +696,8 @@ export const RightWatchlist: React.FC = () => {
                           title={isRowLocked ? 'Unlock to delete' : 'Delete'}
                           className={`p-1 rounded ${
                             isRowLocked
-                              ? 'text-[#787b86] opacity-35 cursor-not-allowed'
-                              : 'text-[#787b86] hover:text-[#f23645] cursor-pointer'
+                              ? 'text-muted opacity-35 cursor-not-allowed'
+                              : 'text-muted hover:text-down cursor-pointer'
                           }`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -714,8 +748,8 @@ export const RightWatchlist: React.FC = () => {
                               bridge.addOverlaysToGroup?.([draggedId], grp.groupId, grp.groupName);
                             }
                           }}
-                          className={`bg-[#131722]/40 transition-all ${
-                            isDropTarget ? 'ring-2 ring-inset ring-[#2962ff] bg-[#2962ff]/10' : ''
+                          className={`bg-panel/40 transition-all ${
+                            isDropTarget ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''
                           }`}
                         >
                           <div
@@ -724,8 +758,8 @@ export const RightWatchlist: React.FC = () => {
                             }}
                             className={`group px-2 py-1.5 flex items-center justify-between gap-1 cursor-pointer ${
                               allSelected
-                                ? 'bg-[#2962ff]/20 border-l-2 border-l-[#2962ff]'
-                                : 'hover:bg-[#2a2e39]/60 border-l-2 border-l-transparent'
+                                ? 'bg-accent/20 border-l-2 border-l-accent'
+                                : 'hover:bg-line/60 border-l-2 border-l-transparent'
                             }`}
                           >
                             <div className="flex items-center gap-1 min-w-0 flex-1">
@@ -737,7 +771,7 @@ export const RightWatchlist: React.FC = () => {
                                     [grp.groupId]: !prev[grp.groupId],
                                   }));
                                 }}
-                                className="text-[#787b86] hover:text-[#d1d4dc] cursor-pointer"
+                                className="text-muted hover:text-fg cursor-pointer"
                               >
                                 {isCollapsed ? (
                                   <ChevronRight className="w-3.5 h-3.5" />
@@ -745,7 +779,7 @@ export const RightWatchlist: React.FC = () => {
                                   <ChevronDown className="w-3.5 h-3.5" />
                                 )}
                               </button>
-                              <Folder className="w-3.5 h-3.5 text-[#2962ff] shrink-0" />
+                              <Folder className="w-3.5 h-3.5 text-accent shrink-0" />
                               {editingGroupId === grp.groupId ? (
                                 <input
                                   autoFocus
@@ -782,7 +816,7 @@ export const RightWatchlist: React.FC = () => {
                                       setEditingGroupId(null);
                                     }
                                   }}
-                                  className="flex-1 min-w-0 px-1 py-0.5 rounded bg-[#1e222d] border border-[#2962ff] text-[11px] font-semibold text-white outline-none"
+                                  className="flex-1 min-w-0 px-1 py-0.5 rounded bg-surface border border-accent text-[11px] font-semibold text-strong outline-none"
                                 />
                               ) : (
                                 <span
@@ -792,10 +826,10 @@ export const RightWatchlist: React.FC = () => {
                                     setEditingGroupName(grp.groupName);
                                   }}
                                   title="Click to select group · Double-click to rename · Drop drawings here"
-                                  className="text-[11.5px] font-semibold text-[#d1d4dc] truncate"
+                                  className="text-[11.5px] font-semibold text-fg truncate"
                                 >
                                   {grp.groupName}{' '}
-                                  <span className="text-[#787b86] font-normal">
+                                  <span className="text-muted font-normal">
                                     ({grp.items.length})
                                   </span>
                                 </span>
@@ -812,7 +846,7 @@ export const RightWatchlist: React.FC = () => {
                                   setEditingGroupName(grp.groupName);
                                 }}
                                 title="Rename group"
-                                className="p-0.5 rounded text-[#787b86] hover:text-[#d1d4dc] opacity-0 group-hover:opacity-100 cursor-pointer"
+                                className="p-0.5 rounded text-muted hover:text-fg opacity-0 group-hover:opacity-100 cursor-pointer"
                               >
                                 <Pencil className="w-3 h-3" />
                               </button>
@@ -820,7 +854,7 @@ export const RightWatchlist: React.FC = () => {
                                 <button
                                   onClick={() => bridge.cloneOverlayGroup?.(grp.groupId)}
                                   title="Clone group"
-                                  className="p-0.5 rounded text-[#787b86] hover:text-[#2962ff] opacity-0 group-hover:opacity-100 cursor-pointer"
+                                  className="p-0.5 rounded text-muted hover:text-accent opacity-0 group-hover:opacity-100 cursor-pointer"
                                 >
                                   <Copy className="w-3 h-3" />
                                 </button>
@@ -836,8 +870,8 @@ export const RightWatchlist: React.FC = () => {
                                     title={allLocked ? 'Unlock group' : 'Lock group'}
                                     className={`p-0.5 rounded cursor-pointer ${
                                       allLocked
-                                        ? 'text-[#f59e0b]'
-                                        : 'text-[#787b86] hover:text-[#d1d4dc]'
+                                        ? 'text-warn'
+                                        : 'text-muted hover:text-fg'
                                     }`}
                                   >
                                     {allLocked ? (
@@ -855,8 +889,8 @@ export const RightWatchlist: React.FC = () => {
                                     title={allVisible ? 'Hide group' : 'Show group'}
                                     className={`p-0.5 rounded cursor-pointer ${
                                       !allVisible
-                                        ? 'text-[#2962ff]'
-                                        : 'text-[#787b86] hover:text-[#d1d4dc]'
+                                        ? 'text-accent'
+                                        : 'text-muted hover:text-fg'
                                     }`}
                                   >
                                     {allVisible ? (
@@ -871,7 +905,7 @@ export const RightWatchlist: React.FC = () => {
                                       removeEmptyDrawingGroup(grp.groupId);
                                     }}
                                     title="Ungroup folder"
-                                    className="p-0.5 rounded text-[#787b86] hover:text-[#f59e0b] cursor-pointer"
+                                    className="p-0.5 rounded text-muted hover:text-warn cursor-pointer"
                                   >
                                     <FolderMinus className="w-3 h-3" />
                                   </button>
@@ -894,8 +928,8 @@ export const RightWatchlist: React.FC = () => {
                                 }
                                 className={`p-0.5 rounded ${
                                   memberIds.length > 0 && allLocked
-                                    ? 'text-[#787b86] opacity-35 cursor-not-allowed'
-                                    : 'text-[#787b86] hover:text-[#f23645] cursor-pointer'
+                                    ? 'text-muted opacity-35 cursor-not-allowed'
+                                    : 'text-muted hover:text-down cursor-pointer'
                                 }`}
                               >
                                 <Trash2 className="w-3 h-3" />
@@ -904,9 +938,9 @@ export const RightWatchlist: React.FC = () => {
                           </div>
 
                           {!isCollapsed && (
-                            <div className="divide-y divide-[#2a2e39]/30">
+                            <div className="divide-y divide-line/30">
                               {grp.items.length === 0 ? (
-                                <div className="pl-7 pr-3 py-2 text-[10.5px] italic text-[#787b86]">
+                                <div className="pl-7 pr-3 py-2 text-[10.5px] italic text-muted">
                                   Drag drawings here to add to group
                                 </div>
                               ) : (
@@ -943,14 +977,14 @@ export const RightWatchlist: React.FC = () => {
                           bridge.removeOverlayFromGroup?.(draggedId);
                         }
                       }}
-                      className={`divide-y divide-[#2a2e39]/40 min-h-[32px] transition-all ${
+                      className={`divide-y divide-line/40 min-h-[32px] transition-all ${
                         dropTargetGroupId === '__ungrouped__'
-                          ? 'ring-2 ring-inset ring-[#2962ff] bg-[#2962ff]/10'
+                          ? 'ring-2 ring-inset ring-accent bg-accent/10'
                           : ''
                       }`}
                     >
                       {groupsMap.size > 0 && draggingDrawingId && (
-                        <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#2962ff] bg-[#2962ff]/5">
+                        <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-accent bg-accent/5">
                           Drop here to ungroup
                         </div>
                       )}
@@ -969,9 +1003,9 @@ export const RightWatchlist: React.FC = () => {
         <div className="flex-1 flex flex-col overflow-hidden">
           <form
             onSubmit={handleCreateAlert}
-            className="p-3 border-b border-[#2a2e39] space-y-2 bg-[#131722]/40"
+            className="p-3 border-b border-line space-y-2 bg-panel/40"
           >
-            <div className="text-[11px] font-semibold text-[#d1d4dc]">
+            <div className="text-[11px] font-semibold text-fg">
               New Alert on {symbol}
             </div>
             <div className="flex gap-1.5">
@@ -982,12 +1016,12 @@ export const RightWatchlist: React.FC = () => {
                 value={alertPrice}
                 onChange={(e) => setAlertPrice(e.target.value)}
                 placeholder="Target Price"
-                className="no-spinner flex-1 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-[12px] text-white outline-none focus:border-[#2962ff]"
+                className="no-spinner flex-1 px-2 py-1 rounded bg-panel border border-line font-mono-num text-[12px] text-strong outline-none focus:border-accent"
               />
               <select
                 value={alertCond}
                 onChange={(e) => setAlertCond(e.target.value as AlertCondition)}
-                className="px-1.5 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11px] text-[#d1d4dc] outline-none"
+                className="px-1.5 py-1 rounded bg-panel border border-line text-[11px] text-fg outline-none"
               >
                 <option value="CROSSING">Crossing</option>
                 <option value="CROSSING_UP">Cross Up</option>
@@ -999,30 +1033,30 @@ export const RightWatchlist: React.FC = () => {
               value={alertNote}
               onChange={(e) => setAlertNote(e.target.value)}
               placeholder="Note (e.g. H4 OB touched)"
-              className="w-full px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] text-[#d1d4dc] placeholder-[#787b86] outline-none focus:border-[#2962ff]"
+              className="w-full px-2 py-1 rounded bg-panel border border-line text-[11.5px] text-fg placeholder-muted outline-none focus:border-accent"
             />
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <label className="flex items-center gap-1.5 text-[#d1d4dc] cursor-pointer">
+              <label className="flex items-center gap-1.5 text-fg cursor-pointer">
                 <input
                   type="checkbox"
                   checked={alertSound}
                   onChange={(e) => setAlertSound(e.target.checked)}
-                  className="accent-[#f59e0b]"
+                  className="accent-warn"
                 />
                 {alertSound ? (
-                  <Volume2 className="w-3.5 h-3.5 text-[#f59e0b]" />
+                  <Volume2 className="w-3.5 h-3.5 text-warn" />
                 ) : (
-                  <VolumeX className="w-3.5 h-3.5 text-[#787b86]" />
+                  <VolumeX className="w-3.5 h-3.5 text-muted" />
                 )}
                 <span>Sound</span>
               </label>
               <div className="flex items-center gap-1">
-                <span className="text-[#787b86]">Repeat:</span>
+                <span className="text-muted">Repeat:</span>
                 <select
                   value={alertRepeatLimit}
                   onChange={(e) => setAlertRepeatLimit(Number(e.target.value))}
                   title="Auto-deactivate after X triggers (0 = Unlimited)"
-                  className="px-1.5 py-0.5 rounded bg-[#131722] border border-[#2a2e39] text-[11px] text-[#d1d4dc] outline-none"
+                  className="px-1.5 py-0.5 rounded bg-panel border border-line text-[11px] text-fg outline-none"
                 >
                   <option value={1}>1× (Once)</option>
                   <option value={2}>2×</option>
@@ -1035,15 +1069,15 @@ export const RightWatchlist: React.FC = () => {
             </div>
             <button
               type="submit"
-              className="w-full py-1.5 rounded bg-[#f59e0b] hover:bg-[#d97706] text-[#131722] font-semibold text-[11.5px] transition-colors"
+              className="w-full py-1.5 rounded bg-warn hover:bg-warn-hover text-panel font-semibold text-[11.5px] transition-colors"
             >
               + Create Price Alert
             </button>
           </form>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-[#2a2e39]/40">
+          <div className="flex-1 overflow-y-auto divide-y divide-line/40">
             {alerts.length === 0 ? (
-              <div className="p-6 text-center text-[11.5px] text-[#787b86]">
+              <div className="p-6 text-center text-[11.5px] text-muted">
                 No price alerts configured.
               </div>
             ) : (
@@ -1057,38 +1091,38 @@ export const RightWatchlist: React.FC = () => {
                     onClick={() => {
                       if (a.symbol !== symbol) setSymbol(a.symbol);
                     }}
-                    className={`px-3 py-2 flex items-center justify-between gap-2 hover:bg-[#2a2e39]/60 cursor-pointer ${
+                    className={`px-3 py-2 flex items-center justify-between gap-2 hover:bg-line/60 cursor-pointer ${
                       isInactive ? 'opacity-65' : ''
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[12px] font-semibold text-[#d1d4dc]">
+                        <span className="text-[12px] font-semibold text-fg">
                           {a.symbol}
                         </span>
-                        <span className="font-mono-num text-[11.5px] text-[#f59e0b]">
+                        <span className="font-mono-num text-[11.5px] text-warn">
                           @ {a.price}
                         </span>
                         <span
                           className={`px-1 py-0.5 rounded text-[9.5px] font-semibold ${
                             isInactive
-                              ? 'bg-[#787b86]/20 text-[#787b86]'
-                              : 'bg-[#089981]/20 text-[#089981]'
+                              ? 'bg-muted/20 text-muted'
+                              : 'bg-up/20 text-up'
                           }`}
                         >
                           {isInactive ? 'DEACTIVATED' : 'ACTIVE'}
                         </span>
                         <span
-                          className="px-1 py-0.5 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-[9.5px] text-[#9598a1]"
+                          className="px-1 py-0.5 rounded bg-panel border border-line font-mono-num text-[9.5px] text-soft"
                           title="Triggered count / Repeat limit"
                         >
                           {limit === 0 ? `${count}/∞` : `${count}/${limit}`}
                         </span>
                         {a.sound_enabled === false && (
-                          <VolumeX className="w-3 h-3 text-[#787b86]" aria-label="Muted" />
+                          <VolumeX className="w-3 h-3 text-muted" aria-label="Muted" />
                         )}
                       </div>
-                      <div className="text-[10.5px] text-[#787b86] truncate">
+                      <div className="text-[10.5px] text-muted truncate">
                         {a.condition} {a.note ? `· ${a.note}` : ''}
                       </div>
                     </div>
@@ -1100,7 +1134,7 @@ export const RightWatchlist: React.FC = () => {
                             unlockAudio();
                             rearmAlert(a.id);
                           }}
-                          className="px-1.5 py-0.5 rounded bg-[#f59e0b]/20 hover:bg-[#f59e0b]/35 text-[#f59e0b] text-[10px] font-semibold flex items-center gap-0.5 cursor-pointer"
+                          className="px-1.5 py-0.5 rounded bg-warn/20 hover:bg-warn/35 text-warn text-[10px] font-semibold flex items-center gap-0.5 cursor-pointer"
                           title="Re-activate Alert"
                         >
                           <RotateCcw className="w-3 h-3" />
@@ -1112,7 +1146,7 @@ export const RightWatchlist: React.FC = () => {
                           e.stopPropagation();
                           removeAlert(a.id);
                         }}
-                        className="p-1 rounded text-[#787b86] hover:text-[#f23645]"
+                        className="p-1 rounded text-muted hover:text-down"
                         title="Delete Alert"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1127,12 +1161,12 @@ export const RightWatchlist: React.FC = () => {
       )}
 
       {/* DuckDB Cache Footer */}
-      <div className="px-3 py-2 border-t border-[#2a2e39] bg-[#131722]/60 flex items-center justify-between text-[11px]">
-        <div className="flex items-center gap-1.5 text-[#787b86]">
-          <Database className="w-3.5 h-3.5 text-[#2962ff]" />
+      <div className="px-3 py-2 border-t border-line bg-panel/60 flex items-center justify-between text-[11px]">
+        <div className="flex items-center gap-1.5 text-muted">
+          <Database className="w-3.5 h-3.5 text-accent" />
           <span>DuckDB Cache</span>
         </div>
-        <span className="font-mono-num text-[#d1d4dc]">
+        <span className="font-mono-num text-fg">
           {(mt5Status?.cached_candles_total ?? 0).toLocaleString()} bars
         </span>
       </div>

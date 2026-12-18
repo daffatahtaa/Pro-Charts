@@ -1,3 +1,5 @@
+import { Dialog } from './ui/Dialog';
+import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, RotateCcw, Sliders } from 'lucide-react';
 import { ActiveIndicator } from '../types/chart';
@@ -25,7 +27,7 @@ function toHexColor(raw: string): string {
     const hex = (n: string) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0');
     return `#${hex(m[1])}${hex(m[2])}${hex(m[3])}`;
   }
-  return '#2962ff';
+  return COLORS.accent;
 }
 
 function updateRgbaHex(orig: string, newHex: string): string {
@@ -118,29 +120,25 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
   };
 
   return (
-    <div
-      data-no-marquee="true"
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 pointer-events-auto"
-      onClick={onClose}
-    >
+    <Dialog onClose={onClose} label="Indicator settings" data-no-marquee="true">
       <div
-        className="w-full max-w-[440px] max-h-[82vh] bg-[#1e222d] border border-[#2a2e39] rounded-lg shadow-2xl flex flex-col overflow-hidden text-[#d1d4dc]"
+        className="w-full max-w-[440px] max-h-[82vh] bg-surface border border-line rounded-lg shadow-2xl flex flex-col overflow-hidden text-fg"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#2a2e39] flex items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Sliders className="w-4 h-4 text-[#2962ff] shrink-0" />
-            <h3 className="text-[14px] font-semibold text-white truncate">{displayTitle}</h3>
+            <Sliders className="w-4 h-4 text-accent shrink-0" />
+            <h3 className="text-[14px] font-semibold text-strong truncate">{displayTitle}</h3>
             {savedPine?.version && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#089981]/20 text-[#22c55e] font-mono-num shrink-0">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-up/20 text-green-500 font-mono-num shrink-0">
                 v{savedPine.version}
               </span>
             )}
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-white cursor-pointer"
+            className="p-1 rounded text-muted hover:bg-line hover:text-strong cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -150,13 +148,13 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
           {savedPine ? (
             savedPine.inputs.length === 0 ? (
-              <p className="text-[12px] text-[#787b86] text-center py-4">
+              <p className="text-[12px] text-muted text-center py-4">
                 This Pine script does not define any customizable inputs.
               </p>
             ) : (
               groupedInputs.map(({ group, items }) => (
                 <div key={group} className="space-y-2.5">
-                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#787b86] border-b border-[#2a2e39]/70 pb-1">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted border-b border-line/70 pb-1">
                     {group}
                   </div>
                   {items.map(({ inp, idx }) => {
@@ -166,7 +164,7 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
                         key={`${inp.varName}_${idx}`}
                         className="flex items-center justify-between gap-3 text-[12px]"
                       >
-                        <label className="text-[#d1d4dc] truncate" title={inp.title || inp.varName}>
+                        <label className="text-fg truncate" title={inp.title || inp.varName}>
                           {inp.title || inp.varName}
                         </label>
 
@@ -175,13 +173,13 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
                             type="checkbox"
                             checked={Boolean(val)}
                             onChange={(e) => updateAt(idx, e.target.checked)}
-                            className="w-4 h-4 accent-[#2962ff] cursor-pointer"
+                            className="w-4 h-4 accent-accent cursor-pointer"
                           />
                         ) : inp.type === 'source' ? (
                           <select
                             value={String(val)}
                             onChange={(e) => updateAt(idx, e.target.value)}
-                            className="w-36 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] text-[12px] outline-none focus:border-[#2962ff]"
+                            className="w-36 px-2 py-1 rounded bg-panel border border-line text-fg text-[12px] outline-none focus:border-accent"
                           >
                             {SOURCE_OPTIONS.map((s) => (
                               <option key={s} value={s}>
@@ -193,7 +191,7 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
                           <select
                             value={String(val)}
                             onChange={(e) => updateAt(idx, e.target.value)}
-                            className="w-36 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] text-[12px] outline-none focus:border-[#2962ff]"
+                            className="w-36 px-2 py-1 rounded bg-panel border border-line text-fg text-[12px] outline-none focus:border-accent"
                           >
                             {inp.options.map((opt) => (
                               <option key={opt} value={opt}>
@@ -206,7 +204,7 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
                             type="text"
                             value={String(val)}
                             onChange={(e) => updateAt(idx, e.target.value)}
-                            className="w-36 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] text-[12px] outline-none focus:border-[#2962ff]"
+                            className="w-36 px-2 py-1 rounded bg-panel border border-line text-fg text-[12px] outline-none focus:border-accent"
                           />
                         ) : inp.type === 'color' ? (
                           <div className="flex items-center gap-2">
@@ -216,9 +214,9 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
                               onChange={(e) =>
                                 updateAt(idx, updateRgbaHex(String(val), e.target.value))
                               }
-                              className="w-7 h-7 rounded border border-[#2a2e39] bg-transparent cursor-pointer"
+                              className="w-7 h-7 rounded border border-line bg-transparent cursor-pointer"
                             />
-                            <span className="text-[10.5px] font-mono-num text-[#787b86] w-24 truncate">
+                            <span className="text-[10.5px] font-mono-num text-muted w-24 truncate">
                               {String(val)}
                             </span>
                           </div>
@@ -230,7 +228,7 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
                             max={inp.maxval}
                             step={inp.step ?? (inp.type === 'float' ? 0.1 : 1)}
                             onChange={(e) => updateAt(idx, e.target.value)}
-                            className="w-28 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] font-mono-num text-[12px] outline-none focus:border-[#2962ff]"
+                            className="w-28 px-2 py-1 rounded bg-panel border border-line text-fg font-mono-num text-[12px] outline-none focus:border-accent"
                           />
                         )}
                       </div>
@@ -241,17 +239,17 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
             )
           ) : (
             <div className="space-y-2.5">
-              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#787b86] border-b border-[#2a2e39]/70 pb-1">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted border-b border-line/70 pb-1">
                 Parameters
               </div>
               {drafts.map((val, idx) => (
                 <div key={idx} className="flex items-center justify-between gap-3 text-[12px]">
-                  <label className="text-[#d1d4dc]">Param {idx + 1}</label>
+                  <label className="text-fg">Param {idx + 1}</label>
                   <input
                     type="number"
                     value={String(val)}
                     onChange={(e) => updateAt(idx, e.target.value)}
-                    className="w-28 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] font-mono-num text-[12px] outline-none focus:border-[#2962ff]"
+                    className="w-28 px-2 py-1 rounded bg-panel border border-line text-fg font-mono-num text-[12px] outline-none focus:border-accent"
                   />
                 </div>
               ))}
@@ -260,12 +258,12 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 border-t border-[#2a2e39] bg-[#131722]/40 flex items-center justify-between gap-2">
+        <div className="px-4 py-2.5 border-t border-line bg-panel/40 flex items-center justify-between gap-2">
           {savedPine ? (
             <button
               type="button"
               onClick={handleReset}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11.5px] text-[#787b86] hover:text-white hover:bg-[#2a2e39] cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11.5px] text-muted hover:text-strong hover:bg-line cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Defaults
@@ -277,20 +275,20 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded text-[12px] text-[#d1d4dc] hover:bg-[#2a2e39] cursor-pointer"
+              className="px-3 py-1.5 rounded text-[12px] text-fg hover:bg-line cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleApply}
-              className="px-4 py-1.5 rounded bg-[#2962ff] hover:bg-[#1e53e5] text-white text-[12px] font-semibold cursor-pointer"
+              className="px-4 py-1.5 rounded bg-accent hover:bg-accent-hover text-white text-[12px] font-semibold cursor-pointer"
             >
               OK
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

@@ -11,7 +11,7 @@ export const DEFAULT_PINNED_TIMEFRAMES: string[] = [
   '1W',
 ];
 
-export function parseTradingViewInterval(
+export function parseInterval(
   raw: string
 ): { tf: string; humanLabel: string; seconds: number } | null {
   const s = (raw || '').trim();
@@ -35,10 +35,10 @@ export function parseTradingViewInterval(
     const u = mt5Match[1].toUpperCase();
     const n = parseInt(mt5Match[2], 10);
     if (n <= 0) return null;
-    if (u === 'M') return parseTradingViewInterval(`${n}m`);
-    if (u === 'H') return parseTradingViewInterval(`${n}h`);
-    if (u === 'D') return parseTradingViewInterval(`${n}D`);
-    if (u === 'W') return parseTradingViewInterval(`${n}W`);
+    if (u === 'M') return parseInterval(`${n}m`);
+    if (u === 'H') return parseInterval(`${n}h`);
+    if (u === 'D') return parseInterval(`${n}D`);
+    if (u === 'W') return parseInterval(`${n}W`);
   }
 
   const m = /^(\d+)([mhdwHDWM])?$/.exec(s);
@@ -107,7 +107,7 @@ export function parseTradingViewInterval(
 }
 
 export function getTimeframeSeconds(tf: string): number {
-  const parsed = parseTradingViewInterval(tf);
+  const parsed = parseInterval(tf);
   return parsed ? parsed.seconds : 900;
 }
 
@@ -217,17 +217,17 @@ export const DEFAULT_CHART_SETTINGS: ChartThemeSettings = {
   bearWickColor: '#f23645',
   showBorders: true,
   showWicks: true,
-  canvasBgColor: '#131722',
-  gridVertColor: '#1f2430',
-  gridHorizColor: '#1f2430',
+  canvasBgColor: '#131313',
+  gridVertColor: '#202020',
+  gridHorizColor: '#202020',
   showGridVert: true,
   showGridHoriz: true,
-  crosshairColor: '#787b86',
+  crosshairColor: '#8c8c8c',
   showWatermark: true,
   showLastPriceLine: true,
   showHighLowMarks: true,
   showHighLowLines: false,
-  highLowColor: '#787b86',
+  highLowColor: '#8c8c8c',
   showCountdown: true,
   showBidAskLines: true,
   showBidAskLabels: true,

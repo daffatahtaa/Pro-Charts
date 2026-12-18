@@ -3,7 +3,8 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, Optional, Sequence, Tuple
+from types import SimpleNamespace
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import config
 
@@ -85,10 +86,15 @@ _PATH_WORDS = (
 _CALC_MODES = {0: FOREX, 5: FOREX, 1: FUTURES, 33: FUTURES, 34: FUTURES, 3: INDICES, 32: STOCKS, 38: STOCKS}
 
 _EXCHANGE_TAIL = re.compile(r"\.(o|n|l|de|pa|as|mi|mc|hk|t)$", re.IGNORECASE)
+_WEEKEND_OR_SYNTH = re.compile(r"(365|\.synthx)$", re.IGNORECASE)
 
 
 def _from_name(name: str, description: str) -> Optional[str]:
     bare = name.lstrip("#")
+    # GOLD365 (weekend trading) and EURUSD.SynthX are other feeds of the instrument they are named after.
+    original = _WEEKEND_OR_SYNTH.sub("", bare)
+    if len(original) >= 3:
+        bare = original
     whole, stem = (re.sub(r"[^A-Z0-9]", "", n.upper()) for n in (bare, split_suffix(bare)[0]))
     candidates = {whole, stem}
     # GOLD.N is a listed company, not the metal: with an exchange suffix the stem is no commodity word.
@@ -197,6 +203,13 @@ def _alias_group(name: str) -> Optional[Tuple[str, Tuple[str, ...]]]:
     return next((g for g in ALIAS_GROUPS if stem in g[1]), None)
 
 
+def instrument_key(name: str) -> str:
+    """The same for every name a broker may give one instrument (XAUUSD, GOLD, XAUUSDm), so that
+    drawings and alerts saved under one name are found under another. GOLD.N stays the company."""
+    group = None if _EXCHANGE_TAIL.search(name) else _alias_group(name)
+    return group[1][0] if group else split_suffix(name)[0].upper()
+
+
 def fits(requested: str, info: Any) -> bool:
     """False when the broker record is another asset class than the name stands for. GOLD and WTI
     are company tickers too, and a price or an order for the metal must never reach the company."""
@@ -235,3 +248,95 @@ def match_symbol(requested: str, symbols: Sequence[Any]) -> Optional[Any]:
             if found:
                 return min(found, key=lambda s: (not getattr(s, "visible", False), len(s.name), s.name))
     return None
+
+
+# --- Watchlist by asset class --------------------------------------------------------------
+
+SECTION = "###SECTION:"
+_LABELS = {
+    FOREX: "FOREX", METALS: "METALS", ENERGY: "OIL & GAS", COMMODITIES: "COMMODITIES", INDICES: "INDICES",
+    STOCKS: "STOCKS", ETFS: "ETFS", FUTURES: "FUTURES", CRYPTO: "CRYPTO", OTHER: "OTHER",
+}
+_POPULAR = (
+    (FOREX, ("EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY")),
+    (METALS, ("XAUUSD", "XAGUSD", "XPTUSD", "XPDUSD")),
+    (ENERGY, ("WTI", "BRENT", "NATGAS")),
+    (INDICES, ("US30", "NAS100", "SPX500", "GER40", "UK100", "JP225", "FRA40", "AUS200")),
+    (STOCKS, ("AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "NFLX")),
+    (CRYPTO, ("BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD", "LTCUSD", "DOGEUSD")),
+)
+MAX_PER_SECTION = 8
+
+
+def _as_info(row: Dict[str, Any]) -> Any:
+    """A row of /api/mt5/symbols shaped like an MT5 record, which is what match_symbol reads."""
+    return SimpleNamespace(
+        name=row["symbol"], description=row.get("description", ""), path="", trade_calc_mode=None,
+        trade_mode=4, visible=True,
+    )
+
+
+def default_watchlist(rows: Sequence[Dict[str, Any]]) -> List[str]:
+    """One section per asset class with the popular symbols this broker offers, named the usual way."""
+    infos = [_as_info(r) for r in rows]
+    items: List[str] = []
+    for asset_class, names in _POPULAR:
+        found = [n for n in names if match_symbol(n, infos)][:MAX_PER_SECTION]
+        if found:
+            items += [SECTION + _LABELS[asset_class], *found]
+    return items
+
+
+def organize_watchlist(
+    items: Sequence[str], rows: Sequence[Dict[str, Any]], broker_names: Sequence[str] = ()
+) -> Tuple[List[str], bool]:
+    """(new list, changed). An empty list gets the default. Sections named after a broker are
+    regrouped by asset class; every other section and symbol stays where it is."""
+    if not items:
+        fresh = default_watchlist(rows)
+        return fresh, bool(fresh)
+    squash = lambda text: re.sub(r"[^a-z0-9]", "", text.lower())  # noqa: E731
+    keys = [k for k in map(squash, broker_names) if len(k) >= 3]
+    prelude: List[str] = []
+    sections: List[List[Any]] = []  # [label, symbols, named after a broker]
+    for entry in items:
+        if entry.startswith(SECTION):
+            label = entry[len(SECTION):]
+            sections.append([label, [], any(k in squash(label) for k in keys)])
+        else:
+            (sections[-1][1] if sections else prelude).append(entry)
+    if not any(s[2] for s in sections):
+        return list(items), False
+
+    infos = [_as_info(r) for r in rows]
+    cats = {r["symbol"]: r["category"] for r in rows}
+
+    def class_of(name: str) -> str:
+        info = match_symbol(name, infos)
+        return cats[info.name] if info else classify(name)
+
+    kept = [s for s in sections if not s[2]]
+    placed = {n.upper() for n in prelude} | {n.upper() for s in kept for n in s[1]}
+    groups: Dict[str, List[str]] = {}
+    for _, names, is_broker in sections:
+        for name in names if is_broker else ():
+            if name.upper() not in placed:
+                placed.add(name.upper())
+                groups.setdefault(_LABELS.get(class_of(name), "OTHER"), []).append(name)
+    own = {s[0].upper(): s for s in kept}
+    for label, names in groups.items():
+        if label in own:
+            own[label][1].extend(names)
+    fresh = [[label, groups[label]] for label in _LABELS.values() if label in groups and label not in own]
+
+    out = list(prelude)
+    anchored = False
+    for label, names, is_broker in sections:
+        if is_broker:
+            if not anchored:
+                anchored = True
+                for new in fresh:
+                    out += [SECTION + new[0], *new[1]]
+            continue
+        out += [SECTION + label, *names]
+    return out, out != list(items)

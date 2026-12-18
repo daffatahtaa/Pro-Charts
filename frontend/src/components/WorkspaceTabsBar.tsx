@@ -1,3 +1,4 @@
+import { COLORS } from '../utils/palette';
 import React, { useEffect } from 'react';
 import { Plus, X } from 'lucide-react';
 import { api } from '../services/api';
@@ -5,10 +6,10 @@ import { useChartStore } from '../store/useChartStore';
 
 function getSymbolBadge(sym: string): { text: string; bg: string } {
   const u = (sym || '').toUpperCase();
-  if (u.startsWith('BTC')) return { text: '₿', bg: '#f7931a' };
-  if (u.startsWith('ETH')) return { text: 'Ξ', bg: '#627eea' };
-  if (u.startsWith('XAU') || u.startsWith('GOLD')) return { text: 'Au', bg: '#f59e0b' };
-  if (u.startsWith('XAG') || u.startsWith('SILVER')) return { text: 'Ag', bg: '#94a3b8' };
+  if (u.startsWith('BTC')) return { text: '₿', bg: COLORS.btc };
+  if (u.startsWith('ETH')) return { text: 'Ξ', bg: COLORS.eth };
+  if (u.startsWith('XAU') || u.startsWith('GOLD')) return { text: 'Au', bg: COLORS.warn };
+  if (u.startsWith('XAG') || u.startsWith('SILVER')) return { text: 'Ag', bg: COLORS.silver };
   if (
     u.startsWith('US30') ||
     u.startsWith('NAS') ||
@@ -18,9 +19,9 @@ function getSymbolBadge(sym: string): { text: string; bg: string } {
     u.startsWith('GER') ||
     u.startsWith('DE40')
   ) {
-    return { text: u.slice(0, 2), bg: '#2962ff' };
+    return { text: u.slice(0, 2), bg: COLORS.accent };
   }
-  return { text: u.slice(0, 2) || 'FX', bg: '#089981' };
+  return { text: u.slice(0, 2) || 'FX', bg: COLORS.up };
 }
 
 function formatTabPrice(val: number, digits = 2): string {
@@ -79,7 +80,7 @@ export const WorkspaceTabsBar: React.FC = () => {
   }, [addWorkspaceTab]);
 
   return (
-    <div className="h-[34px] bg-[#0b0e14] border-b border-[#2a2e39] flex items-end px-1.5 gap-1 overflow-x-auto no-scrollbar select-none shrink-0 z-30">
+    <div className="h-[34px] bg-canvas border-b border-line flex items-end px-1.5 gap-1 overflow-x-auto no-scrollbar select-none shrink-0 z-30">
       {workspaceTabs.map((tab) => {
         const isActive = tab.id === activeTabId;
 
@@ -93,8 +94,8 @@ export const WorkspaceTabsBar: React.FC = () => {
               }}
               className={`group flex items-center justify-between min-w-[140px] max-w-[200px] h-[27px] px-3 rounded-t-md text-[12px] cursor-pointer transition-colors shrink-0 ${
                 isActive
-                  ? 'bg-[#1e222d] text-white font-medium border-t border-x border-[#2a2e39]'
-                  : 'bg-[#131722]/60 text-[#787b86] hover:bg-[#1e222d]/60 hover:text-[#d1d4dc]'
+                  ? 'bg-surface text-strong font-medium border-t border-x border-line'
+                  : 'bg-panel/60 text-muted hover:bg-surface/60 hover:text-fg'
               }`}
             >
               <span className="truncate">New tab</span>
@@ -105,7 +106,7 @@ export const WorkspaceTabsBar: React.FC = () => {
                   closeWorkspaceTab(tab.id);
                 }}
                 title="Close tab"
-                className="p-0.5 rounded hover:bg-[#2a2e39] text-[#787b86] hover:text-white cursor-pointer"
+                className="p-0.5 rounded hover:bg-line text-muted hover:text-strong cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -138,13 +139,13 @@ export const WorkspaceTabsBar: React.FC = () => {
             onClick={() => switchWorkspaceTab(tab.id)}
             className={`group flex items-center gap-2 h-[28px] px-2.5 rounded-t-md cursor-pointer transition-colors shrink-0 ${
               isActive
-                ? 'bg-[#1e222d] text-white border-t border-x border-[#2a2e39]'
-                : 'bg-[#131722]/60 text-[#787b86] hover:bg-[#1e222d]/70 hover:text-[#d1d4dc]'
+                ? 'bg-surface text-strong border-t border-x border-line'
+                : 'bg-panel/60 text-muted hover:bg-surface/70 hover:text-fg'
             }`}
           >
             {/* Symbol Icon Badge */}
             <span
-              className="w-[18px] h-[18px] rounded-full flex items-center justify-center text-[9.5px] font-bold text-white shrink-0"
+              className="w-[18px] h-[18px] rounded-full flex items-center justify-center text-[9.5px] font-bold text-strong shrink-0"
               style={{ backgroundColor: badge.bg }}
             >
               {badge.text}
@@ -158,13 +159,13 @@ export const WorkspaceTabsBar: React.FC = () => {
             {/* Direction Triangle + Live Price + % Change */}
             {price > 0 && (
               <div className="flex items-center gap-1.5 font-mono-num text-[11.5px] whitespace-nowrap">
-                <span className={isUp ? 'text-[#089981] text-[9px]' : 'text-[#f23645] text-[9px]'}>
+                <span className={isUp ? 'text-up text-[9px]' : 'text-down text-[9px]'}>
                   {isUp ? '▲' : '▼'}
                 </span>
-                <span className={isActive ? 'text-white font-medium' : 'text-[#d1d4dc]'}>
+                <span className={isActive ? 'text-strong font-medium' : 'text-fg'}>
                   {formatTabPrice(price, digits)}
                 </span>
-                <span className={`font-medium ${isUp ? 'text-[#089981]' : 'text-[#f23645]'}`}>
+                <span className={`font-medium ${isUp ? 'text-up' : 'text-down'}`}>
                   {isUp ? '+' : ''}
                   {changePct.toFixed(2)}%
                 </span>
@@ -179,7 +180,7 @@ export const WorkspaceTabsBar: React.FC = () => {
                 closeWorkspaceTab(tab.id);
               }}
               title="Close tab"
-              className="ml-0.5 p-0.5 rounded hover:bg-[#2a2e39] text-[#787b86] hover:text-white cursor-pointer"
+              className="ml-0.5 p-0.5 rounded hover:bg-line text-muted hover:text-strong cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -188,12 +189,12 @@ export const WorkspaceTabsBar: React.FC = () => {
       })}
 
       {/* Divider + New Tab '+' Button */}
-      <div className="w-[1px] h-4 bg-[#2a2e39] mx-0.5 mb-1.5 shrink-0" />
+      <div className="w-[1px] h-4 bg-line mx-0.5 mb-1.5 shrink-0" />
       <button
         type="button"
         onClick={addWorkspaceTab}
         title="New Tab (Alt+N)"
-        className="w-7 h-7 mb-0.5 rounded flex items-center justify-center text-[#787b86] hover:text-white hover:bg-[#1e222d] transition-colors cursor-pointer shrink-0"
+        className="w-7 h-7 mb-0.5 rounded flex items-center justify-center text-muted hover:text-strong hover:bg-surface transition-colors cursor-pointer shrink-0"
       >
         <Plus className="w-4 h-4" />
       </button>

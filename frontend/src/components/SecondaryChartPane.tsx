@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionType, init, dispose, Chart, OverlayEvent } from 'klinecharts';
 import { api } from '../services/api';
+import { tokenHex } from '../services/theme';
+import { COLORS } from '../utils/palette';
 import { hasPineForceOverlay } from '../services/pineEngine';
 import { ChartNewsOverlay } from './ChartNewsOverlay';
 import { marketWs } from '../services/ws';
@@ -213,7 +215,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
           st.setSelectedOverlay({
             id: String(ov.id),
             name: String(ov.name),
-            color: lineStyleObj.color || '#2962ff',
+            color: lineStyleObj.color || COLORS.accent,
             lineWidth: lineStyleObj.size || 1.5,
             lineStyle: lineStyleObj.style === 'dashed' ? 'dashed' : 'solid',
             locked: Boolean(ov.lock),
@@ -347,7 +349,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         const info: SelectedOverlayInfo = {
           id: String(ov.id),
           name: String(ov.name),
-          color: lineStyleObj.color || '#2962ff',
+          color: lineStyleObj.color || COLORS.accent,
           lineWidth: lineStyleObj.size || 1,
           lineStyle: lineStyleObj.style === 'dashed' ? 'dashed' : 'solid',
           locked: Boolean(ov.lock),
@@ -681,7 +683,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         useChartStore.getState().setSelectedOverlay({
           id: String(ov.id),
           name: String(ov.name),
-          color: lineStyleObj.color || '#2962ff',
+          color: lineStyleObj.color || COLORS.accent,
           lineWidth: lineStyleObj.size || 1,
           lineStyle: lineStyleObj.style === 'dashed' ? 'dashed' : 'solid',
           locked: Boolean(ov.lock),
@@ -740,7 +742,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         },
         area: {
           lineSize: 2,
-          lineColor: chartType === 'baseline' ? '#089981' : '#2962ff',
+          lineColor: chartType === 'baseline' ? COLORS.up : COLORS.accent,
           backgroundColor:
             chartType === 'line'
               ? [{ offset: 0, color: 'transparent' }, { offset: 1, color: 'transparent' }]
@@ -752,13 +754,13 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         tooltip: { showRule: 'none' as any },
       },
       xAxis: {
-        axisLine: { show: true, color: '#2a2e39', size: 1 },
-        tickText: { color: '#787b86', size: Math.round(10 * (chartSettings.uiScale || 1)) },
+        axisLine: { show: true, color: tokenHex('line'), size: 1 },
+        tickText: { color: tokenHex('muted'), size: Math.round(10 * (chartSettings.uiScale || 1)) },
       },
       yAxis: {
-        axisLine: { show: true, color: '#2a2e39', size: 1 },
+        axisLine: { show: true, color: tokenHex('line'), size: 1 },
         tickText: {
-          color: '#787b86',
+          color: tokenHex('muted'),
           size: Math.round(10 * (chartSettings.uiScale || 1)),
           family: 'JetBrains Mono, monospace',
         },
@@ -1254,27 +1256,27 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       }}
       className={`relative w-full h-full overflow-hidden ${
         isActive
-          ? 'ring-2 ring-inset ring-[#2962ff] z-[2]'
-          : 'border border-[#2a2e39]'
+          ? 'ring-2 ring-inset ring-accent z-[2]'
+          : 'border border-line'
       }`}
       style={{ backgroundColor: chartSettings.canvasBgColor }}
     >
       {/* Top Active Accent Bar */}
       {isActive && (
-        <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#2962ff] z-30 pointer-events-none" />
+        <div className="absolute top-0 left-0 right-0 h-[2px] bg-accent z-30 pointer-events-none" />
       )}
 
       {/* Top-Left Pane Header with Unambiguous Pane # Badge + Bid/Ask Spread */}
       <div
         className={`absolute top-1.5 left-2 z-20 flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11px] transition-opacity ${
           isActive
-            ? 'bg-[#1e222d]/95 border-[#2962ff]/70 opacity-100 shadow-sm'
-            : 'bg-[#1e222d]/85 border-[#2a2e39] opacity-75 hover:opacity-100'
+            ? 'bg-surface/95 border-accent/70 opacity-100 shadow-sm'
+            : 'bg-surface/85 border-line opacity-75 hover:opacity-100'
         }`}
       >
         <span
           className={`px-1.5 py-0.2 rounded font-mono-num text-[10px] font-bold ${
-            isActive ? 'bg-[#2962ff] text-white' : 'bg-[#2a2e39] text-[#787b86]'
+            isActive ? 'bg-accent text-white' : 'bg-line text-muted'
           }`}
           title={`Pane ${paneNumber} (Alt+${paneNumber})`}
         >
@@ -1289,13 +1291,13 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
             setSymbolModalOpen(true);
           }}
           title="Click to change symbol for this chart pane"
-          className={`font-semibold hover:text-[#2962ff] transition-colors cursor-pointer ${
-            isActive ? 'text-white' : 'text-[#d1d4dc]'
+          className={`font-semibold hover:text-accent transition-colors cursor-pointer ${
+            isActive ? 'text-strong' : 'text-fg'
           }`}
         >
           {paneSymbol}
         </button>
-        <span className="text-[#787b86]">·</span>
+        <span className="text-muted">·</span>
         <div className="flex items-center gap-0.5">
           {PANE_TFS.map((tf) => (
             <button
@@ -1307,8 +1309,8 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
               }}
               className={`px-1 py-0.5 rounded text-[10px] cursor-pointer ${
                 paneTf === tf
-                  ? 'bg-[#2962ff]/20 text-[#2962ff] font-semibold'
-                  : 'text-[#787b86] hover:text-[#d1d4dc]'
+                  ? 'bg-accent/20 text-accent font-semibold'
+                  : 'text-muted hover:text-fg'
               }`}
             >
               {tf}
@@ -1318,11 +1320,11 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
 
         {/* Live Bid / Ask Compact Readout */}
         {paneTick && (
-          <div className="hidden lg:flex items-center gap-1 pl-1.5 ml-0.5 border-l border-[#2a2e39] font-mono-num text-[10px]">
+          <div className="hidden lg:flex items-center gap-1 pl-1.5 ml-0.5 border-l border-line font-mono-num text-[10px]">
             <span style={{ color: chartSettings.bidLineColor }}>
               B:{formatTradePrice(paneTick.bid, d)}
             </span>
-            <span className="text-[#787b86]">/</span>
+            <span className="text-muted">/</span>
             <span style={{ color: chartSettings.askLineColor }}>
               A:{formatTradePrice(paneTick.ask, d)}
             </span>
@@ -1333,7 +1335,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       {/* Optional Watermark */}
       {chartSettings.showWatermark && (
         <div className="absolute inset-0 pointer-events-none flex items-center justify-center opacity-[0.05] select-none">
-          <span className="text-4xl font-bold tracking-widest text-[#d1d4dc]">
+          <span className="text-4xl font-bold tracking-widest text-fg">
             {paneSymbol} · {paneTf}
           </span>
         </div>
@@ -1364,7 +1366,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
                   top: `${bidAskY.askY}px`,
                   backgroundColor: chartSettings.askLineColor,
                 }}
-                className="absolute right-1 -translate-y-1/2 px-1 py-[1px] rounded text-[9.5px] font-mono-num font-bold text-white shadow-sm"
+                className="absolute right-1 -translate-y-1/2 px-1 py-[1px] rounded text-[9.5px] font-mono-num font-bold text-strong shadow-sm"
               >
                 Ask {paneTick.ask.toFixed(d)}
               </div>
@@ -1375,7 +1377,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
                   top: `${bidAskY.bidY}px`,
                   backgroundColor: chartSettings.bidLineColor,
                 }}
-                className="absolute right-1 -translate-y-1/2 px-1 py-[1px] rounded text-[9.5px] font-mono-num font-bold text-white shadow-sm"
+                className="absolute right-1 -translate-y-1/2 px-1 py-[1px] rounded text-[9.5px] font-mono-num font-bold text-strong shadow-sm"
               >
                 Bid {paneTick.bid.toFixed(d)}
               </div>

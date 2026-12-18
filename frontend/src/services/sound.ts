@@ -1,5 +1,5 @@
 /**
- * WebAudio API Synthesizer for TradingView-style Price Alert Chime
+ * WebAudio API Synthesizer for Price Alert Chime
  * Uses a singleton AudioContext unlocked on first user gesture so WebSocket-triggered
  * alerts are NEVER muted by browser autoplay policies.
  */
@@ -45,7 +45,7 @@ export function playAlertSound() {
 
     const triggerChime = () => {
       const now = ctx.currentTime + 0.02;
-      // Distinct TradingView-style double chime (A5 -> D6 -> E6, repeated softly)
+      // Distinct double chime (A5 -> D6 -> E6, repeated softly)
       const sequence: Array<{ freq: number; start: number; dur: number; vol: number }> = [
         { freq: 880.0, start: 0.0, dur: 0.24, vol: 0.34 },
         { freq: 1174.66, start: 0.13, dur: 0.26, vol: 0.36 },

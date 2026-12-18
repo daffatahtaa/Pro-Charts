@@ -18,9 +18,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Candle cache per broker server:** an existing cache is backed up and kept as `ohlcv_candles_legacy`.
 - **UI state is stored by the backend** (watchlist, Pine scripts, layouts, settings), so opening the app from another address keeps it. A browser that syncs for the first time with different settings asks which to keep, and saves the other as a backup.
 - MetaTrader 5 is contacted when the backend starts, not when it is imported. `PROCHARTS_DATA_DIR` moves all stored data.
+- **New interface shell and themes (#46, part 1):** colours come from one set of tokens with three themes: Dark (the new default), Light and Navy (the previous look), chosen in the toolbar. The 12 dialogs use the browser's native `<dialog>` (focus stays inside, Esc closes). The right panel can be resized by dragging its edge (240–560 px) and has a rail that switches between the watchlist, alerts and the object tree and opens the Pine editor and the strategy tester.
+- **Watchlist by asset class (#46, part 1):** a new watchlist gets one section per asset class (FOREX, METALS, OIL & GAS, INDICES, STOCKS, CRYPTO, …) with up to eight popular symbols the connected broker offers. Sections named after a broker are regrouped by class and the symbols you added stay. The "+" on a section opens the symbol search on that class and adds to that section. Columns are Symbol, Last, Chg and Chg%; click a header to sort within each section. Each symbol can carry a colour flag.
+- **No broker name on the chart (#46, part 1):** the watchlist, the chart legend and the snapshot header no longer show the broker. The account stays reachable from the toolbar and the trading panel.
+- **Name (#46, part 1):** the API title, the dev launcher's window title, the page title and meta tags use the Pro-Charts name, and orders are commented `Pro-Charts` (closing orders `Pro-Charts Close`) instead of `TV-Web`; request bodies are otherwise unchanged. The README says the project is not affiliated with TradingView or MetaQuotes.
 
 ### Added
 - Broker symbol aliases (for example `XAUUSD` and `GOLD`, `US30` and `#US30`) limited to the same asset class, a single asset-class classifier (with an optional `asset_classes.json` override) and a paginated symbol list.
+- **Symbol detail (#46, part 1):** under the watchlist, the selected symbol's price and change, whether the market is open, the day's and 52-week range, performance over 1W, 1M, 3M, 6M, YTD and 1Y from daily candles (a dash where the history does not reach back) and the three news items or events closest in time.
+- `POST /api/watchlist/organize` builds the default watchlist sections and regroups broker-named ones.
 
 ### Fixed
 - Partial symbol names no longer resolve to a different instrument (`AMC` can no longer show `AMD.O`), and orders use the same symbol as the prices.
@@ -29,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - No contract values are made up for symbols the broker does not have.
 - Report file names are built from a sanitised session id.
 - Drawings placed in the empty space after the last candle (or before the first loaded candle) keep their time position after switching timeframe, loading more history, using replay or jumping to a date, and clicking one without dragging no longer saves it again (#47).
+- **Follow-ups from #44 (#46, part 1):** drawings and alerts saved under one name of an instrument (`XAUUSD`) show under its other names (`GOLD`, `XAUUSDm`), matched by alias group, and saving moves them to the name in use. A symbol just added to Market Watch (bid 0) shows "—" until its first quote. `GOLD365`, `SILVER365`, `WTI365`, `NAT.GAS365`, `NDX365` and `*.SynthX` get the asset class of the instrument they are named after instead of Other. A page opened before the backend was ready retries the state sync in the background and reloads when the backend's values replaced its own.
 
 ---
 

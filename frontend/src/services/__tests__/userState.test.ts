@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadUserState, saveUserState } from '../userState';
+import { loadUserState, saveUserState, syncWhenBackendIsUp } from '../userState';
 
 /** One browser origin's localStorage. */
 class FakeStorage {
@@ -151,5 +151,28 @@ describe('user state', () => {
     await saveUserState();
     await saveUserState();
     expect(puts).toEqual([{ tv_fav_pos: '3' }]);
+  });
+});
+
+describe('a page that opened before the backend was ready', () => {
+  it('waits for the backend, then asks for a reload when its values replaced the page\'s', async () => {
+    const storage = use(new FakeStorage());
+    storage.setItem('tv_watchlist_items', '["OLD"]');
+    await loadUserState(1); // synced once, nothing changed here since
+    server.tv_watchlist_items = '["NEW"]'; // saved from another address meanwhile
+    online = false;
+    const done = syncWhenBackendIsUp(5);
+    await new Promise((resolve) => setTimeout(resolve, 30)); // still waiting
+    expect(storage.getItem('tv_watchlist_items')).toBe('["OLD"]');
+    online = true;
+    expect(await done).toEqual({ ok: true, applied: true });
+    expect(storage.getItem('tv_watchlist_items')).toBe('["NEW"]');
+  });
+
+  it('does not ask for a reload when nothing in the page changed', async () => {
+    const storage = use(new FakeStorage());
+    storage.setItem('tv_watchlist_items', '["SAME"]');
+    await loadUserState(1);
+    expect(await syncWhenBackendIsUp(5)).toEqual({ ok: true, applied: false });
   });
 });

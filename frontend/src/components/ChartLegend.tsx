@@ -1,3 +1,4 @@
+import { COLORS } from '../utils/palette';
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Settings, X, AlertTriangle } from 'lucide-react';
 import { useChartStore } from '../store/useChartStore';
@@ -12,25 +13,25 @@ import { IndicatorSettingsModal } from './IndicatorSettingsModal';
 
 function getSymbolBadgeMeta(symbol: string): { bg: string; fg: string; text: string } {
   const s = (symbol || '').toUpperCase();
-  if (s.startsWith('BTC')) return { bg: '#f7931a', fg: '#ffffff', text: '₿' };
-  if (s.startsWith('ETH')) return { bg: '#627eea', fg: '#ffffff', text: 'Ξ' };
-  if (s.startsWith('SOL')) return { bg: '#14f195', fg: '#131722', text: 'S' };
+  if (s.startsWith('BTC')) return { bg: COLORS.btc, fg: COLORS.white, text: '₿' };
+  if (s.startsWith('ETH')) return { bg: COLORS.eth, fg: COLORS.white, text: 'Ξ' };
+  if (s.startsWith('SOL')) return { bg: COLORS.sol, fg: COLORS.ink, text: 'S' };
   if (s.startsWith('XAU') || s.includes('GOLD')) {
-    return { bg: '#f59e0b', fg: '#131722', text: 'Au' };
+    return { bg: COLORS.warn, fg: COLORS.ink, text: 'Au' };
   }
   if (s.startsWith('XAG') || s.includes('SILVER')) {
-    return { bg: '#94a3b8', fg: '#131722', text: 'Ag' };
+    return { bg: COLORS.silver, fg: COLORS.ink, text: 'Ag' };
   }
   if (
     ['US30', 'NAS100', 'US100', 'USTEC', 'US500', 'SPX500', 'GER40', 'DE40'].some((k) =>
       s.startsWith(k)
     )
   ) {
-    return { bg: '#2962ff', fg: '#ffffff', text: s.slice(0, 2) };
+    return { bg: COLORS.accent, fg: COLORS.white, text: s.slice(0, 2) };
   }
   return {
-    bg: '#089981',
-    fg: '#ffffff',
+    bg: COLORS.up,
+    fg: COLORS.white,
     text: s.replace(/[^A-Z]/g, '').slice(0, 2) || '$',
   };
 }
@@ -57,13 +58,7 @@ function getDisplayInstrumentTitle(symbol: string, description?: string): string
   return symbol;
 }
 
-function getShortBrokerName(mt5Status: MT5Status | null, accountServer?: string): string {
-  const raw = (accountServer || mt5Status?.server || mt5Status?.terminal_company || 'MT5').trim();
-  const brand = raw.split(/[-_\s]/)[0] || raw;
-  return brand.replace(/SC$/i, '') || 'MT5';
-}
-
-function getMarketOpenStatus(
+export function getMarketOpenStatus(
   symbol: string,
   wsConnected: boolean,
   liveTick: LiveTick | null,
@@ -158,14 +153,13 @@ export const ChartLegend: React.FC = () => {
     (candles.length >= 2 ? candles[candles.length - 2].close : displayCandle?.open ?? 0);
 
   const isBull = displayCandle ? displayCandle.close >= displayCandle.open : true;
-  const priceColor = isBull ? 'text-[#089981]' : 'text-[#f23645]';
+  const priceColor = isBull ? 'text-up' : 'text-down';
 
   const change = displayCandle ? displayCandle.close - prevClose : 0;
   const changePct = prevClose ? (change / prevClose) * 100 : 0;
 
   const badge = getSymbolBadgeMeta(symbol);
   const instrumentTitle = getDisplayInstrumentTitle(symbol, symbolInfo.description);
-  const brokerName = getShortBrokerName(mt5Status, account?.server);
   const marketStatus = getMarketOpenStatus(symbol, wsConnected, liveTick, replay.isActive);
 
   const fmtPrice = (val: number) =>
@@ -205,7 +199,7 @@ export const ChartLegend: React.FC = () => {
 
   return (
     <div className="absolute top-2 left-3 z-10 pointer-events-none select-none flex flex-col gap-1.5 max-w-[calc(100%-100px)]">
-      {/* Row 1: TradingView Symbol Header ([₿] Bitcoin / U.S. Dollar · 1h · FxPro [● Open] [≈ 1s updates]) + OHLCV */}
+      {/* Row 1: Symbol Header ([₿] Bitcoin / U.S. Dollar · 1h · FxPro [● Open] [≈ 1s updates]) + OHLCV */}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]">
         <div className="flex items-center gap-1.5 pointer-events-auto">
           {/* Circular Symbol Icon Badge */}
@@ -221,45 +215,33 @@ export const ChartLegend: React.FC = () => {
             type="button"
             onClick={() => useChartStore.getState().setSymbolModalOpen(true)}
             title={`Change symbol (${symbol})`}
-            className="text-[14px] font-medium text-[#d1d4dc] hover:text-white transition-colors cursor-pointer"
+            className="text-[14px] font-medium text-fg hover:text-strong transition-colors cursor-pointer"
           >
             {instrumentTitle}
           </button>
 
-          <span className="text-[#787b86] font-bold">·</span>
+          <span className="text-muted font-bold">·</span>
 
           {/* Timeframe */}
-          <span className="text-[14px] font-medium text-[#d1d4dc]">{timeframe}</span>
-
-          <span className="text-[#787b86] font-bold">·</span>
-
-          {/* Broker Name */}
-          <button
-            type="button"
-            onClick={() => useChartStore.getState().setAccountModalOpen(true)}
-            title="Switch Broker / MT5 Account"
-            className="text-[14px] font-medium text-[#d1d4dc] hover:text-white transition-colors cursor-pointer"
-          >
-            {brokerName}
-          </button>
+          <span className="text-[14px] font-medium text-fg">{timeframe}</span>
 
           {/* Market Status Pill: [ ● Open ] / [ ● Closed ] / [ ● Replay ] */}
           <span
             className={`ml-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-none ${
               replay.isActive
-                ? 'bg-[#2962ff]/20 text-[#2962ff]'
+                ? 'bg-accent/20 text-accent'
                 : marketStatus.isOpen
-                ? 'bg-[#089981]/20 text-[#089981]'
-                : 'bg-[#787b86]/20 text-[#787b86]'
+                ? 'bg-up/20 text-up'
+                : 'bg-muted/20 text-muted'
             }`}
           >
             <span
               className={`w-[7px] h-[7px] rounded-full ${
                 replay.isActive
-                  ? 'bg-[#2962ff]'
+                  ? 'bg-accent'
                   : marketStatus.isOpen
-                  ? 'bg-[#089981]'
-                  : 'bg-[#787b86]'
+                  ? 'bg-up'
+                  : 'bg-muted'
               }`}
             />
             <span>{marketStatus.label}</span>
@@ -268,7 +250,7 @@ export const ChartLegend: React.FC = () => {
           {/* Feed Update Cadence Pill: [ ≈ 1s updates ] */}
           <span
             title="Real-time MT5 tick & 1-second candle sync"
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f23645]/15 text-[#f23645] text-[11px] font-semibold leading-none"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-down/15 text-down text-[11px] font-semibold leading-none"
           >
             <span className="text-[12px] font-bold leading-none">≈</span>
             <span>1s updates</span>
@@ -276,42 +258,42 @@ export const ChartLegend: React.FC = () => {
         </div>
 
         {/* OHLCV Values inline next to header */}
-        {!displayCandle && <div className="font-mono-num text-[11.5px] text-[#787b86]">—</div>}
+        {!displayCandle && <div className="font-mono-num text-[11.5px] text-muted">—</div>}
         {displayCandle && (
           <div className="flex items-center gap-2 font-mono-num text-[11.5px]">
             {chartSettings.showOhlcValues && (
               <>
-                <span className="text-[#787b86]">
+                <span className="text-muted">
                   O <span className={priceColor}>{displayCandle.open.toFixed(digits)}</span>
                 </span>
-                <span className="text-[#787b86]">
+                <span className="text-muted">
                   H <span className={priceColor}>{displayCandle.high.toFixed(digits)}</span>
                 </span>
-                <span className="text-[#787b86]">
+                <span className="text-muted">
                   L <span className={priceColor}>{displayCandle.low.toFixed(digits)}</span>
                 </span>
-                <span className="text-[#787b86]">
+                <span className="text-muted">
                   C <span className={priceColor}>{displayCandle.close.toFixed(digits)}</span>
                 </span>
               </>
             )}
             {chartSettings.showBarChange && (
-              <span className={change >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+              <span className={change >= 0 ? 'text-up' : 'text-down'}>
                 {change >= 0 ? '+' : ''}
                 {change.toFixed(digits)} ({change >= 0 ? '+' : ''}
                 {changePct.toFixed(2)}%)
               </span>
             )}
             {chartSettings.showVolumeValue && (
-              <span className="text-[#787b86] hidden sm:inline">
-                Vol <span className="text-[#d1d4dc]">{Math.round(displayCandle.volume)}</span>
+              <span className="text-muted hidden sm:inline">
+                Vol <span className="text-fg">{Math.round(displayCandle.volume)}</span>
               </span>
             )}
           </div>
         )}
       </div>
 
-      {/* Row 2: TradingView Outlined SELL / Spread / BUY One-Click Bar + Compact Lot Selector */}
+      {/* Row 2: Outlined SELL / Spread / BUY One-Click Bar + Compact Lot Selector */}
       {chartSettings.showQuickTradeButtons &&
         ((liveTick && !replay.isActive) ||
           (replay.isActive && !replay.isSelectingCut && lastCandle)) && (
@@ -325,7 +307,7 @@ export const ChartLegend: React.FC = () => {
                   ? `Paper SELL ${defaultLot} lot ${symbol} at Replay Bar Close`
                   : `One-Click SELL ${defaultLot} lot ${symbol} at Market`
               }
-              className="group flex flex-col items-center justify-center px-3 py-1 rounded-[4px] bg-[#131722]/90 hover:bg-[#f23645] border border-[#f23645] text-[#f23645] hover:text-white active:scale-[0.98] disabled:opacity-60 transition-colors min-w-[88px] cursor-pointer"
+              className="group flex flex-col items-center justify-center px-3 py-1 rounded-[4px] bg-panel/90 hover:bg-down border border-down text-down hover:text-white active:scale-[0.98] disabled:opacity-60 transition-colors min-w-[88px] cursor-pointer"
             >
               <span className="font-mono-num text-[12px] font-bold leading-tight">
                 {fmtPrice(bidPrice)}
@@ -342,7 +324,7 @@ export const ChartLegend: React.FC = () => {
                   ? 'Replay Spread'
                   : `Spread: ${liveTick?.spread_points ?? 0} pts`
               }
-              className="font-mono-num text-[11px] font-medium text-[#787b86] px-0.5 min-w-[32px] text-center"
+              className="font-mono-num text-[11px] font-medium text-muted px-0.5 min-w-[32px] text-center"
             >
               {replay.isActive ? '0.00' : spreadPriceDiff.toFixed(digits)}
             </span>
@@ -356,7 +338,7 @@ export const ChartLegend: React.FC = () => {
                   ? `Paper BUY ${defaultLot} lot ${symbol} at Replay Bar Close`
                   : `One-Click BUY ${defaultLot} lot ${symbol} at Market`
               }
-              className="group flex flex-col items-center justify-center px-3 py-1 rounded-[4px] bg-[#131722]/90 hover:bg-[#2962ff] border border-[#2962ff] text-[#2962ff] hover:text-white active:scale-[0.98] disabled:opacity-60 transition-colors min-w-[88px] cursor-pointer"
+              className="group flex flex-col items-center justify-center px-3 py-1 rounded-[4px] bg-panel/90 hover:bg-accent border border-accent text-accent hover:text-white active:scale-[0.98] disabled:opacity-60 transition-colors min-w-[88px] cursor-pointer"
             >
               <span className="font-mono-num text-[12px] font-bold leading-tight">
                 {fmtPrice(askPrice)}
@@ -367,8 +349,8 @@ export const ChartLegend: React.FC = () => {
             </button>
 
             {/* Compact Lot Selector Pill */}
-            <div className="flex items-center gap-1 px-1.5 py-1 rounded-[4px] bg-[#1e222d]/90 border border-[#2a2e39]">
-              <span className="text-[10px] text-[#787b86] mr-0.5">Lot</span>
+            <div className="flex items-center gap-1 px-1.5 py-1 rounded-[4px] bg-surface/90 border border-line">
+              <span className="text-[10px] text-muted mr-0.5">Lot</span>
               <button
                 type="button"
                 onClick={() => {
@@ -376,7 +358,7 @@ export const ChartLegend: React.FC = () => {
                   setDefaultLot(next);
                   setLotDraft(next.toFixed(2));
                 }}
-                className="w-4 h-5 rounded bg-[#131722] hover:bg-[#2a2e39] text-[#d1d4dc] text-[11px] font-bold flex items-center justify-center cursor-pointer"
+                className="w-4 h-5 rounded bg-panel hover:bg-line text-fg text-[11px] font-bold flex items-center justify-center cursor-pointer"
                 title="Decrease 0.01 lot"
               >
                 -
@@ -388,7 +370,7 @@ export const ChartLegend: React.FC = () => {
                 onChange={(e) => handleLotChange(e.target.value)}
                 onBlur={handleLotBlur}
                 title="Order Volume (Lots)"
-                className="w-[52px] text-center bg-[#131722] border border-[#2a2e39] rounded px-1 py-0.5 text-[11.5px] font-mono-num font-semibold text-white outline-none focus:border-[#2962ff]"
+                className="w-[52px] text-center bg-panel border border-line rounded px-1 py-0.5 text-[11.5px] font-mono-num font-semibold text-strong outline-none focus:border-accent"
               />
               <button
                 type="button"
@@ -397,7 +379,7 @@ export const ChartLegend: React.FC = () => {
                   setDefaultLot(next);
                   setLotDraft(next.toFixed(2));
                 }}
-                className="w-4 h-5 rounded bg-[#131722] hover:bg-[#2a2e39] text-[#d1d4dc] text-[11px] font-bold flex items-center justify-center cursor-pointer"
+                className="w-4 h-5 rounded bg-panel hover:bg-line text-fg text-[11px] font-bold flex items-center justify-center cursor-pointer"
                 title="Increase 0.01 lot"
               >
                 +
@@ -429,23 +411,23 @@ export const ChartLegend: React.FC = () => {
               return (
                 <div
                   key={ind.id}
-                  className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-[#131722]/75 hover:bg-[#1e222d] border border-transparent hover:border-[#2a2e39] w-fit text-[11px] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-panel/75 hover:bg-surface border border-transparent hover:border-line w-fit text-[11px] transition-colors"
                 >
                   <button
                     type="button"
                     onClick={() => setSettingsIndicator(ind)}
                     title="Click to customize indicator inputs"
-                    className={`text-left cursor-pointer hover:text-white ${
-                      ind.visible ? 'text-[#d1d4dc]' : 'text-[#787b86] line-through'
+                    className={`text-left cursor-pointer hover:text-strong ${
+                      ind.visible ? 'text-fg' : 'text-muted line-through'
                     }`}
                   >
                     <span className="font-medium">{displayName}</span>
-                    {paramSummary && <span className="text-[#787b86]">{paramSummary}</span>}
+                    {paramSummary && <span className="text-muted">{paramSummary}</span>}
                   </button>
                   {pineDiags[ind.name] && (
                     <span
                       title={`Pine Runtime Error${pineDiags[ind.name].line ? ` (Line ${pineDiags[ind.name].line})` : ''}: ${pineDiags[ind.name].message}`}
-                      className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-[#f23645]/20 border border-[#f23645]/40 text-[#f23645] text-[9.5px] font-medium max-w-[160px] truncate"
+                      className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-down/20 border border-down/40 text-down text-[9.5px] font-medium max-w-[160px] truncate"
                     >
                       <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
                       <span className="truncate">Runtime Error</span>
@@ -454,7 +436,7 @@ export const ChartLegend: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setSettingsIndicator(ind)}
-                    className="text-[#787b86] hover:text-[#2962ff] cursor-pointer"
+                    className="text-muted hover:text-accent cursor-pointer"
                     title="Indicator Settings"
                   >
                     <Settings className="w-3 h-3" />
@@ -462,7 +444,7 @@ export const ChartLegend: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => toggleIndicatorVisibility(ind.id)}
-                    className="text-[#787b86] hover:text-[#d1d4dc] cursor-pointer"
+                    className="text-muted hover:text-fg cursor-pointer"
                     title={ind.visible ? 'Hide' : 'Show'}
                   >
                     {ind.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
@@ -470,7 +452,7 @@ export const ChartLegend: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => removeIndicator(ind.id)}
-                    className="text-[#787b86] hover:text-[#f23645] cursor-pointer"
+                    className="text-muted hover:text-down cursor-pointer"
                     title="Remove Indicator"
                   >
                     <X className="w-3 h-3" />

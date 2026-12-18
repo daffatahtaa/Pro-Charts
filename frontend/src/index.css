@@ -2,18 +2,82 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Colour tokens, one set per theme. Components use the Tailwind names (bg-panel, text-fg,
+ * border-line, ...); services/theme.ts moves the chart canvas colours along. Values are
+ * "R G B" so that opacity modifiers such as bg-accent/20 work.
+ */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --c-canvas: 0 0 0;
+  --c-panel: 19 19 19;
+  --c-surface: 30 30 30;
+  --c-grid: 32 32 32;
+  --c-line: 48 48 48;
+  --c-line-strong: 70 70 70;
+  --c-fg: 217 217 217;
+  --c-soft: 184 184 184;
+  --c-muted: 140 140 140;
+  --c-strong: 255 255 255;
+  --c-accent: 41 98 255;
+  --c-accent-hover: 30 83 229;
+  --c-up: 8 153 129;
+  --c-up-hover: 7 130 110;
+  --c-down: 242 54 69;
+  --c-down-hover: 217 43 58;
+  --c-warn: 245 158 11;
+  --c-warn-hover: 217 119 6;
+  --shadow-alpha: 0.6;
+}
+
+:root[data-theme='navy'] {
+  color-scheme: dark;
+  --c-canvas: 11 14 20;
+  --c-panel: 19 23 34;
+  --c-surface: 30 34 45;
+  --c-grid: 31 36 48;
+  --c-line: 42 46 57;
+  --c-line-strong: 54 58 69;
+  --c-fg: 209 212 220;
+  --c-soft: 149 152 161;
+  --c-muted: 120 123 134;
+  --c-strong: 255 255 255;
+  --c-accent: 41 98 255;
+  --c-accent-hover: 30 83 229;
+  --c-up: 8 153 129;
+  --c-up-hover: 7 130 110;
+  --c-down: 242 54 69;
+  --c-down-hover: 217 43 58;
+  --c-warn: 245 158 11;
+  --c-warn-hover: 217 119 6;
+  --shadow-alpha: 0.6;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-canvas: 224 227 235;
+  --c-panel: 255 255 255;
+  --c-surface: 240 243 250;
+  --c-grid: 240 243 250;
+  --c-line: 224 227 235;
+  --c-line-strong: 178 181 190;
+  --c-fg: 19 23 34;
+  --c-soft: 67 70 81;
+  --c-muted: 106 109 120;
+  --c-strong: 0 0 0;
+  --c-accent: 41 98 255;
+  --c-accent-hover: 30 83 229;
+  --c-up: 8 153 129;
+  --c-up-hover: 7 130 110;
+  --c-down: 242 54 69;
+  --c-down-hover: 217 43 58;
+  --c-warn: 217 119 6;
+  --c-warn-hover: 180 83 9;
+  --shadow-alpha: 0.18;
+}
+
 :root {
-  --tv-bg: #131722;
-  --tv-panel: #1e222d;
-  --tv-grid: #1f2430;
-  --tv-border: #2a2e39;
-  --tv-hover: #2a2e39;
-  --tv-blue: #2962ff;
-  --tv-blue-soft: rgba(41, 98, 255, 0.15);
-  --tv-text: #d1d4dc;
-  --tv-muted: #787b86;
-  --tv-bull: #089981;
-  --tv-bear: #f23645;
   --ui-scale: 1;
 }
 
@@ -33,29 +97,29 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: var(--tv-bg);
-  color: var(--tv-text);
+  background-color: rgb(var(--c-canvas));
+  color: rgb(var(--c-fg));
   font-family: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif;
   font-size: 13px;
 }
 
-/* Custom TradingView-style thin dark scrollbars */
+/* Thin scrollbars that follow the theme */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #131722;
+  background: rgb(var(--c-panel));
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2a2e39;
+  background: rgb(var(--c-line));
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #434651;
+  background: rgb(var(--c-line-strong));
 }
 
 .font-mono-num {

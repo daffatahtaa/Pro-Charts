@@ -74,3 +74,15 @@ def test_news_and_journal_use_the_same_classes():
     assert resolve_symbol_correlations("BITCOIN")["asset_class"] == "Crypto"
     assert _get_pip_size_fast("GOLD", 3600.0) == 0.1
     assert _get_pip_size_fast("WTI", 63.0) == 0.01
+
+
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("GOLD365", "Metals"), ("SILVER365", "Metals"), ("WTI365", "Oil & Gas"), ("NAT.GAS365", "Oil & Gas"),
+        ("NDX365", "Indices"), ("EURUSD.SynthX", "Forex"), ("BTCUSD.SynthX", "Crypto"),
+        ("MYSTERY365", "Other"), ("MYSTERY.SynthX", "Other"), ("365", "Other"),
+    ],
+)
+def test_weekend_and_synthetic_feeds_take_the_class_of_the_original(name, expected):
+    assert classify(name) == expected

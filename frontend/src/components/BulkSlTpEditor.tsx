@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { formatTradePrice } from '../utils/formatPrice';
@@ -84,28 +85,25 @@ export const BulkSlTpEditor: React.FC<Props> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onClick={onClose}
-    >
+    <Dialog onClose={onClose} label="Edit stop loss and take profit">
       <div
-        className="w-[360px] rounded-lg bg-[#1e222d] border border-[#2a2e39] shadow-xl p-4"
+        className="w-[360px] rounded-lg bg-surface border border-line shadow-xl p-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-[13px] font-sans font-semibold text-[#d1d4dc]">
+          <h3 className="text-[13px] font-sans font-semibold text-fg">
             Bulk Set SL/TP — {targetSymbol || 'No Symbol'} ({targetCount} position
             {targetCount === 1 ? '' : 's'})
           </h3>
-          <button onClick={onClose} className="text-[#787b86] hover:text-white">
+          <button onClick={onClose} className="text-muted hover:text-strong">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex flex-col gap-3">
           {(symbols.length > 1 || isMixedScope) && (
-            <div className="rounded bg-[#f59e0b]/10 border border-[#f59e0b]/35 p-2.5 space-y-2">
-              <div className="flex items-start gap-1.5 text-[11px] font-sans text-[#f59e0b]">
+            <div className="rounded bg-warn/10 border border-warn/35 p-2.5 space-y-2">
+              <div className="flex items-start gap-1.5 text-[11px] font-sans text-warn">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
                   SL/TP prices are symbol-specific — applying to <strong>{targetSymbol}</strong> only
@@ -113,7 +111,7 @@ export const BulkSlTpEditor: React.FC<Props> = ({
                 </span>
               </div>
               {symbols.length > 1 && (
-                <label className="flex items-center justify-between gap-2 text-[11px] font-sans text-[#d1d4dc]">
+                <label className="flex items-center justify-between gap-2 text-[11px] font-sans text-fg">
                   <span>Target Symbol</span>
                   <select
                     value={targetSymbol}
@@ -122,7 +120,7 @@ export const BulkSlTpEditor: React.FC<Props> = ({
                       setSl('');
                       setTp('');
                     }}
-                    className="bg-[#131722] border border-[#2a2e39] rounded px-2 py-1 text-[11.5px] font-mono-num text-white outline-none focus:border-[#2962ff]"
+                    className="bg-panel border border-line rounded px-2 py-1 text-[11.5px] font-mono-num text-strong outline-none focus:border-accent"
                   >
                     {symbols.map((sym) => (
                       <option key={sym} value={sym}>
@@ -135,11 +133,11 @@ export const BulkSlTpEditor: React.FC<Props> = ({
             </div>
           )}
 
-          <label className="flex flex-col gap-1 text-[11px] font-sans text-[#787b86]">
+          <label className="flex flex-col gap-1 text-[11px] font-sans text-muted">
             <div className="flex items-center justify-between">
               <span>Stop Loss (empty = keep, 0 = clear)</span>
               {normSl !== undefined && normSl > 0 && (
-                <span className="font-mono-num text-[#f23645]">
+                <span className="font-mono-num text-down">
                   {formatTradePrice(normSl, targetDigits)}
                 </span>
               )}
@@ -151,15 +149,15 @@ export const BulkSlTpEditor: React.FC<Props> = ({
               value={sl}
               onChange={(e) => setSl(e.target.value)}
               placeholder={`e.g. ${samplePlaceholder}`}
-              className="bg-[#131722] border border-[#2a2e39] rounded px-2 py-1.5 text-[12px] font-mono-num text-[#d1d4dc] focus:border-[#2962ff] outline-none"
+              className="bg-panel border border-line rounded px-2 py-1.5 text-[12px] font-mono-num text-fg focus:border-accent outline-none"
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-[11px] font-sans text-[#787b86]">
+          <label className="flex flex-col gap-1 text-[11px] font-sans text-muted">
             <div className="flex items-center justify-between">
               <span>Take Profit (empty = keep, 0 = clear)</span>
               {normTp !== undefined && normTp > 0 && (
-                <span className="font-mono-num text-[#089981]">
+                <span className="font-mono-num text-up">
                   {formatTradePrice(normTp, targetDigits)}
                 </span>
               )}
@@ -171,24 +169,24 @@ export const BulkSlTpEditor: React.FC<Props> = ({
               value={tp}
               onChange={(e) => setTp(e.target.value)}
               placeholder={`e.g. ${samplePlaceholder}`}
-              className="bg-[#131722] border border-[#2a2e39] rounded px-2 py-1.5 text-[12px] font-mono-num text-[#d1d4dc] focus:border-[#2962ff] outline-none"
+              className="bg-panel border border-line rounded px-2 py-1.5 text-[12px] font-mono-num text-fg focus:border-accent outline-none"
             />
           </label>
 
-          <div className="text-[10.5px] font-sans text-[#787b86]">
-            Precision: <span className="font-mono-num text-[#d1d4dc]">{targetDigits} decimals</span>{' '}
-            (step <span className="font-mono-num text-[#d1d4dc]">{targetPoint}</span>)
+          <div className="text-[10.5px] font-sans text-muted">
+            Precision: <span className="font-mono-num text-fg">{targetDigits} decimals</span>{' '}
+            (step <span className="font-mono-num text-fg">{targetPoint}</span>)
           </div>
 
           <button
             onClick={handleApply}
             disabled={!canApply}
-            className="mt-1 px-3 py-1.5 rounded bg-[#2962ff] hover:bg-[#2962ff]/80 text-white text-[12px] font-sans font-semibold disabled:opacity-40"
+            className="mt-1 px-3 py-1.5 rounded bg-accent hover:bg-accent/80 text-white text-[12px] font-sans font-semibold disabled:opacity-40"
           >
             {busy ? 'Applying...' : `Apply to ${targetSymbol || 'Symbol'} (${targetCount})`}
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

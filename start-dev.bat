@@ -1,12 +1,12 @@
 @echo off
 setlocal
-title MT5 Pro Chart - TradingView Engine (Dev Launcher)
+title Pro-Charts (Dev Launcher)
 
 set "ROOT=%~dp0"
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
 
 echo ====================================================
-echo   MT5 Pro Chart - TradingView Engine (Dev Launcher)
+echo   Pro-Charts (Dev Launcher)
 echo ====================================================
 echo.
 
