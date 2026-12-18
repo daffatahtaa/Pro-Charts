@@ -21,7 +21,7 @@ export function switchTheme(next: ThemeName): void {
   const patch = canvasPatch(canvasColorsOf(current), canvasColorsOf(next), chartSettings);
   saveTheme(next);
   applyTheme(next);
-  if (Object.keys(patch).length > 0) updateChartSettings(patch);
+  updateChartSettings(patch); // even with nothing to change: the charts restyle their axes from the tokens
 }
 
 export const ThemeSwitcher: React.FC = () => {

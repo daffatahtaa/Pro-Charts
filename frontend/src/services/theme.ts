@@ -57,6 +57,11 @@ export function tripleToHex(triple: string): string {
   return '#' + parts.map((n) => n.toString(16).padStart(2, '0')).join('');
 }
 
+/** A token of the theme shown now as the hex colour a canvas needs. */
+export function tokenHex(name: string): string {
+  return tripleToHex(getComputedStyle(document.documentElement).getPropertyValue(`--c-${name}`));
+}
+
 /** The canvas colours of a theme, read from the CSS variables. */
 export function canvasColorsOf(theme: ThemeName): CanvasColors {
   const root = document.documentElement;

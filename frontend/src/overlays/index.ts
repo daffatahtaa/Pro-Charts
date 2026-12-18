@@ -318,7 +318,7 @@ export function formatFibPrice(val: number, digits: number): string {
 }
 
 /**
- * Converts a UI line thickness (1px, 2px, 3px, 4px) into a crisp TradingView
+ * Converts a UI line thickness (1px, 2px, 3px, 4px) into a crisp
  * physical-pixel hairline width on high-DPI HTML5 Canvas.
  */
 export function toHairlineSize(px: number = 1): number {
@@ -513,8 +513,8 @@ const labeledRayLineOverlay: OverlayTemplate = {
 };
 
 /**
- * Enhanced Horizontal Line (`horizontalStraightLine`) with clean TradingView boxless label
- * (splits the line cleanly around the text when vertically centered, matching TradingView)
+ * Enhanced Horizontal Line (`horizontalStraightLine`) with a clean boxless label
+ * (splits the line cleanly around the text when vertically centered)
  */
 const labeledHorizontalLineOverlay: OverlayTemplate = {
   name: 'horizontalStraightLine',
@@ -640,7 +640,7 @@ const labeledHorizontalLineOverlay: OverlayTemplate = {
 const FIB_RETRACE_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
 /**
- * Clean TradingView Fib Retracement (`fibonacciLine`):
+ * Clean Fib Retracement (`fibonacciLine`):
  * - Neutral #787b86 horizontal levels by default, NO blue box behind text labels
  * - Background fills & diagonal Trend line OFF by default (toggleable in Settings)
  * - Labels placed cleanly outside right of horizontal lines with thousand separators
