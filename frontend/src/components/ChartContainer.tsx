@@ -33,6 +33,11 @@ import {
 } from './InteractiveTradeLayer';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
 import { buildSavedToolDefault, persistLastUsedToolConfig } from '../utils/drawingDefaults';
+import {
+  enrichPointsWithTimestamps,
+  haveOverlayPointsChanged,
+  resolvePointsForChart,
+} from '../utils/overlayPoints';
 import { ChartNewsOverlay } from './ChartNewsOverlay';
 import {
   ChartContextMenu,
@@ -41,6 +46,22 @@ import {
   ContextMenuState,
   CopiedClipboardState,
 } from './ChartContextMenu';
+
+function reprojectDrawingsOnChart(
+  chart: Chart,
+  drawings: DrawingItem[],
+  candles: Candle[],
+  timeframe: string
+): void {
+  for (const d of drawings) {
+    try {
+      chart.overrideOverlay({
+        id: d.id,
+        points: resolvePointsForChart(d.points, candles, timeframe) as any,
+      });
+    } catch {}
+  }
+}
 
 interface YAxisMarkersState {
   lastY: number | null;
@@ -511,16 +532,13 @@ export const ChartContainer: React.FC = () => {
     const name = String(overlay.name);
     if (isSystemOverlay(id, name)) return null;
     const state = useChartStore.getState();
+    const activeCandles = (chartRef.current?.getDataList?.() as Candle[]) || state.candles;
     return {
       id,
       symbol: state.symbol,
       timeframe: state.timeframe,
       name,
-      points: (overlay.points || []).map((p: any) => ({
-        timestamp: p.timestamp,
-        dataIndex: p.dataIndex,
-        value: p.value,
-      })),
+      points: enrichPointsWithTimestamps(overlay.points || [], activeCandles, state.timeframe),
       styles: overlay.styles || {},
       extendData: overlay.extendData ?? {},
       locked: Boolean(overlay.lock),
@@ -806,18 +824,13 @@ export const ChartContainer: React.FC = () => {
         const movedId = String(movedOv.id);
         const prevEntry = moveSnap?.find((d) => d.id === movedId);
         const curPts = movedOv.points || [];
-        const pointsChanged =
-          !prevEntry ||
-          prevEntry.points.length !== curPts.length ||
-          curPts.some((pt: any, i: number) => {
-            const old = prevEntry.points[i];
-            if (!old) return true;
-            return (
-              old.timestamp !== pt.timestamp ||
-              old.dataIndex !== pt.dataIndex ||
-              Math.abs((old.value ?? 0) - (pt.value ?? 0)) > 1e-10
-            );
-          });
+        const activeCandles = (chart?.getDataList?.() as Candle[]) || st.candles;
+        const pointsChanged = haveOverlayPointsChanged(
+          prevEntry?.points,
+          curPts,
+          activeCandles,
+          st.timeframe
+        );
 
         const sibIds =
           sess && chart && String(movedOv.id) === sess.movedId
@@ -835,7 +848,9 @@ export const ChartContainer: React.FC = () => {
           }
         }
 
-        persistOverlay(movedOv, false);
+        if (pointsChanged || sibIds.length > 0 || !prevEntry) {
+          persistOverlay(movedOv, false);
+        }
         setCoordTick((n) => (n + 1) % 1000000);
         return false;
       },
@@ -1118,6 +1133,13 @@ export const ChartContainer: React.FC = () => {
             restoreYAxisFreeMoveSnapshot(chart, snap);
           }
           state.prependCandles(res.candles, res.has_more);
+          const nextSt = useChartStore.getState();
+          reprojectDrawingsOnChart(
+            chart,
+            nextSt.drawingsList,
+            (chart.getDataList() as Candle[]) || nextSt.candles,
+            nextSt.timeframe
+          );
         })
         .catch(() => {
           chart.applyMoreData([], false);
@@ -1155,6 +1177,8 @@ export const ChartContainer: React.FC = () => {
     registerBridge({
       applyReplaySlice: (sliced) => {
         chart.applyNewData(transformForChartType(sliced), false);
+        const st = useChartStore.getState();
+        reprojectDrawingsOnChart(chart, st.drawingsList, sliced, st.timeframe);
       },
       updateReplayCandle: (candle) => {
         const state = useChartStore.getState();
@@ -1177,6 +1201,8 @@ export const ChartContainer: React.FC = () => {
       },
       restoreAllCandles: (all) => {
         chart.applyNewData(transformForChartType(all), true);
+        const st = useChartStore.getState();
+        reprojectDrawingsOnChart(chart, st.drawingsList, all, st.timeframe);
       },
       captureChartBaseImage: () => {
         try {
@@ -1272,7 +1298,14 @@ export const ChartContainer: React.FC = () => {
       },
       updateOverlayConfig: (id, patch, persist = false) => {
         const overridePayload: any = { id };
-        if (patch.points) overridePayload.points = patch.points;
+        if (patch.points) {
+          const st = useChartStore.getState();
+          overridePayload.points = resolvePointsForChart(
+            patch.points,
+            (chart.getDataList() as Candle[]) || st.candles,
+            st.timeframe
+          );
+        }
         if (patch.styles) overridePayload.styles = patch.styles;
         if (patch.extendData !== undefined) overridePayload.extendData = patch.extendData;
         if (patch.lock !== undefined) overridePayload.lock = patch.lock;
@@ -1385,13 +1418,10 @@ export const ChartContainer: React.FC = () => {
           }
         }
 
+        const activeCandles = (chart.getDataList() as Candle[]) || state.candles;
         items.forEach((d, idx) => {
           try {
-            const pts = (d.points || []).map((p) =>
-              typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
-                ? { timestamp: p.timestamp, value: p.value }
-                : { dataIndex: p.dataIndex, value: p.value }
-            );
+            const pts = resolvePointsForChart(d.points, activeCandles, state.timeframe);
             chart.createOverlay({
               id: d.id,
               name: d.name,
@@ -1719,6 +1749,12 @@ export const ChartContainer: React.FC = () => {
                 : res.candles;
             chart.applyNewData(transformed, res.has_more);
             state.setCandles(res.candles, res.has_more);
+            reprojectDrawingsOnChart(
+              chart,
+              useChartStore.getState().drawingsList,
+              res.candles,
+              state.timeframe
+            );
             state.showToast('success', `Jumped to ${dateStr} (${res.candles.length} bars loaded)`);
           })
           .catch(() => {});
@@ -1953,6 +1989,8 @@ export const ChartContainer: React.FC = () => {
     const chart = chartRef.current;
     if (!chart || candles.length === 0) return;
     chart.applyNewData(transformForChartType(candles), useChartStore.getState().hasMoreHistory);
+    const st = useChartStore.getState();
+    reprojectDrawingsOnChart(chart, st.drawingsList, candles, st.timeframe);
   }, [chartType, transformForChartType]);
 
   // 3. Load candles when symbol, timeframe, or symbolReloadNonce changes
@@ -1992,6 +2030,12 @@ export const ChartContainer: React.FC = () => {
             : res.candles;
         chart.applyNewData(displayCandles, res.has_more);
         setCandles(res.candles, res.has_more);
+        reprojectDrawingsOnChart(
+          chart,
+          useChartStore.getState().drawingsList,
+          res.candles,
+          timeframe
+        );
         marketWs.subscribe(res.symbol || symbol, timeframe);
         window.requestAnimationFrame(() => syncYAxisRef.current());
       })
@@ -2023,13 +2067,10 @@ export const ChartContainer: React.FC = () => {
         const st = useChartStore.getState();
         setDrawingsList(drawings);
         const events = buildOverlayEvents();
+        const activeCandles = (chart.getDataList() as Candle[]) || st.candles;
         drawings.forEach((d, idx) => {
           try {
-            const pts = (d.points || []).map((p) =>
-              typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
-                ? { timestamp: p.timestamp, value: p.value }
-                : { dataIndex: p.dataIndex, value: p.value }
-            );
+            const pts = resolvePointsForChart(d.points, activeCandles, st.timeframe);
             chart.createOverlay({
               id: d.id,
               name: d.name,
@@ -2236,12 +2277,9 @@ export const ChartContainer: React.FC = () => {
         }
       }
     } catch {}
+    const activeCandles = (chart.getDataList() as Candle[]) || st.candles;
     primarySymDrawings.forEach((d, idx) => {
-      const pts = (d.points || []).map((p) =>
-        typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
-          ? { timestamp: p.timestamp, value: p.value }
-          : { dataIndex: p.dataIndex, value: p.value }
-      );
+      const pts = resolvePointsForChart(d.points, activeCandles, st.timeframe);
       const curOv = chart.getOverlayById(d.id);
       if (curOv) {
         chart.overrideOverlay({

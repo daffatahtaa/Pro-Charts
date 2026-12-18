@@ -21,6 +21,11 @@ import {
 } from '../types/chart';
 import { formatTradePrice } from '../utils/formatPrice';
 import { buildSavedToolDefault, persistLastUsedToolConfig } from '../utils/drawingDefaults';
+import {
+  enrichPointsWithTimestamps,
+  haveOverlayPointsChanged,
+  resolvePointsForChart,
+} from '../utils/overlayPoints';
 
 const PANE_TFS: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1D'];
 
@@ -32,18 +37,6 @@ const SYSTEM_OVERLAY_NAMES = new Set([
 
 function isSystemOverlay(id: string, name: string): boolean {
   return id.startsWith('sys_') || SYSTEM_OVERLAY_NAMES.has(name);
-}
-
-/**
- * Strip stale cross-timeframe `dataIndex` when `timestamp` is present so
- * KLineCharts resolves bar alignment cleanly by timestamp on this pane's TF.
- */
-function sanitizePointsForPane(points: DrawingItem['points']): any[] {
-  return (points || []).map((p) =>
-    typeof p.timestamp === 'number' && Number.isFinite(p.timestamp)
-      ? { timestamp: p.timestamp, value: p.value }
-      : { dataIndex: p.dataIndex, value: p.value }
-  );
 }
 
 interface SecondaryChartPaneProps {
@@ -150,16 +143,13 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       const id = String(overlay.id);
       const name = String(overlay.name);
       if (isSystemOverlay(id, name)) return null;
+      const activeCandles = (chartRef.current?.getDataList?.() as Candle[]) || rawCandlesRef.current;
       return {
         id,
         symbol: paneSymbol,
         timeframe: paneTf,
         name,
-        points: (overlay.points || []).map((p: any) => ({
-          timestamp: p.timestamp,
-          dataIndex: p.dataIndex,
-          value: p.value,
-        })),
+        points: enrichPointsWithTimestamps(overlay.points || [], activeCandles, paneTf),
         styles: overlay.styles || {},
         extendData: overlay.extendData ?? {},
         locked: Boolean(overlay.lock),
@@ -330,27 +320,22 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         }
         const moveSnap = pendingMoveUndoSnapshotRef.current;
         pendingMoveUndoSnapshotRef.current = null;
-        if (moveSnap) {
-          const movedId = String(movedOv.id);
-          const prevEntry = moveSnap.find((d) => d.id === movedId);
-          const curPts = movedOv.points || [];
-          const pointsChanged =
-            !prevEntry ||
-            prevEntry.points.length !== curPts.length ||
-            curPts.some((pt: any, i: number) => {
-              const old = prevEntry.points[i];
-              if (!old) return true;
-              return (
-                old.timestamp !== pt.timestamp ||
-                old.dataIndex !== pt.dataIndex ||
-                Math.abs((old.value ?? 0) - (pt.value ?? 0)) > 1e-10
-              );
-            });
-          if (pointsChanged) {
-            st.pushUndoSnapshot(moveSnap);
-          }
+        const curPts = movedOv.points || [];
+        const activeCandles = (chartRef.current?.getDataList?.() as Candle[]) || rawCandlesRef.current;
+        const movedId = String(movedOv.id);
+        const prevEntry = moveSnap?.find((d) => d.id === movedId);
+        const pointsChanged = haveOverlayPointsChanged(
+          prevEntry?.points,
+          curPts,
+          activeCandles,
+          paneTf
+        );
+        if (moveSnap && pointsChanged) {
+          st.pushUndoSnapshot(moveSnap);
         }
-        persistSecondaryOverlay(movedOv, false);
+        if (pointsChanged || !prevEntry) {
+          persistSecondaryOverlay(movedOv, false);
+        }
         return false;
       },
       onSelected: (event: OverlayEvent) => {
@@ -541,7 +526,13 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       },
       updateOverlayConfig: (id, patch, persist = false) => {
         const overridePayload: any = { id };
-        if (patch.points) overridePayload.points = patch.points;
+        if (patch.points) {
+          overridePayload.points = resolvePointsForChart(
+            patch.points,
+            (chart.getDataList() as Candle[]) || rawCandlesRef.current,
+            paneTf
+          );
+        }
         if (patch.styles) overridePayload.styles = patch.styles;
         if (patch.extendData !== undefined) overridePayload.extendData = patch.extendData;
         if (patch.lock !== undefined) overridePayload.lock = patch.lock;
@@ -613,12 +604,13 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
             } catch {}
           }
         }
+        const activeCandles = (chart.getDataList() as Candle[]) || rawCandlesRef.current;
         items.forEach((d, idx) => {
           try {
             chart.createOverlay({
               id: d.id,
               name: d.name,
-              points: sanitizePointsForPane(d.points),
+              points: resolvePointsForChart(d.points, activeCandles, paneTf) as any,
               styles: d.styles,
               extendData: d.extendData,
               lock: state.drawingsLocked || Boolean(d.locked),
@@ -1036,13 +1028,14 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       }
     }
 
+    const activeCandles = (chart.getDataList() as Candle[]) || rawCandlesRef.current;
     existingDrawings.forEach((d, idx) => {
       if (d.symbol !== paneSymbol) return;
       try {
         chart.createOverlay({
           id: d.id,
           name: d.name,
-          points: sanitizePointsForPane(d.points),
+          points: resolvePointsForChart(d.points, activeCandles, paneTf) as any,
           styles: d.styles,
           extendData: d.extendData,
           lock: st.drawingsLocked || Boolean(d.locked),
