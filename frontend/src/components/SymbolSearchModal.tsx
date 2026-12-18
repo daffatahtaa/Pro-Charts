@@ -15,6 +15,7 @@ export const SymbolSearchModal: React.FC = () => {
     symbolModalOpen,
     setSymbolModalOpen,
     symbolSearchInitialQuery,
+    symbolSearchInitialCategory,
     clearSymbolSearchInitialQuery,
     setSymbol,
     setTimeframe,
@@ -33,6 +34,7 @@ export const SymbolSearchModal: React.FC = () => {
   // Sync initial query when opened via global type-to-search (A-Z)
   useEffect(() => {
     if (symbolModalOpen) {
+      setCategory(symbolSearchInitialCategory || 'All');
       if (symbolSearchInitialQuery) {
         setSearch(symbolSearchInitialQuery);
       }
@@ -48,7 +50,7 @@ export const SymbolSearchModal: React.FC = () => {
       setHighlightIdx(0);
       clearSymbolSearchInitialQuery();
     }
-  }, [symbolModalOpen, symbolSearchInitialQuery, clearSymbolSearchInitialQuery]);
+  }, [symbolModalOpen, symbolSearchInitialQuery, symbolSearchInitialCategory, clearSymbolSearchInitialQuery]);
 
   // Combo Syntax: "XAUUSD 45m" or "EURUSD 2h"
   const parts = search.trim().split(/\s+/);

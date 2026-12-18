@@ -58,12 +58,6 @@ function getDisplayInstrumentTitle(symbol: string, description?: string): string
   return symbol;
 }
 
-function getShortBrokerName(mt5Status: MT5Status | null, accountServer?: string): string {
-  const raw = (accountServer || mt5Status?.server || mt5Status?.terminal_company || 'MT5').trim();
-  const brand = raw.split(/[-_\s]/)[0] || raw;
-  return brand.replace(/SC$/i, '') || 'MT5';
-}
-
 function getMarketOpenStatus(
   symbol: string,
   wsConnected: boolean,
@@ -166,7 +160,6 @@ export const ChartLegend: React.FC = () => {
 
   const badge = getSymbolBadgeMeta(symbol);
   const instrumentTitle = getDisplayInstrumentTitle(symbol, symbolInfo.description);
-  const brokerName = getShortBrokerName(mt5Status, account?.server);
   const marketStatus = getMarketOpenStatus(symbol, wsConnected, liveTick, replay.isActive);
 
   const fmtPrice = (val: number) =>
@@ -231,18 +224,6 @@ export const ChartLegend: React.FC = () => {
 
           {/* Timeframe */}
           <span className="text-[14px] font-medium text-fg">{timeframe}</span>
-
-          <span className="text-muted font-bold">·</span>
-
-          {/* Broker Name */}
-          <button
-            type="button"
-            onClick={() => useChartStore.getState().setAccountModalOpen(true)}
-            title="Switch Broker / MT5 Account"
-            className="text-[14px] font-medium text-fg hover:text-strong transition-colors cursor-pointer"
-          >
-            {brokerName}
-          </button>
 
           {/* Market Status Pill: [ ● Open ] / [ ● Closed ] / [ ● Replay ] */}
           <span

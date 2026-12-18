@@ -68,8 +68,7 @@ export async function captureCompositeChartSnapshot(): Promise<{
   const priceHex = isBull ? '#089981' : '#f23645';
 
   const desc = (st.symbolInfo.description || st.symbol).trim();
-  const broker = (st.account?.server || st.mt5Status?.server || 'MT5').split(/[-_\s]/)[0] || 'MT5';
-  const headerText = `${desc} · ${st.timeframe} · ${broker}`;
+  const headerText = `${desc} · ${st.timeframe}`;
 
   const padX = 14 * sc;
   const padY = 14 * sc;

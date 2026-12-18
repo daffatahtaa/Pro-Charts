@@ -287,6 +287,14 @@ export const api = {
     });
   },
 
+  organizeWatchlist(items: string[]): Promise<{ items: string[]; changed: boolean }> {
+    return fetchJson(`${API_BASE}/watchlist/organize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+    });
+  },
+
   loginMt5Account(payload: MT5LoginPayload): Promise<MT5LoginResponse> {
     return fetchJson<MT5LoginResponse>(`${API_BASE}/mt5/login`, {
       method: 'POST',
