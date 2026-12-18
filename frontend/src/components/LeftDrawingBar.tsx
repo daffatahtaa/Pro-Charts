@@ -53,7 +53,7 @@ const TvIcon: React.FC<{ children: React.ReactNode; className?: string }> = ({
 );
 
 const NodeDot = ({ cx, cy }: { cx: number; cy: number }) => (
-  <circle cx={cx} cy={cy} r="2" fill="#1e222d" stroke="currentColor" strokeWidth="1.5" />
+  <circle cx={cx} cy={cy} r="2" fill="rgb(var(--c-surface))" stroke="currentColor" strokeWidth="1.5" />
 );
 
 const TOOL_GROUPS: ToolGroup[] = [
@@ -657,8 +657,8 @@ const TOOL_GROUPS: ToolGroup[] = [
     label: 'Forecasting & Measurement',
     icon: (
       <TvIcon className="w-4 h-4">
-        <rect x="4" y="4" width="14" height="7" stroke="#089981" />
-        <rect x="4" y="11" width="14" height="7" stroke="#f23645" />
+        <rect x="4" y="4" width="14" height="7" stroke="rgb(var(--c-up))" />
+        <rect x="4" y="11" width="14" height="7" stroke="rgb(var(--c-down))" />
         <line x1="3" y1="11" x2="19" y2="11" />
       </TvIcon>
     ),
@@ -670,10 +670,10 @@ const TOOL_GROUPS: ToolGroup[] = [
             id: 'riskRewardLong',
             label: 'Long position',
             icon: (
-              <TvIcon className="w-[18px] h-[18px] shrink-0 text-[#089981]">
+              <TvIcon className="w-[18px] h-[18px] shrink-0 text-up">
                 <rect x="4" y="4" width="14" height="8" strokeWidth="1.3" />
-                <rect x="4" y="12" width="14" height="6" stroke="#f23645" strokeWidth="1.3" />
-                <line x1="3" y1="12" x2="19" y2="12" stroke="#d1d4dc" />
+                <rect x="4" y="12" width="14" height="6" stroke="rgb(var(--c-down))" strokeWidth="1.3" />
+                <line x1="3" y1="12" x2="19" y2="12" stroke="rgb(var(--c-fg))" />
               </TvIcon>
             ),
           },
@@ -681,10 +681,10 @@ const TOOL_GROUPS: ToolGroup[] = [
             id: 'riskRewardShort',
             label: 'Short position',
             icon: (
-              <TvIcon className="w-[18px] h-[18px] shrink-0 text-[#f23645]">
+              <TvIcon className="w-[18px] h-[18px] shrink-0 text-down">
                 <rect x="4" y="4" width="14" height="6" strokeWidth="1.3" />
-                <rect x="4" y="10" width="14" height="8" stroke="#089981" strokeWidth="1.3" />
-                <line x1="3" y1="10" x2="19" y2="10" stroke="#d1d4dc" />
+                <rect x="4" y="10" width="14" height="8" stroke="rgb(var(--c-up))" strokeWidth="1.3" />
+                <line x1="3" y1="10" x2="19" y2="10" stroke="rgb(var(--c-fg))" />
               </TvIcon>
             ),
           },
@@ -753,7 +753,7 @@ const TOOL_GROUPS: ToolGroup[] = [
               <TvIcon>
                 <line x1="4" y1="3" x2="4" y2="19" />
                 <line x1="4" y1="6" x2="11" y2="6" strokeWidth="2" />
-                <line x1="4" y1="10" x2="18" y2="10" strokeWidth="2" stroke="#f23645" />
+                <line x1="4" y1="10" x2="18" y2="10" strokeWidth="2" stroke="rgb(var(--c-down))" />
                 <line x1="4" y1="14" x2="14" y2="14" strokeWidth="2" />
                 <line x1="4" y1="18" x2="9" y2="18" strokeWidth="2" />
               </TvIcon>
@@ -766,7 +766,7 @@ const TOOL_GROUPS: ToolGroup[] = [
               <TvIcon>
                 <line x1="5" y1="4" x2="5" y2="18" strokeDasharray="2 2" />
                 <line x1="5" y1="7" x2="14" y2="7" strokeWidth="2" />
-                <line x1="5" y1="11" x2="19" y2="11" strokeWidth="2" stroke="#2962ff" />
+                <line x1="5" y1="11" x2="19" y2="11" strokeWidth="2" stroke="rgb(var(--c-accent))" />
                 <line x1="5" y1="15" x2="12" y2="15" strokeWidth="2" />
                 <NodeDot cx={5} cy={18} />
               </TvIcon>
@@ -880,7 +880,7 @@ const TOOL_GROUPS: ToolGroup[] = [
             id: 'arrowMarkUp',
             label: 'Arrow mark up',
             icon: (
-              <TvIcon className="w-[18px] h-[18px] shrink-0 text-[#089981]">
+              <TvIcon className="w-[18px] h-[18px] shrink-0 text-up">
                 <line x1="11" y1="18" x2="11" y2="5" />
                 <polyline points="6,10 11,5 16,10" />
               </TvIcon>
@@ -890,7 +890,7 @@ const TOOL_GROUPS: ToolGroup[] = [
             id: 'arrowMarkDown',
             label: 'Arrow mark down',
             icon: (
-              <TvIcon className="w-[18px] h-[18px] shrink-0 text-[#f23645]">
+              <TvIcon className="w-[18px] h-[18px] shrink-0 text-down">
                 <line x1="11" y1="4" x2="11" y2="17" />
                 <polyline points="6,12 11,17 16,12" />
               </TvIcon>
@@ -1289,7 +1289,7 @@ export const LeftDrawingBar: React.FC = () => {
   return (
     <aside
       ref={asideRef}
-      className="w-[44px] bg-[#1e222d] border-r border-[#2a2e39] flex flex-col items-center py-1.5 gap-0.5 shrink-0 z-20 relative"
+      className="w-[44px] bg-surface border-r border-line flex flex-col items-center py-1.5 gap-0.5 shrink-0 z-20 relative"
     >
       {/* 1. Cursor / Crosshair */}
       <button
@@ -1300,8 +1300,8 @@ export const LeftDrawingBar: React.FC = () => {
         title="Crosshair / Pointer (Esc)"
         className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors cursor-pointer ${
           activeTool === null
-            ? 'text-[#2962ff] bg-[#2962ff]/15'
-            : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+            ? 'text-accent bg-accent/15'
+            : 'text-fg hover:bg-line'
         }`}
       >
         <Crosshair className="w-4 h-4" />
@@ -1325,8 +1325,8 @@ export const LeftDrawingBar: React.FC = () => {
                 title={defaultToolObj?.label || group.label}
                 className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors relative cursor-pointer ${
                   isGroupActive
-                    ? 'text-[#2962ff] bg-[#2962ff]/15'
-                    : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                    ? 'text-accent bg-accent/15'
+                    : 'text-fg hover:bg-line'
                 }`}
               >
                 {defaultToolObj?.icon || group.icon}
@@ -1338,18 +1338,18 @@ export const LeftDrawingBar: React.FC = () => {
                   setOpenGroup((cur) => (cur === group.id ? null : group.id));
                 }}
                 title={`All ${group.label}`}
-                className="absolute -right-1 top-1/2 -translate-y-1/2 w-3 h-5 flex items-center justify-center text-[#787b86] hover:text-[#d1d4dc] opacity-60 hover:opacity-100 cursor-pointer"
+                className="absolute -right-1 top-1/2 -translate-y-1/2 w-3 h-5 flex items-center justify-center text-muted hover:text-fg opacity-60 hover:opacity-100 cursor-pointer"
               >
                 <ChevronRight className="w-2.5 h-2.5" />
               </button>
             </div>
 
             {openGroup === group.id && (
-              <div className="absolute left-[44px] top-0 w-[274px] max-h-[82vh] overflow-y-auto bg-[#1e222d]/95 backdrop-blur-md border border-[#2a2e39] rounded-md shadow-tv py-1.5 z-50 select-none">
+              <div className="absolute left-[44px] top-0 w-[274px] max-h-[82vh] overflow-y-auto bg-surface/95 backdrop-blur-md border border-line rounded-md shadow-tv py-1.5 z-50 select-none">
                 {group.sections.map((section, secIdx) => (
                   <div key={section.title}>
-                    {secIdx > 0 && <div className="my-1.5 border-t border-[#2a2e39]" />}
-                    <div className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#787b86]">
+                    {secIdx > 0 && <div className="my-1.5 border-t border-line" />}
+                    <div className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
                       {section.title}
                     </div>
                     {section.tools.map((t) => {
@@ -1359,16 +1359,16 @@ export const LeftDrawingBar: React.FC = () => {
                         <div
                           key={t.id}
                           onClick={() => handleSelectTool(group.id, t.id)}
-                          className={`group w-full px-3 py-1.5 flex items-center gap-2.5 cursor-pointer hover:bg-[#2a2e39] ${
+                          className={`group w-full px-3 py-1.5 flex items-center gap-2.5 cursor-pointer hover:bg-line ${
                             isCurrent
-                              ? 'text-[#2962ff] font-medium bg-[#2962ff]/10'
-                              : 'text-[#d1d4dc]'
+                              ? 'text-accent font-medium bg-accent/10'
+                              : 'text-fg'
                           }`}
                         >
                           <span className="text-current">{t.icon}</span>
                           <span className="flex-1 text-[12.5px] truncate">{t.label}</span>
                           {t.shortcut && (
-                            <span className="text-[11px] text-[#787b86] font-mono-num mr-1">
+                            <span className="text-[11px] text-muted font-mono-num mr-1">
                               {t.shortcut}
                             </span>
                           )}
@@ -1381,11 +1381,11 @@ export const LeftDrawingBar: React.FC = () => {
                             title={isFav ? 'Remove from Favorites' : 'Add to Favorites'}
                             className={`p-0.5 rounded transition-opacity cursor-pointer ${
                               isFav
-                                ? 'text-[#f59e0b] opacity-100'
-                                : 'text-[#787b86] opacity-0 group-hover:opacity-100 hover:text-[#f59e0b]'
+                                ? 'text-warn opacity-100'
+                                : 'text-muted opacity-0 group-hover:opacity-100 hover:text-warn'
                             }`}
                           >
-                            <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-[#f59e0b]' : ''}`} />
+                            <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-warn' : ''}`} />
                           </button>
                         </div>
                       );
@@ -1406,8 +1406,8 @@ export const LeftDrawingBar: React.FC = () => {
             title={`Icons / Emojis / Stickers (${activeIconGlyph})`}
             className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors cursor-pointer ${
               activeTool === 'iconStamp' || openGroup === 'icons'
-                ? 'text-[#2962ff] bg-[#2962ff]/15'
-                : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                ? 'text-accent bg-accent/15'
+                : 'text-fg hover:bg-line'
             }`}
           >
             <Heart className="w-4 h-4" />
@@ -1415,14 +1415,14 @@ export const LeftDrawingBar: React.FC = () => {
         </div>
 
         {openGroup === 'icons' && (
-          <div className="absolute left-[44px] top-0 w-[280px] bg-[#1e222d]/95 backdrop-blur-md border border-[#2a2e39] rounded-md shadow-tv z-50 select-none overflow-hidden flex flex-col">
+          <div className="absolute left-[44px] top-0 w-[280px] bg-surface/95 backdrop-blur-md border border-line rounded-md shadow-tv z-50 select-none overflow-hidden flex flex-col">
             {/* Top Category Jump Row */}
             {iconTab === 'icons' && (
-              <div className="px-2.5 py-1.5 border-b border-[#2a2e39] flex items-center justify-between text-[12px] text-[#787b86]">
-                <span className="text-[11px] font-semibold text-[#d1d4dc]">Icons</span>
+              <div className="px-2.5 py-1.5 border-b border-line flex items-center justify-between text-[12px] text-muted">
+                <span className="text-[11px] font-semibold text-fg">Icons</span>
                 <div className="flex items-center gap-2">
                   {ICON_CATEGORIES.map((cat) => (
-                    <span key={cat.id} title={cat.title} className="hover:text-white cursor-default">
+                    <span key={cat.id} title={cat.title} className="hover:text-strong cursor-default">
                       {cat.tabIcon}
                     </span>
                   ))}
@@ -1435,7 +1435,7 @@ export const LeftDrawingBar: React.FC = () => {
               {iconTab === 'icons' && (
                 <>
                   <div>
-                    <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[#787b86] mb-1">
+                    <div className="text-[9.5px] font-semibold uppercase tracking-wider text-muted mb-1">
                       RECENTLY USED
                     </div>
                     <div className="grid grid-cols-9 gap-0.5">
@@ -1443,8 +1443,8 @@ export const LeftDrawingBar: React.FC = () => {
                         <button
                           key={`rec_${idx}_${g}`}
                           onClick={() => handleSelectGlyph(g)}
-                          className={`w-[26px] h-[26px] rounded flex items-center justify-center text-[14px] hover:bg-[#2a2e39] cursor-pointer ${
-                            activeIconGlyph === g ? 'bg-[#2962ff]/25 ring-1 ring-[#2962ff]' : ''
+                          className={`w-[26px] h-[26px] rounded flex items-center justify-center text-[14px] hover:bg-line cursor-pointer ${
+                            activeIconGlyph === g ? 'bg-accent/25 ring-1 ring-accent' : ''
                           }`}
                         >
                           {g}
@@ -1454,7 +1454,7 @@ export const LeftDrawingBar: React.FC = () => {
                   </div>
                   {ICON_CATEGORIES.map((cat) => (
                     <div key={cat.id}>
-                      <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[#787b86] mb-1">
+                      <div className="text-[9.5px] font-semibold uppercase tracking-wider text-muted mb-1">
                         {cat.title}
                       </div>
                       <div className="grid grid-cols-9 gap-0.5">
@@ -1462,8 +1462,8 @@ export const LeftDrawingBar: React.FC = () => {
                           <button
                             key={`${cat.id}_${idx}`}
                             onClick={() => handleSelectGlyph(g)}
-                            className={`w-[26px] h-[26px] rounded flex items-center justify-center text-[14px] hover:bg-[#2a2e39] cursor-pointer ${
-                              activeIconGlyph === g ? 'bg-[#2962ff]/25 ring-1 ring-[#2962ff]' : ''
+                            className={`w-[26px] h-[26px] rounded flex items-center justify-center text-[14px] hover:bg-line cursor-pointer ${
+                              activeIconGlyph === g ? 'bg-accent/25 ring-1 ring-accent' : ''
                             }`}
                           >
                             {g}
@@ -1477,7 +1477,7 @@ export const LeftDrawingBar: React.FC = () => {
 
               {iconTab === 'emojis' && (
                 <div>
-                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[#787b86] mb-1.5">
+                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-muted mb-1.5">
                     TRADING EMOJIS
                   </div>
                   <div className="grid grid-cols-8 gap-1">
@@ -1485,7 +1485,7 @@ export const LeftDrawingBar: React.FC = () => {
                       <button
                         key={`em_${idx}`}
                         onClick={() => handleSelectGlyph(g)}
-                        className="w-[28px] h-[28px] rounded flex items-center justify-center text-[15px] hover:bg-[#2a2e39] cursor-pointer"
+                        className="w-[28px] h-[28px] rounded flex items-center justify-center text-[15px] hover:bg-line cursor-pointer"
                       >
                         {g}
                       </button>
@@ -1496,7 +1496,7 @@ export const LeftDrawingBar: React.FC = () => {
 
               {iconTab === 'stickers' && (
                 <div>
-                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[#787b86] mb-1.5">
+                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-muted mb-1.5">
                     SMC / ICT STICKERS
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -1504,7 +1504,7 @@ export const LeftDrawingBar: React.FC = () => {
                       <button
                         key={s}
                         onClick={() => handleSelectGlyph(s)}
-                        className="px-2 py-1.5 rounded bg-[#131722] hover:bg-[#2962ff]/25 border border-[#2a2e39] text-[11.5px] font-bold text-[#d1d4dc] cursor-pointer"
+                        className="px-2 py-1.5 rounded bg-panel hover:bg-accent/25 border border-line text-[11.5px] font-bold text-fg cursor-pointer"
                       >
                         {s}
                       </button>
@@ -1515,15 +1515,15 @@ export const LeftDrawingBar: React.FC = () => {
             </div>
 
             {/* Bottom Tab Switcher: Emojis | Stickers | Icons */}
-            <div className="grid grid-cols-3 border-t border-[#2a2e39] bg-[#131722]/70 text-[11px]">
+            <div className="grid grid-cols-3 border-t border-line bg-panel/70 text-[11px]">
               {(['emojis', 'stickers', 'icons'] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setIconTab(t)}
                   className={`py-1.5 capitalize font-medium cursor-pointer transition-colors ${
                     iconTab === t
-                      ? 'text-[#2962ff] border-t-2 border-[#2962ff] bg-[#1e222d]'
-                      : 'text-[#787b86] hover:text-[#d1d4dc]'
+                      ? 'text-accent border-t-2 border-accent bg-surface'
+                      : 'text-muted hover:text-fg'
                   }`}
                 >
                   {t}
@@ -1534,7 +1534,7 @@ export const LeftDrawingBar: React.FC = () => {
         )}
       </div>
 
-      <div className="w-6 h-[1px] bg-[#2a2e39] my-0.5" />
+      <div className="w-6 h-[1px] bg-line my-0.5" />
 
       {/* 9. Quick Date Range */}
       <button
@@ -1545,8 +1545,8 @@ export const LeftDrawingBar: React.FC = () => {
         title="Date Range"
         className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors cursor-pointer ${
           activeTool === 'dateRange'
-            ? 'text-[#2962ff] bg-[#2962ff]/15'
-            : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+            ? 'text-accent bg-accent/15'
+            : 'text-fg hover:bg-line'
         }`}
       >
         <TvIcon className="w-4 h-4">
@@ -1567,8 +1567,8 @@ export const LeftDrawingBar: React.FC = () => {
         title="Measure / Ruler (Date & Price Range)"
         className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors cursor-pointer ${
           activeTool === 'rulerMeasure'
-            ? 'text-[#2962ff] bg-[#2962ff]/15'
-            : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+            ? 'text-accent bg-accent/15'
+            : 'text-fg hover:bg-line'
         }`}
       >
         <Ruler className="w-4 h-4" />
@@ -1581,12 +1581,12 @@ export const LeftDrawingBar: React.FC = () => {
           bridge.zoomInChart?.();
         }}
         title="Zoom In"
-        className="w-[34px] h-[32px] rounded flex items-center justify-center text-[#d1d4dc] hover:bg-[#2a2e39] transition-colors cursor-pointer"
+        className="w-[34px] h-[32px] rounded flex items-center justify-center text-fg hover:bg-line transition-colors cursor-pointer"
       >
         <ZoomIn className="w-4 h-4" />
       </button>
 
-      <div className="w-6 h-[1px] bg-[#2a2e39] my-0.5" />
+      <div className="w-6 h-[1px] bg-line my-0.5" />
 
       {/* 12. Magnet Mode */}
       <button
@@ -1600,13 +1600,13 @@ export const LeftDrawingBar: React.FC = () => {
         }
         className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors relative cursor-pointer ${
           magnetActive
-            ? 'text-[#2962ff] bg-[#2962ff]/15'
-            : 'text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]'
+            ? 'text-accent bg-accent/15'
+            : 'text-muted hover:bg-line hover:text-fg'
         }`}
       >
         <Magnet className="w-4 h-4" />
         {effectiveMagnet === 'strong_magnet' && (
-          <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#2962ff]" />
+          <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-accent" />
         )}
       </button>
 
@@ -1616,8 +1616,8 @@ export const LeftDrawingBar: React.FC = () => {
         title={keepDrawingMode ? 'Stay in Drawing Mode: ON' : 'Stay in Drawing Mode: OFF'}
         className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors cursor-pointer ${
           keepDrawingMode
-            ? 'text-[#2962ff] bg-[#2962ff]/15'
-            : 'text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]'
+            ? 'text-accent bg-accent/15'
+            : 'text-muted hover:bg-line hover:text-fg'
         }`}
       >
         <PenTool className="w-4 h-4" />
@@ -1629,8 +1629,8 @@ export const LeftDrawingBar: React.FC = () => {
         title={drawingsLocked ? 'Unlock All Drawings' : 'Lock All Drawings'}
         className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors cursor-pointer ${
           drawingsLocked
-            ? 'text-[#f59e0b] bg-[#f59e0b]/15'
-            : 'text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]'
+            ? 'text-warn bg-warn/15'
+            : 'text-muted hover:bg-line hover:text-fg'
         }`}
       >
         {drawingsLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
@@ -1642,20 +1642,20 @@ export const LeftDrawingBar: React.FC = () => {
         title={drawingsVisible ? 'Hide All Drawings' : 'Show All Drawings'}
         className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors cursor-pointer ${
           !drawingsVisible
-            ? 'text-[#f23645] bg-[#f23645]/15'
-            : 'text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]'
+            ? 'text-down bg-down/15'
+            : 'text-muted hover:bg-line hover:text-fg'
         }`}
       >
         {drawingsVisible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
       </button>
 
-      <div className="w-6 h-[1px] bg-[#2a2e39] my-0.5" />
+      <div className="w-6 h-[1px] bg-line my-0.5" />
 
       {/* 16. Remove All Drawings */}
       <button
         onClick={() => bridge.clearAllOverlays?.()}
         title="Remove All Drawings"
-        className="w-[34px] h-[32px] rounded flex items-center justify-center text-[#787b86] hover:bg-[#f23645]/15 hover:text-[#f23645] transition-colors cursor-pointer"
+        className="w-[34px] h-[32px] rounded flex items-center justify-center text-muted hover:bg-down/15 hover:text-down transition-colors cursor-pointer"
       >
         <Trash2 className="w-4 h-4" />
       </button>
@@ -1667,11 +1667,11 @@ export const LeftDrawingBar: React.FC = () => {
           title={floatingFavVisible ? 'Hide Favorites Toolbar' : 'Show Favorites Toolbar'}
           className={`w-[34px] h-[32px] rounded flex items-center justify-center transition-colors cursor-pointer ${
             floatingFavVisible
-              ? 'text-[#f59e0b] bg-[#f59e0b]/15'
-              : 'text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]'
+              ? 'text-warn bg-warn/15'
+              : 'text-muted hover:bg-line hover:text-fg'
           }`}
         >
-          <Star className={`w-4 h-4 ${floatingFavVisible ? 'fill-[#f59e0b]' : ''}`} />
+          <Star className={`w-4 h-4 ${floatingFavVisible ? 'fill-warn' : ''}`} />
         </button>
       </div>
     </aside>

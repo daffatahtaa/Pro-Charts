@@ -25,7 +25,8 @@ import {
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { feedLabel } from '../utils/feedStatus';
-import { ChartType, getTimeframeSeconds, LayoutMode, parseTradingViewInterval } from '../types/chart';
+import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
+import { ThemeSwitcher } from './ThemeSwitcher';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
 const CHART_TYPES: Array<{ value: ChartType; label: string }> = [
@@ -123,7 +124,7 @@ export const TopToolbar: React.FC = () => {
 
   const handleAddCustomTf = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseTradingViewInterval(`${customVal}${customUnit}`);
+    const parsed = parseInterval(`${customVal}${customUnit}`);
     if (!parsed) {
       showToast('error', `Invalid custom timeframe: ${customVal}${customUnit}`);
       return;
@@ -211,30 +212,30 @@ export const TopToolbar: React.FC = () => {
       : timeframe;
 
   return (
-    <header className="h-[38px] bg-[#1e222d] border-b border-[#2a2e39] flex items-center justify-between px-2 shrink-0 z-30">
+    <header className="h-[38px] bg-surface border-b border-line flex items-center justify-between px-2 shrink-0 z-30">
       {/* Left group */}
       <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
         {/* Symbol Search Trigger */}
         <button
           onClick={() => setSymbolModalOpen(true)}
           title="Search Symbol (Ctrl+K)"
-          className="flex items-center gap-1.5 px-2 h-[28px] rounded hover:bg-[#2a2e39] text-[#d1d4dc] font-semibold tracking-wide transition-colors shrink-0"
+          className="flex items-center gap-1.5 px-2 h-[28px] rounded hover:bg-line text-fg font-semibold tracking-wide transition-colors shrink-0"
         >
-          <Search className="w-3.5 h-3.5 text-[#787b86]" />
+          <Search className="w-3.5 h-3.5 text-muted" />
           <span className="text-[13px]">{activeSymbol}</span>
           {layoutMode !== '1' && (
-            <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-[#2962ff] text-white font-mono-num font-bold">
+            <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-accent text-white font-mono-num font-bold">
               Pane {activePaneId.replace('pane-', '')} · {activeTimeframe}
             </span>
           )}
-          <span className="text-[10px] px-1 py-0.5 rounded bg-[#131722] text-[#787b86] font-normal hidden xl:inline">
+          <span className="text-[10px] px-1 py-0.5 rounded bg-panel text-muted font-normal hidden xl:inline">
             {symbolInfo.category}
           </span>
         </button>
 
         {/* Quick Pane Selector Pills in Multi-Chart Mode (Alt+1..4) */}
         {layoutMode !== '1' && (
-          <div className="flex items-center gap-0.5 ml-1 px-1 py-0.5 rounded bg-[#131722] border border-[#2a2e39] shrink-0">
+          <div className="flex items-center gap-0.5 ml-1 px-1 py-0.5 rounded bg-panel border border-line shrink-0">
             {(layoutMode === '4'
               ? (['pane-1', 'pane-2', 'pane-3', 'pane-4'] as const)
               : (['pane-1', 'pane-2'] as const)
@@ -250,8 +251,8 @@ export const TopToolbar: React.FC = () => {
                   title={`Focus Pane #${idx + 1} (${pSym} · ${pTf}) — Shortcut: Alt+${idx + 1}`}
                   className={`px-1.5 h-[22px] rounded text-[10px] font-mono-num font-semibold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#2962ff] text-white'
-                      : 'text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39]'
+                      ? 'bg-accent text-white'
+                      : 'text-muted hover:text-fg hover:bg-line'
                   }`}
                 >
                   P{idx + 1}
@@ -261,7 +262,7 @@ export const TopToolbar: React.FC = () => {
           </div>
         )}
 
-        <div className="w-[1px] h-5 bg-[#2a2e39] mx-1 shrink-0" />
+        <div className="w-[1px] h-5 bg-line mx-1 shrink-0" />
 
         {/* Pinned Timeframes + Active Custom TF + Timeframe Manager Dropdown */}
         <div className="flex items-center gap-0.5 shrink-0" ref={tfMenuRef}>
@@ -273,8 +274,8 @@ export const TopToolbar: React.FC = () => {
                 onClick={() => setTimeframe(tf)}
                 className={`px-1.5 h-[28px] rounded text-[12px] font-medium transition-colors ${
                   active
-                    ? 'text-[#2962ff] bg-[#2962ff]/15'
-                    : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                    ? 'text-accent bg-accent/15'
+                    : 'text-fg hover:bg-line'
                 }`}
               >
                 {tf}
@@ -285,7 +286,7 @@ export const TopToolbar: React.FC = () => {
           {!pinnedTimeframes.includes(activeTimeframe) && (
             <button
               onClick={() => setTfMenuOpen((v) => !v)}
-              className="px-1.5 h-[28px] rounded text-[12px] font-semibold text-[#2962ff] bg-[#2962ff]/15"
+              className="px-1.5 h-[28px] rounded text-[12px] font-semibold text-accent bg-accent/15"
               title="Active Custom Timeframe"
             >
               {activeTimeframe}
@@ -296,20 +297,20 @@ export const TopToolbar: React.FC = () => {
             <button
               onClick={() => setTfMenuOpen((v) => !v)}
               title="All Timeframes & Add Custom Interval"
-              className="p-1 h-[28px] rounded hover:bg-[#2a2e39] text-[#787b86] hover:text-[#d1d4dc] flex items-center"
+              className="p-1 h-[28px] rounded hover:bg-line text-muted hover:text-fg flex items-center"
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
 
             {tfMenuOpen && (
-              <div className="fixed mt-1 w-60 bg-[#1e222d] border border-[#2a2e39] rounded shadow-tv py-1.5 z-50 max-h-[75vh] overflow-y-auto">
+              <div className="fixed mt-1 w-60 bg-surface border border-line rounded shadow-tv py-1.5 z-50 max-h-[75vh] overflow-y-auto">
                 {[
                   { title: 'Minutes', items: minuteOptions },
                   { title: 'Hours', items: hourOptions },
                   { title: 'Days / Weeks / Months', items: dayWeekOptions },
                 ].map((grp) => (
                   <div key={grp.title} className="mb-1">
-                    <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#787b86]">
+                    <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-muted">
                       {grp.title}
                     </div>
                     {grp.items.map((tf) => {
@@ -323,14 +324,14 @@ export const TopToolbar: React.FC = () => {
                             setTimeframe(tf);
                             setTfMenuOpen(false);
                           }}
-                          className={`px-3 py-1 text-[12px] flex items-center justify-between cursor-pointer hover:bg-[#2a2e39] ${
-                            isActive ? 'text-[#2962ff] bg-[#2962ff]/10 font-semibold' : 'text-[#d1d4dc]'
+                          className={`px-3 py-1 text-[12px] flex items-center justify-between cursor-pointer hover:bg-line ${
+                            isActive ? 'text-accent bg-accent/10 font-semibold' : 'text-fg'
                           }`}
                         >
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono-num">{tf}</span>
                             {isCustom && (
-                              <span className="text-[9px] px-1 py-0.2 rounded bg-[#2962ff]/15 text-[#787b86]">
+                              <span className="text-[9px] px-1 py-0.2 rounded bg-accent/15 text-muted">
                                 custom
                               </span>
                             )}
@@ -345,7 +346,7 @@ export const TopToolbar: React.FC = () => {
                                   showToast('info', `Removed custom timeframe ${tf}`);
                                 }}
                                 title={`Delete custom timeframe ${tf}`}
-                                className="p-0.5 rounded text-[#787b86] hover:text-[#f23645] hover:bg-[#131722]"
+                                className="p-0.5 rounded text-muted hover:text-down hover:bg-panel"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -357,13 +358,13 @@ export const TopToolbar: React.FC = () => {
                                 togglePinnedTimeframe(tf);
                               }}
                               title={isPinned ? 'Unpin from Top Bar' : 'Pin to Top Bar'}
-                              className="p-0.5 rounded hover:bg-[#131722]"
+                              className="p-0.5 rounded hover:bg-panel"
                             >
                               <Star
                                 className={`w-3.5 h-3.5 ${
-                                  isPinned ? 'text-[#f59e0b]' : 'text-[#787b86]'
+                                  isPinned ? 'text-warn' : 'text-muted'
                                 }`}
-                                fill={isPinned ? '#f59e0b' : 'none'}
+                                fill={isPinned ? 'rgb(var(--c-warn))' : 'none'}
                               />
                             </button>
                           </div>
@@ -376,9 +377,9 @@ export const TopToolbar: React.FC = () => {
                 {/* + Add Custom Interval Builder */}
                 <form
                   onSubmit={handleAddCustomTf}
-                  className="mt-1 pt-2 px-2.5 pb-1 border-t border-[#2a2e39] space-y-1.5"
+                  className="mt-1 pt-2 px-2.5 pb-1 border-t border-line space-y-1.5"
                 >
-                  <div className="text-[10px] uppercase tracking-wider text-[#787b86]">
+                  <div className="text-[10px] uppercase tracking-wider text-muted">
                     + Add Custom Interval
                   </div>
                   <div className="flex items-center gap-1">
@@ -388,12 +389,12 @@ export const TopToolbar: React.FC = () => {
                       max={500}
                       value={customVal}
                       onChange={(e) => setCustomVal(e.target.value)}
-                      className="no-spinner w-14 px-1.5 py-1 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-[12px] text-white text-center outline-none focus:border-[#2962ff]"
+                      className="no-spinner w-14 px-1.5 py-1 rounded bg-panel border border-line font-mono-num text-[12px] text-strong text-center outline-none focus:border-accent"
                     />
                     <select
                       value={customUnit}
                       onChange={(e) => setCustomUnit(e.target.value as 'm' | 'h' | 'D' | 'W')}
-                      className="flex-1 px-1.5 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] text-[#d1d4dc] outline-none"
+                      className="flex-1 px-1.5 py-1 rounded bg-panel border border-line text-[11.5px] text-fg outline-none"
                     >
                       <option value="m">Minutes</option>
                       <option value="h">Hours</option>
@@ -402,7 +403,7 @@ export const TopToolbar: React.FC = () => {
                     </select>
                     <button
                       type="submit"
-                      className="px-2 py-1 rounded bg-[#2962ff] hover:bg-[#1e53e5] text-white text-[11px] font-semibold flex items-center gap-0.5"
+                      className="px-2 py-1 rounded bg-accent hover:bg-accent-hover text-white text-[11px] font-semibold flex items-center gap-0.5"
                     >
                       <Plus className="w-3 h-3" />
                       Add
@@ -414,20 +415,20 @@ export const TopToolbar: React.FC = () => {
           </div>
         </div>
 
-        <div className="w-[1px] h-5 bg-[#2a2e39] mx-1 shrink-0" />
+        <div className="w-[1px] h-5 bg-line mx-1 shrink-0" />
 
-        {/* Chart Type Dropdown (8 TradingView Types) */}
+        {/* Chart Type Dropdown (8 Types) */}
         <div className="relative shrink-0" ref={menuRef}>
           <button
             onClick={() => setChartTypeMenuOpen((v) => !v)}
             title="Chart Style"
-            className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-[#2a2e39] text-[#d1d4dc] transition-colors"
+            className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-line text-fg transition-colors"
           >
             <CandlestickChart className="w-4 h-4" />
-            <ChevronDown className="w-3 h-3 text-[#787b86]" />
+            <ChevronDown className="w-3 h-3 text-muted" />
           </button>
           {chartTypeMenuOpen && (
-            <div className="fixed mt-1 w-48 bg-[#1e222d] border border-[#2a2e39] rounded shadow-tv py-1 z-50">
+            <div className="fixed mt-1 w-48 bg-surface border border-line rounded shadow-tv py-1 z-50">
               {CHART_TYPES.map((ct) => (
                 <button
                   key={ct.value}
@@ -435,13 +436,13 @@ export const TopToolbar: React.FC = () => {
                     setChartType(ct.value);
                     setChartTypeMenuOpen(false);
                   }}
-                  className={`w-full text-left px-3 py-1.5 text-[12px] flex items-center justify-between hover:bg-[#2a2e39] ${
-                    chartType === ct.value ? 'text-[#2962ff] font-medium' : 'text-[#d1d4dc]'
+                  className={`w-full text-left px-3 py-1.5 text-[12px] flex items-center justify-between hover:bg-line ${
+                    chartType === ct.value ? 'text-accent font-medium' : 'text-fg'
                   }`}
                 >
                   <span>{ct.label}</span>
                   {chartType === ct.value && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#2962ff]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent" />
                   )}
                 </button>
               ))}
@@ -449,14 +450,14 @@ export const TopToolbar: React.FC = () => {
           )}
         </div>
 
-        <div className="w-[1px] h-5 bg-[#2a2e39] mx-1 shrink-0" />
+        <div className="w-[1px] h-5 bg-line mx-1 shrink-0" />
 
         {/* Indicators Button */}
         <button
           onClick={() => setIndicatorsModalOpen(true)}
-          className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-[#2a2e39] text-[#d1d4dc] text-[12px] font-medium transition-colors shrink-0"
+          className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-line text-fg text-[12px] font-medium transition-colors shrink-0"
         >
-          <TrendingUp className="w-3.5 h-3.5 text-[#787b86]" />
+          <TrendingUp className="w-3.5 h-3.5 text-muted" />
           <span className="hidden md:inline">Indicators</span>
         </button>
 
@@ -464,9 +465,9 @@ export const TopToolbar: React.FC = () => {
         <button
           onClick={() => setRightSidebarTab('alerts')}
           title="Price Alerts"
-          className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-[#2a2e39] text-[#d1d4dc] text-[12px] font-medium transition-colors shrink-0"
+          className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-line text-fg text-[12px] font-medium transition-colors shrink-0"
         >
-          <BellPlus className="w-3.5 h-3.5 text-[#f59e0b]" />
+          <BellPlus className="w-3.5 h-3.5 text-warn" />
           <span className="hidden lg:inline">Alert</span>
         </button>
 
@@ -474,9 +475,9 @@ export const TopToolbar: React.FC = () => {
         <button
           onClick={() => openAnalyticsHub('report')}
           title="Myfxbook Performance Report, Trade Journal & Monthly Calendar"
-          className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-[#2a2e39] text-[#d1d4dc] text-[12px] font-medium transition-colors shrink-0"
+          className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-line text-fg text-[12px] font-medium transition-colors shrink-0"
         >
-          <BookOpen className="w-3.5 h-3.5 text-[#089981]" />
+          <BookOpen className="w-3.5 h-3.5 text-up" />
           <span className="hidden lg:inline">Journal</span>
         </button>
 
@@ -485,8 +486,8 @@ export const TopToolbar: React.FC = () => {
           onClick={enterReplayMode}
           className={`flex items-center gap-1 px-2 h-[28px] rounded text-[12px] font-medium transition-colors shrink-0 ${
             replay.isActive
-              ? 'bg-[#2962ff] text-white'
-              : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+              ? 'bg-accent text-white'
+              : 'text-fg hover:bg-line'
           }`}
           title="Bar Replay Mode"
         >
@@ -494,14 +495,14 @@ export const TopToolbar: React.FC = () => {
           <span className="hidden md:inline">Replay</span>
         </button>
 
-        <div className="w-[1px] h-5 bg-[#2a2e39] mx-1 shrink-0" />
+        <div className="w-[1px] h-5 bg-line mx-1 shrink-0" />
 
         {/* Undo / Redo Drawings */}
         <button
           onClick={undoDrawing}
           disabled={undoStack.length === 0}
           title="Undo Drawing (Ctrl+Z)"
-          className="p-1.5 rounded text-[#d1d4dc] hover:bg-[#2a2e39] disabled:opacity-30 transition-colors shrink-0"
+          className="p-1.5 rounded text-fg hover:bg-line disabled:opacity-30 transition-colors shrink-0"
         >
           <Undo2 className="w-3.5 h-3.5" />
         </button>
@@ -509,7 +510,7 @@ export const TopToolbar: React.FC = () => {
           onClick={redoDrawing}
           disabled={redoStack.length === 0}
           title="Redo Drawing (Ctrl+Y)"
-          className="p-1.5 rounded text-[#d1d4dc] hover:bg-[#2a2e39] disabled:opacity-30 transition-colors shrink-0"
+          className="p-1.5 rounded text-fg hover:bg-line disabled:opacity-30 transition-colors shrink-0"
         >
           <Redo2 className="w-3.5 h-3.5" />
         </button>
@@ -524,16 +525,16 @@ export const TopToolbar: React.FC = () => {
             title="Multi-Chart Layout"
             className={`flex items-center gap-1 px-1.5 h-[26px] rounded transition-colors ${
               layoutMode !== '1'
-                ? 'text-[#2962ff] bg-[#2962ff]/15'
-                : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                ? 'text-accent bg-accent/15'
+                : 'text-fg hover:bg-line'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span className="text-[11px] font-mono-num uppercase">{layoutMode}</span>
           </button>
           {layoutMenuOpen && (
-            <div className="absolute right-0 top-[32px] w-48 bg-[#1e222d] border border-[#2a2e39] rounded shadow-tv py-1 z-50">
-              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#787b86] border-b border-[#2a2e39]">
+            <div className="absolute right-0 top-[32px] w-48 bg-surface border border-line rounded shadow-tv py-1 z-50">
+              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-muted border-b border-line">
                 Split Screen Layout
               </div>
               {LAYOUT_MODES.map((m) => (
@@ -543,27 +544,27 @@ export const TopToolbar: React.FC = () => {
                     setLayoutMode(m.value);
                     setLayoutMenuOpen(false);
                   }}
-                  className={`w-full text-left px-3 py-1.5 text-[12px] flex items-center justify-between hover:bg-[#2a2e39] ${
-                    layoutMode === m.value ? 'text-[#2962ff] font-medium' : 'text-[#d1d4dc]'
+                  className={`w-full text-left px-3 py-1.5 text-[12px] flex items-center justify-between hover:bg-line ${
+                    layoutMode === m.value ? 'text-accent font-medium' : 'text-fg'
                   }`}
                 >
                   <div>
                     <div>{m.label}</div>
-                    <div className="text-[10px] text-[#787b86]">{m.desc}</div>
+                    <div className="text-[10px] text-muted">{m.desc}</div>
                   </div>
                   {layoutMode === m.value && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#2962ff]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent" />
                   )}
                 </button>
               ))}
-              <div className="mt-1 pt-1 border-t border-[#2a2e39] px-3 py-1.5">
-                <label className="flex items-center justify-between gap-2 text-[11px] text-[#d1d4dc] cursor-pointer select-none">
+              <div className="mt-1 pt-1 border-t border-line px-3 py-1.5">
+                <label className="flex items-center justify-between gap-2 text-[11px] text-fg cursor-pointer select-none">
                   <span>Sync Symbol in Layout</span>
                   <input
                     type="checkbox"
                     checked={syncSymbolAcrossPanes}
                     onChange={toggleSyncSymbolAcrossPanes}
-                    className="accent-[#2962ff] cursor-pointer"
+                    className="accent-accent cursor-pointer"
                   />
                 </label>
               </div>
@@ -582,14 +583,14 @@ export const TopToolbar: React.FC = () => {
           }
           className={`flex items-center gap-1 px-2 h-[24px] rounded text-[11px] font-medium border transition-colors ${
             mt5WindowHidden
-              ? 'bg-[#2962ff]/15 border-[#2962ff]/50 text-[#2962ff]'
-              : 'bg-[#131722] border-[#2a2e39] text-[#d1d4dc] hover:bg-[#2a2e39]'
+              ? 'bg-accent/15 border-accent/50 text-accent'
+              : 'bg-panel border-line text-fg hover:bg-line'
           }`}
         >
           {mt5WindowHidden ? (
             <EyeOff className="w-3 h-3" />
           ) : (
-            <Monitor className="w-3 h-3 text-[#787b86]" />
+            <Monitor className="w-3 h-3 text-muted" />
           )}
           <span className="hidden xl:inline">{mt5WindowHidden ? 'MT5 Hidden' : 'Hide MT5'}</span>
         </button>
@@ -607,18 +608,18 @@ export const TopToolbar: React.FC = () => {
           }
           className={`flex items-center gap-1 px-2 h-[24px] rounded border text-[10.5px] font-semibold transition-colors ${
             algoOn
-              ? 'bg-[#089981]/15 border-[#089981]/40 text-[#089981]'
-              : 'bg-[#f59e0b]/15 border-[#f59e0b]/40 text-[#f59e0b] hover:bg-[#f59e0b]/25'
+              ? 'bg-up/15 border-up/40 text-up'
+              : 'bg-warn/15 border-warn/40 text-warn hover:bg-warn/25'
           }`}
         >
-          <span className={`w-1.5 h-1.5 rounded-full ${algoOn ? 'bg-[#089981]' : 'bg-[#f59e0b]'}`} />
+          <span className={`w-1.5 h-1.5 rounded-full ${algoOn ? 'bg-up' : 'bg-warn'}`} />
           <span>{algoOn ? 'ALGO ON' : 'ALGO OFF'}</span>
         </button>
 
         {/* MT5 Connection Pill (clickable -> Account Login & Switcher Modal) */}
         <button
           onClick={() => setAccountModalOpen(true)}
-          className="flex items-center gap-1 px-2 h-[24px] rounded bg-[#131722] border border-[#2a2e39] hover:border-[#2962ff] text-[11px] transition-colors"
+          className="flex items-center gap-1 px-2 h-[24px] rounded bg-panel border border-line hover:border-accent text-[11px] transition-colors"
           title={
             mt5Status
               ? `${mt5Status.terminal_company} | ${mt5Status.server} (Click to Switch/Login MT5 Account)`
@@ -626,15 +627,16 @@ export const TopToolbar: React.FC = () => {
           }
         >
           {wsConnected ? (
-            <Wifi className="w-3 h-3 text-[#089981]" />
+            <Wifi className="w-3 h-3 text-up" />
           ) : (
-            <WifiOff className="w-3 h-3 text-[#f23645]" />
+            <WifiOff className="w-3 h-3 text-down" />
           )}
-          <span className={mt5Status?.connected ? 'text-[#089981]' : 'text-[#f59e0b]'}>
+          <span className={mt5Status?.connected ? 'text-up' : 'text-warn'}>
             {feedLabel(mt5Status)}
           </span>
         </button>
 
+        <ThemeSwitcher />
         {/* Fullscreen Mode Button [ ⛶ ] */}
         <button
           type="button"
@@ -642,8 +644,8 @@ export const TopToolbar: React.FC = () => {
           title={isChartFullscreen ? 'Exit Fullscreen (Shift + F)' : 'Fullscreen mode (Shift + F)'}
           className={`p-1.5 rounded transition-colors cursor-pointer ${
             isChartFullscreen
-              ? 'text-[#2962ff] bg-[#2962ff]/15'
-              : 'text-[#d1d4dc] hover:bg-[#2a2e39] hover:text-white'
+              ? 'text-accent bg-accent/15'
+              : 'text-fg hover:bg-line hover:text-strong'
           }`}
         >
           {isChartFullscreen ? (
@@ -661,8 +663,8 @@ export const TopToolbar: React.FC = () => {
             title="Take a snapshot"
             className={`p-1.5 rounded transition-colors cursor-pointer ${
               snapshotMenuOpen
-                ? 'text-[#2962ff] bg-[#2962ff]/15'
-                : 'text-[#d1d4dc] hover:bg-[#2a2e39] hover:text-white'
+                ? 'text-accent bg-accent/15'
+                : 'text-fg hover:bg-line hover:text-strong'
             }`}
           >
             <Camera className="w-4 h-4" />
@@ -677,8 +679,8 @@ export const TopToolbar: React.FC = () => {
           title={watchlistVisible ? 'Hide Right Panel' : 'Show Right Panel'}
           className={`p-1.5 rounded transition-colors ${
             watchlistVisible
-              ? 'text-[#2962ff] bg-[#2962ff]/15'
-              : 'text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]'
+              ? 'text-accent bg-accent/15'
+              : 'text-muted hover:bg-line hover:text-fg'
           }`}
         >
           <PanelRight className="w-4 h-4" />

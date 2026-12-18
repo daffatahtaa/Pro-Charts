@@ -61,20 +61,20 @@ export const BacktestReportModal: React.FC = () => {
       onClick={() => setBacktestModalOpen(false)}
     >
       <div
-        className="w-full max-w-[820px] bg-[#1e222d] border border-[#2a2e39] rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[88vh]"
+        className="w-full max-w-[820px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[88vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#2a2e39] flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-[#2962ff]" />
-            <h2 className="text-[15px] font-semibold text-[#d1d4dc]">
+            <BarChart3 className="w-4 h-4 text-accent" />
+            <h2 className="text-[15px] font-semibold text-fg">
               Strategy Backtest Telemetry & AI Report
             </h2>
           </div>
           <button
             onClick={() => setBacktestModalOpen(false)}
-            className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]"
+            className="p-1 rounded text-muted hover:bg-line hover:text-fg"
           >
             <X className="w-4 h-4" />
           </button>
@@ -88,14 +88,14 @@ export const BacktestReportModal: React.FC = () => {
               value={paperAccount.name}
               onChange={(e) => updatePaperSessionMeta(e.target.value, paperAccount.notes)}
               placeholder="Strategy Session Name (e.g. XAUUSD ICT London Sweep)"
-              className="px-3 py-1.5 rounded bg-[#131722] border border-[#2a2e39] text-[12.5px] text-white outline-none focus:border-[#2962ff]"
+              className="px-3 py-1.5 rounded bg-panel border border-line text-[12.5px] text-strong outline-none focus:border-accent"
             />
             <input
               type="text"
               value={paperAccount.notes}
               onChange={(e) => updatePaperSessionMeta(paperAccount.name, e.target.value)}
               placeholder="Rules / Notes for AI Reviewer..."
-              className="px-3 py-1.5 rounded bg-[#131722] border border-[#2a2e39] text-[12.5px] text-[#d1d4dc] outline-none focus:border-[#2962ff]"
+              className="px-3 py-1.5 rounded bg-panel border border-line text-[12.5px] text-fg outline-none focus:border-accent"
             />
           </div>
 
@@ -103,8 +103,8 @@ export const BacktestReportModal: React.FC = () => {
           <div
             className={`px-4 py-2.5 rounded border flex items-center justify-between ${
               isProfitable
-                ? 'bg-[#089981]/15 border-[#089981]/50 text-[#089981]'
-                : 'bg-[#f59e0b]/15 border-[#f59e0b]/50 text-[#f59e0b]'
+                ? 'bg-up/15 border-up/50 text-up'
+                : 'bg-warn/15 border-warn/50 text-warn'
             }`}
           >
             <div className="font-semibold text-[13px]">
@@ -157,26 +157,26 @@ export const BacktestReportModal: React.FC = () => {
             ].map((k) => (
               <div
                 key={k.label}
-                className="p-2.5 rounded bg-[#131722] border border-[#2a2e39]"
+                className="p-2.5 rounded bg-panel border border-line"
               >
-                <div className="text-[10px] uppercase tracking-wider text-[#787b86]">
+                <div className="text-[10px] uppercase tracking-wider text-muted">
                   {k.label}
                 </div>
                 <div
                   className={`font-mono-num text-[14px] font-bold mt-0.5 ${
-                    k.pos ? 'text-[#089981]' : 'text-[#f23645]'
+                    k.pos ? 'text-up' : 'text-down'
                   }`}
                 >
                   {k.val}
                 </div>
-                <div className="text-[10.5px] font-mono-num text-[#787b86]">{k.sub}</div>
+                <div className="text-[10.5px] font-mono-num text-muted">{k.sub}</div>
               </div>
             ))}
           </div>
 
           {/* Equity Curve SVG */}
-          <div className="p-3 rounded bg-[#131722] border border-[#2a2e39]">
-            <div className="text-[11px] uppercase tracking-wider text-[#787b86] mb-2">
+          <div className="p-3 rounded bg-panel border border-line">
+            <div className="text-[11px] uppercase tracking-wider text-muted mb-2">
               Equity Curve (${paperAccount.startingBalance.toLocaleString()} -&gt; $
               {(a?.final_balance ?? paperAccount.balance).toLocaleString()})
             </div>
@@ -186,14 +186,14 @@ export const BacktestReportModal: React.FC = () => {
                 y1={svgH - 12}
                 x2={svgW - 10}
                 y2={svgH - 12}
-                stroke="#2a2e39"
+                stroke="rgb(var(--c-line))"
                 strokeWidth="1"
               />
               {curve.length > 1 ? (
                 <polyline
                   fill="none"
                   stroke={
-                    (a?.net_profit ?? 0) >= 0 ? '#089981' : '#f23645'
+                    (a?.net_profit ?? 0) >= 0 ? 'rgb(var(--c-up))' : 'rgb(var(--c-down))'
                   }
                   strokeWidth="2.5"
                   points={pts}
@@ -202,7 +202,7 @@ export const BacktestReportModal: React.FC = () => {
                 <text
                   x={svgW / 2}
                   y={svgH / 2}
-                  fill="#787b86"
+                  fill="rgb(var(--c-muted))"
                   fontSize="12"
                   textAnchor="middle"
                 >
@@ -214,18 +214,18 @@ export const BacktestReportModal: React.FC = () => {
 
           {/* Session & Strategy Tag Breakdown */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="p-3 rounded bg-[#131722] border border-[#2a2e39]">
-              <div className="text-[11px] uppercase tracking-wider text-[#787b86] mb-2">
+            <div className="p-3 rounded bg-panel border border-line">
+              <div className="text-[11px] uppercase tracking-wider text-muted mb-2">
                 Session Breakdown
               </div>
               {a && Object.keys(a.session_breakdown).length > 0 ? (
                 <div className="space-y-1.5 text-[11.5px] font-mono-num">
                   {Object.entries(a.session_breakdown).map(([sess, s]) => (
                     <div key={sess} className="flex items-center justify-between">
-                      <span className="text-[#d1d4dc] font-sans font-medium">{sess}</span>
+                      <span className="text-fg font-sans font-medium">{sess}</span>
                       <span>
                         {s.trades}t · {s.win_rate}% ·{' '}
-                        <span className={s.net_r >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+                        <span className={s.net_r >= 0 ? 'text-up' : 'text-down'}>
                           {s.net_r >= 0 ? '+' : ''}
                           {s.net_r}R
                         </span>
@@ -234,24 +234,24 @@ export const BacktestReportModal: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="text-[11.5px] text-[#787b86]">No closed trades yet.</div>
+                <div className="text-[11.5px] text-muted">No closed trades yet.</div>
               )}
             </div>
 
-            <div className="p-3 rounded bg-[#131722] border border-[#2a2e39]">
-              <div className="text-[11px] uppercase tracking-wider text-[#787b86] mb-2">
+            <div className="p-3 rounded bg-panel border border-line">
+              <div className="text-[11px] uppercase tracking-wider text-muted mb-2">
                 Setup Label / Strategy Tag Breakdown
               </div>
               {a && Object.keys(a.tag_breakdown).length > 0 ? (
                 <div className="space-y-1.5 text-[11.5px] font-mono-num">
                   {Object.entries(a.tag_breakdown).map(([tag, s]) => (
                     <div key={tag} className="flex items-center justify-between">
-                      <span className="px-1.5 py-0.5 rounded bg-[#f59e0b]/15 text-[#f59e0b] font-sans text-[11px]">
+                      <span className="px-1.5 py-0.5 rounded bg-warn/15 text-warn font-sans text-[11px]">
                         {tag}
                       </span>
                       <span>
                         {s.trades}t · {s.win_rate}% ·{' '}
-                        <span className={s.net_r >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+                        <span className={s.net_r >= 0 ? 'text-up' : 'text-down'}>
                           {s.net_r >= 0 ? '+' : ''}
                           {s.net_r}R
                         </span>
@@ -260,7 +260,7 @@ export const BacktestReportModal: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="text-[11.5px] text-[#787b86]">
+                <div className="text-[11.5px] text-muted">
                   Label your R:R boxes (OB, FVG, BOS) to see winrate per setup!
                 </div>
               )}
@@ -268,9 +268,9 @@ export const BacktestReportModal: React.FC = () => {
           </div>
 
           {/* Trade Log Table (With MFE / MAE) */}
-          <div className="rounded bg-[#131722] border border-[#2a2e39] overflow-x-auto max-h-52">
+          <div className="rounded bg-panel border border-line overflow-x-auto max-h-52">
             <table className="w-full text-left border-collapse text-[11px] font-mono-num">
-              <thead className="bg-[#1e222d] text-[#787b86] sticky top-0 border-b border-[#2a2e39]">
+              <thead className="bg-surface text-muted sticky top-0 border-b border-line">
                 <tr>
                   <th className="py-1.5 px-2">Side</th>
                   <th className="py-1.5 px-2">Session</th>
@@ -283,44 +283,44 @@ export const BacktestReportModal: React.FC = () => {
                   <th className="py-1.5 px-2 text-right">MAE</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2a2e39]/40">
+              <tbody className="divide-y divide-line/40">
                 {closedTrades.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-6 text-center text-[#787b86] font-sans">
+                    <td colSpan={9} className="py-6 text-center text-muted font-sans">
                       No closed paper trades yet.
                     </td>
                   </tr>
                 ) : (
                   closedTrades.map((t) => (
-                    <tr key={t.id} className="hover:bg-[#1e222d]/60">
+                    <tr key={t.id} className="hover:bg-surface/60">
                       <td
                         className={`py-1.5 px-2 font-sans font-semibold ${
-                          t.side === 'BUY' ? 'text-[#089981]' : 'text-[#f23645]'
+                          t.side === 'BUY' ? 'text-up' : 'text-down'
                         }`}
                       >
                         {t.side}
                       </td>
-                      <td className="py-1.5 px-2 text-[#787b86]">{t.trading_session}</td>
-                      <td className="py-1.5 px-2 text-[#f59e0b] font-sans">
+                      <td className="py-1.5 px-2 text-muted">{t.trading_session}</td>
+                      <td className="py-1.5 px-2 text-warn font-sans">
                         {t.strategy_tag || '-'}
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#d1d4dc]">{t.entry_price}</td>
-                      <td className="py-1.5 px-2 text-right text-[#d1d4dc]">
+                      <td className="py-1.5 px-2 text-right text-fg">{t.entry_price}</td>
+                      <td className="py-1.5 px-2 text-right text-fg">
                         {t.exit_price ?? '-'}
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#787b86]">{t.status}</td>
+                      <td className="py-1.5 px-2 text-right text-muted">{t.status}</td>
                       <td
                         className={`py-1.5 px-2 text-right font-semibold ${
-                          t.realized_r >= 0 ? 'text-[#089981]' : 'text-[#f23645]'
+                          t.realized_r >= 0 ? 'text-up' : 'text-down'
                         }`}
                       >
                         {t.realized_r >= 0 ? '+' : ''}
                         {t.realized_r.toFixed(2)}R
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#089981]">
+                      <td className="py-1.5 px-2 text-right text-up">
                         {t.mfe_pips.toFixed(1)}p
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#f23645]">
+                      <td className="py-1.5 px-2 text-right text-down">
                         {t.mae_pips.toFixed(1)}p
                       </td>
                     </tr>
@@ -332,10 +332,10 @@ export const BacktestReportModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 border-t border-[#2a2e39] flex items-center justify-between bg-[#131722]/40">
+        <div className="px-4 py-2.5 border-t border-line flex items-center justify-between bg-panel/40">
           <button
             onClick={() => resetPaperAccount()}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2a2e39] hover:bg-[#f23645]/15 hover:text-[#f23645] text-[#d1d4dc] text-[12px] transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-line hover:bg-down/15 hover:text-down text-fg text-[12px] transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Paper Account</span>
@@ -344,7 +344,7 @@ export const BacktestReportModal: React.FC = () => {
           <button
             onClick={handleManualSync}
             disabled={syncing}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-[#2962ff] hover:bg-[#1e53e5] disabled:opacity-50 text-white text-[12px] font-semibold transition-colors"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-[12px] font-semibold transition-colors"
           >
             {syncing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
             <span>Sync for AI Review</span>

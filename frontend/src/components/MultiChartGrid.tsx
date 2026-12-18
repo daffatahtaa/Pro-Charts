@@ -35,7 +35,7 @@ export const MultiChartGrid: React.FC = () => {
   const isPrimaryActive = activePaneId === 'pane-1';
   const primaryClass = `flex min-w-0 min-h-0 overflow-hidden relative ${
     isPrimaryActive
-      ? 'ring-2 ring-inset ring-[#2962ff] z-[2]'
+      ? 'ring-2 ring-inset ring-accent z-[2]'
       : 'ring-1 ring-inset ring-transparent'
   }`;
 
@@ -44,8 +44,8 @@ export const MultiChartGrid: React.FC = () => {
       onMouseDownCapture={() => setActivePaneId('pane-1')}
       className={`absolute top-1.5 right-14 z-20 flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-semibold select-none pointer-events-auto cursor-pointer transition-opacity ${
         isPrimaryActive
-          ? 'bg-[#2962ff] border-[#2962ff] text-white shadow-sm opacity-100'
-          : 'bg-[#1e222d]/90 border-[#2a2e39] text-[#787b86] opacity-75 hover:opacity-100'
+          ? 'bg-accent border-accent text-white shadow-sm opacity-100'
+          : 'bg-surface/90 border-line text-muted opacity-75 hover:opacity-100'
       }`}
       title="Pane 1 (Alt+1)"
     >
@@ -60,10 +60,10 @@ export const MultiChartGrid: React.FC = () => {
 
   if (layoutMode === '2v') {
     return (
-      <div className="flex-1 grid grid-cols-2 grid-rows-1 min-h-0 overflow-hidden bg-[#2a2e39] gap-[1px]">
+      <div className="flex-1 grid grid-cols-2 grid-rows-1 min-h-0 overflow-hidden bg-line gap-[1px]">
         <div className={primaryClass} onMouseDownCapture={() => setActivePaneId('pane-1')}>
           {isPrimaryActive && (
-            <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#2962ff] z-30 pointer-events-none" />
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-accent z-30 pointer-events-none" />
           )}
           {primaryBadge}
           <ChartContainer />
@@ -77,10 +77,10 @@ export const MultiChartGrid: React.FC = () => {
 
   if (layoutMode === '2h') {
     return (
-      <div className="flex-1 grid grid-cols-1 grid-rows-2 min-h-0 overflow-hidden bg-[#2a2e39] gap-[1px]">
+      <div className="flex-1 grid grid-cols-1 grid-rows-2 min-h-0 overflow-hidden bg-line gap-[1px]">
         <div className={primaryClass} onMouseDownCapture={() => setActivePaneId('pane-1')}>
           {isPrimaryActive && (
-            <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#2962ff] z-30 pointer-events-none" />
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-accent z-30 pointer-events-none" />
           )}
           {primaryBadge}
           <ChartContainer />
@@ -94,10 +94,10 @@ export const MultiChartGrid: React.FC = () => {
 
   // 4-Split Grid (2x2)
   return (
-    <div className="flex-1 grid grid-cols-2 grid-rows-2 min-h-0 overflow-hidden bg-[#2a2e39] gap-[1px]">
+    <div className="flex-1 grid grid-cols-2 grid-rows-2 min-h-0 overflow-hidden bg-line gap-[1px]">
       <div className={primaryClass} onMouseDownCapture={() => setActivePaneId('pane-1')}>
         {isPrimaryActive && (
-          <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#2962ff] z-30 pointer-events-none" />
+          <div className="absolute top-0 left-0 right-0 h-[2px] bg-accent z-30 pointer-events-none" />
         )}
         {primaryBadge}
         <ChartContainer />

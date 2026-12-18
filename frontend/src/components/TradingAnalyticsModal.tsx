@@ -62,37 +62,37 @@ const JournalTradeRow: React.FC<JournalTradeRowProps> = React.memo(
 
     return (
       <>
-        <tr className="hover:bg-[#131722]/50">
-          <td className="py-2 px-2.5 font-mono-num text-[#d1d4dc]">
+        <tr className="hover:bg-panel/50">
+          <td className="py-2 px-2.5 font-mono-num text-fg">
             <div>{t.close_date}</div>
-            <div className="text-[10px] text-[#787b86]">
+            <div className="text-[10px] text-muted">
               {fmtHold(t.hold_seconds)} · {t.session}
             </div>
           </td>
-          <td className="py-2 px-2 font-semibold text-[#d1d4dc]">{t.symbol}</td>
+          <td className="py-2 px-2 font-semibold text-fg">{t.symbol}</td>
           <td className="py-2 px-2">
             <span
               className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                 t.side === 'BUY'
-                  ? 'bg-[#089981]/20 text-[#089981]'
-                  : 'bg-[#f23645]/20 text-[#f23645]'
+                  ? 'bg-up/20 text-up'
+                  : 'bg-down/20 text-down'
               }`}
             >
               {t.side}
             </span>
           </td>
           <td className="py-2 px-2 text-right font-mono-num">{t.volume}</td>
-          <td className="py-2 px-2 text-right font-mono-num text-[#787b86]">
+          <td className="py-2 px-2 text-right font-mono-num text-muted">
             {t.entry_price} -&gt; {t.exit_price}
           </td>
           <td
             className="py-2 px-2 text-right font-mono-num"
             title={`Gross: ${formatAccountMoney(t.gross_profit, currency, { signed: true })} | Comm: ${formatAccountMoney(t.commission, currency, { signed: true })} | Swap: ${formatAccountMoney(t.swap, currency, { signed: true })}`}
           >
-            <div className={isWin ? 'text-[#089981] font-semibold' : 'text-[#f23645] font-semibold'}>
+            <div className={isWin ? 'text-up font-semibold' : 'text-down font-semibold'}>
               {formatAccountMoney(t.net_pnl, currency, { signed: true })}
             </div>
-            <div className="text-[10px] text-[#787b86]">
+            <div className="text-[10px] text-muted">
               {t.pips >= 0 ? '+' : ''}
               {t.pips}p
             </div>
@@ -101,7 +101,7 @@ const JournalTradeRow: React.FC<JournalTradeRowProps> = React.memo(
             <select
               value={t.setup_tag}
               onChange={(e) => onUpdateMeta(t, { setup_tag: e.target.value })}
-              className="px-1.5 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11px] text-[#d1d4dc] outline-none"
+              className="px-1.5 py-1 rounded bg-panel border border-line text-[11px] text-fg outline-none"
             >
               <option value="">-- Setup --</option>
               {SETUP_TAGS.map((tag) => (
@@ -115,7 +115,7 @@ const JournalTradeRow: React.FC<JournalTradeRowProps> = React.memo(
             <select
               value={t.mistake_tag}
               onChange={(e) => onUpdateMeta(t, { mistake_tag: e.target.value })}
-              className="px-1.5 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11px] text-[#d1d4dc] outline-none"
+              className="px-1.5 py-1 rounded bg-panel border border-line text-[11px] text-fg outline-none"
             >
               <option value="">-- Discipline --</option>
               {MISTAKE_TAGS.map((tag) => (
@@ -135,9 +135,9 @@ const JournalTradeRow: React.FC<JournalTradeRowProps> = React.memo(
                 >
                   <Star
                     className={`w-3 h-3 ${
-                      star <= t.rating ? 'text-[#f59e0b]' : 'text-[#434651]'
+                      star <= t.rating ? 'text-warn' : 'text-line-strong'
                     }`}
-                    fill={star <= t.rating ? '#f59e0b' : 'none'}
+                    fill={star <= t.rating ? 'rgb(var(--c-warn))' : 'none'}
                   />
                 </button>
               ))}
@@ -149,7 +149,7 @@ const JournalTradeRow: React.FC<JournalTradeRowProps> = React.memo(
                 onClick={() => onToggleExpand(t.trade_key)}
                 title="Edit Trade Notes"
                 className={`p-1 rounded cursor-pointer ${
-                  t.notes ? 'text-[#f59e0b]' : 'text-[#787b86] hover:text-[#d1d4dc]'
+                  t.notes ? 'text-warn' : 'text-muted hover:text-fg'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -157,7 +157,7 @@ const JournalTradeRow: React.FC<JournalTradeRowProps> = React.memo(
               <button
                 onClick={() => onViewOnChart(t)}
                 title="Jump to this trade on Chart"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#2962ff]/15 hover:bg-[#2962ff] text-[#2962ff] hover:text-white text-[10.5px] font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-accent/15 hover:bg-accent text-accent hover:text-white text-[10.5px] font-semibold transition-colors cursor-pointer"
               >
                 <ExternalLink className="w-3 h-3" />
                 Chart
@@ -166,7 +166,7 @@ const JournalTradeRow: React.FC<JournalTradeRowProps> = React.memo(
           </td>
         </tr>
         {isExpanded && (
-          <tr className="bg-[#131722]/80">
+          <tr className="bg-panel/80">
             <td colSpan={10} className="p-3">
               <div className="flex items-start gap-2">
                 <textarea
@@ -174,11 +174,11 @@ const JournalTradeRow: React.FC<JournalTradeRowProps> = React.memo(
                   value={localNote}
                   onChange={(e) => setLocalNote(e.target.value)}
                   placeholder="Write trade reflection / lesson learned..."
-                  className="flex-1 p-2 rounded bg-[#1e222d] border border-[#2a2e39] text-[12px] text-white outline-none focus:border-[#2962ff]"
+                  className="flex-1 p-2 rounded bg-surface border border-line text-[12px] text-strong outline-none focus:border-accent"
                 />
                 <button
                   onClick={() => onUpdateMeta(t, { notes: localNote })}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded bg-[#089981] hover:bg-[#07826e] text-white text-[11.5px] font-semibold cursor-pointer"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded bg-up hover:bg-up-hover text-white text-[11.5px] font-semibold cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
                   Save Note
@@ -468,11 +468,11 @@ export const TradingAnalyticsModal: React.FC = () => {
       onClick={() => setAnalyticsHubOpen(false)}
     >
       <div
-        className="w-[96vw] max-w-[1340px] h-[90vh] bg-[#1e222d] border border-[#2a2e39] rounded-lg shadow-tv flex flex-col overflow-hidden"
+        className="w-[96vw] max-w-[1340px] h-[90vh] bg-surface border border-line rounded-lg shadow-tv flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Header + Tabs + Filters */}
-        <div className="px-4 py-2.5 border-b border-[#2a2e39] flex flex-wrap items-center justify-between gap-2 bg-[#131722]/70 shrink-0">
+        <div className="px-4 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-2 bg-panel/70 shrink-0">
           {/* 3 Main Tabs */}
           <div className="flex items-center gap-1">
             {[
@@ -485,8 +485,8 @@ export const TradingAnalyticsModal: React.FC = () => {
                 onClick={() => setAnalyticsHubTab(t.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-semibold transition-colors ${
                   analyticsHubTab === t.id
-                    ? 'bg-[#2962ff] text-white'
-                    : 'text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]'
+                    ? 'bg-accent text-white'
+                    : 'text-muted hover:bg-line hover:text-fg'
                 }`}
               >
                 {t.icon}
@@ -498,11 +498,11 @@ export const TradingAnalyticsModal: React.FC = () => {
           {/* Right Global Filters */}
           <div className="flex items-center gap-2 flex-wrap">
             {/* Source Toggle */}
-            <div className="flex items-center rounded bg-[#131722] border border-[#2a2e39] p-0.5 text-[11px]">
+            <div className="flex items-center rounded bg-panel border border-line p-0.5 text-[11px]">
               <button
                 onClick={() => setSource('mt5')}
                 className={`px-2 py-1 rounded font-medium ${
-                  source === 'mt5' ? 'bg-[#089981] text-white' : 'text-[#787b86] hover:text-[#d1d4dc]'
+                  source === 'mt5' ? 'bg-up text-white' : 'text-muted hover:text-fg'
                 }`}
               >
                 MT5 Account {data && source === 'mt5' ? `#${data.account_login}` : ''}
@@ -510,7 +510,7 @@ export const TradingAnalyticsModal: React.FC = () => {
               <button
                 onClick={() => setSource('paper')}
                 className={`px-2 py-1 rounded font-medium ${
-                  source === 'paper' ? 'bg-[#f59e0b] text-[#131722]' : 'text-[#787b86] hover:text-[#d1d4dc]'
+                  source === 'paper' ? 'bg-warn text-panel' : 'text-muted hover:text-fg'
                 }`}
               >
                 Replay Paper
@@ -521,7 +521,7 @@ export const TradingAnalyticsModal: React.FC = () => {
             <select
               value={days}
               onChange={(e) => setDays(Number(e.target.value))}
-              className="px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] text-[#d1d4dc] outline-none"
+              className="px-2 py-1 rounded bg-panel border border-line text-[11.5px] text-fg outline-none"
             >
               <option value={30}>Last 30D</option>
               <option value={90}>Last 90D</option>
@@ -533,7 +533,7 @@ export const TradingAnalyticsModal: React.FC = () => {
             <select
               value={symbolFilter}
               onChange={(e) => setSymbolFilter(e.target.value)}
-              className="px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] text-[#d1d4dc] outline-none"
+              className="px-2 py-1 rounded bg-panel border border-line text-[11.5px] text-fg outline-none"
             >
               <option value="ALL">All Pairs</option>
               {(data?.symbols_available || []).map((s) => (
@@ -546,7 +546,7 @@ export const TradingAnalyticsModal: React.FC = () => {
             <button
               onClick={() => fetchAnalytics(true)}
               disabled={loading}
-              className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] text-[11.5px] font-medium cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1 rounded bg-line hover:bg-line-strong text-fg text-[11.5px] font-medium cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -554,7 +554,7 @@ export const TradingAnalyticsModal: React.FC = () => {
 
             <button
               onClick={() => setAnalyticsHubOpen(false)}
-              className="p-1.5 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-white"
+              className="p-1.5 rounded text-muted hover:bg-line hover:text-strong"
             >
               <X className="w-4 h-4" />
             </button>
@@ -562,7 +562,7 @@ export const TradingAnalyticsModal: React.FC = () => {
         </div>
 
         {/* Main Body */}
-        <div className="flex-1 overflow-y-auto p-4 bg-[#131722]/40">
+        <div className="flex-1 overflow-y-auto p-4 bg-panel/40">
           {/* ================= TAB 1: PERFORMANCE REPORT (MYFXBOOK) ================= */}
           {analyticsHubTab === 'report' && (
             <div className="space-y-4">
@@ -620,66 +620,66 @@ export const TradingAnalyticsModal: React.FC = () => {
                 ].map((c) => (
                   <div
                     key={c.label}
-                    className="p-3 rounded bg-[#1e222d] border border-[#2a2e39]"
+                    className="p-3 rounded bg-surface border border-line"
                   >
-                    <div className="text-[10.5px] uppercase tracking-wider text-[#787b86]">
+                    <div className="text-[10.5px] uppercase tracking-wider text-muted">
                       {c.label}
                     </div>
                     <div
                       className={`font-mono-num text-[16px] font-bold mt-1 ${
-                        c.pos ? 'text-[#089981]' : 'text-[#f23645]'
+                        c.pos ? 'text-up' : 'text-down'
                       }`}
                     >
                       {c.val}
                     </div>
-                    <div className="text-[11px] font-mono-num text-[#787b86] mt-0.5">{c.sub}</div>
+                    <div className="text-[11px] font-mono-num text-muted mt-0.5">{c.sub}</div>
                   </div>
                 ))}
               </div>
 
               {/* Row 2: Equity Growth SVG (60%) + Myfxbook Advanced Stats (40%) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-                <div className="lg:col-span-7 p-3.5 rounded bg-[#1e222d] border border-[#2a2e39]">
+                <div className="lg:col-span-7 p-3.5 rounded bg-surface border border-line">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[12px] font-semibold text-[#d1d4dc] flex items-center gap-1.5">
-                      <TrendingUp className="w-4 h-4 text-[#089981]" />
+                    <span className="text-[12px] font-semibold text-fg flex items-center gap-1.5">
+                      <TrendingUp className="w-4 h-4 text-up" />
                       Cumulative Equity Growth Curve
                     </span>
-                    <span className="text-[11px] font-mono-num text-[#787b86]">
+                    <span className="text-[11px] font-mono-num text-muted">
                       Bal: {formatAccountMoney(data?.current_balance ?? 0, currency)}
                     </span>
                   </div>
-                  <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-[200px] bg-[#131722] rounded">
+                  <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-[200px] bg-panel rounded">
                     {curve.length > 1 ? (
                       <polyline
                         fill="none"
-                        stroke={(k.net_profit ?? 0) >= 0 ? '#089981' : '#f23645'}
+                        stroke={(k.net_profit ?? 0) >= 0 ? 'rgb(var(--c-up))' : 'rgb(var(--c-down))'}
                         strokeWidth="2.5"
                         points={polyPts}
                       />
                     ) : (
-                      <text x={svgW / 2} y={svgH / 2} fill="#787b86" fontSize="13" textAnchor="middle">
+                      <text x={svgW / 2} y={svgH / 2} fill="rgb(var(--c-muted))" fontSize="13" textAnchor="middle">
                         No closed trades in this period yet
                       </text>
                     )}
                   </svg>
                 </div>
 
-                <div className="lg:col-span-5 p-3.5 rounded bg-[#1e222d] border border-[#2a2e39]">
-                  <div className="text-[12px] font-semibold text-[#d1d4dc] mb-2">
+                <div className="lg:col-span-5 p-3.5 rounded bg-surface border border-line">
+                  <div className="text-[12px] font-semibold text-fg mb-2">
                     Myfxbook Advanced Statistics
                   </div>
                   {/* Profitability Bar */}
                   <div className="mb-3">
                     <div className="flex justify-between text-[10.5px] font-mono-num mb-1">
-                      <span className="text-[#089981]">Won: {k.win_rate_pct ?? 0}%</span>
-                      <span className="text-[#f23645]">
+                      <span className="text-up">Won: {k.win_rate_pct ?? 0}%</span>
+                      <span className="text-down">
                         Lost: {(100 - (k.win_rate_pct ?? 0)).toFixed(1)}%
                       </span>
                     </div>
-                    <div className="h-2 rounded overflow-hidden bg-[#f23645] flex">
+                    <div className="h-2 rounded overflow-hidden bg-down flex">
                       <div
-                        className="bg-[#089981] h-full"
+                        className="bg-up h-full"
                         style={{ width: `${k.win_rate_pct ?? 0}%` }}
                       />
                     </div>
@@ -697,9 +697,9 @@ export const TradingAnalyticsModal: React.FC = () => {
                       ['Commissions', formatAccountMoney(k.total_commission ?? 0, currency)],
                       ['Swaps', formatAccountMoney(k.total_swap ?? 0, currency)],
                     ].map(([lbl, val]) => (
-                      <div key={lbl} className="flex justify-between border-b border-[#2a2e39]/50 pb-1">
-                        <span className="text-[#787b86] font-sans">{lbl}</span>
-                        <span className="text-[#d1d4dc]">{val}</span>
+                      <div key={lbl} className="flex justify-between border-b border-line/50 pb-1">
+                        <span className="text-muted font-sans">{lbl}</span>
+                        <span className="text-fg">{val}</span>
                       </div>
                     ))}
                   </div>
@@ -709,20 +709,20 @@ export const TradingAnalyticsModal: React.FC = () => {
               {/* Row 3: 3 Breakdown Panels */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {/* By Symbol */}
-                <div className="p-3 rounded bg-[#1e222d] border border-[#2a2e39]">
-                  <div className="text-[11.5px] font-semibold text-[#d1d4dc] mb-2">
+                <div className="p-3 rounded bg-surface border border-line">
+                  <div className="text-[11.5px] font-semibold text-fg mb-2">
                     Performance by Symbol
                   </div>
                   <div className="space-y-1.5 text-[11.5px] font-mono-num max-h-44 overflow-y-auto">
                     {(data?.by_symbol || []).length === 0 ? (
-                      <div className="text-[#787b86] font-sans">No data yet.</div>
+                      <div className="text-muted font-sans">No data yet.</div>
                     ) : (
                       data!.by_symbol.map((s) => (
                         <div key={s.symbol} className="flex items-center justify-between">
-                          <span className="font-sans font-semibold text-[#d1d4dc]">{s.symbol}</span>
+                          <span className="font-sans font-semibold text-fg">{s.symbol}</span>
                           <span>
                             {s.trades}t · {s.win_rate}% ·{' '}
-                            <span className={s.net_pnl >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+                            <span className={s.net_pnl >= 0 ? 'text-up' : 'text-down'}>
                               {formatAccountMoney(s.net_pnl, currency, { signed: true })}
                             </span>
                           </span>
@@ -733,16 +733,16 @@ export const TradingAnalyticsModal: React.FC = () => {
                 </div>
 
                 {/* By Day of Week */}
-                <div className="p-3 rounded bg-[#1e222d] border border-[#2a2e39]">
-                  <div className="text-[11.5px] font-semibold text-[#d1d4dc] mb-2">
+                <div className="p-3 rounded bg-surface border border-line">
+                  <div className="text-[11.5px] font-semibold text-fg mb-2">
                     Performance by Day (Mon – Fri)
                   </div>
                   <div className="space-y-1.5 text-[11.5px] font-mono-num">
                     {(data?.by_day_of_week || []).map((d) => (
                       <div key={d.day} className="flex items-center justify-between">
-                        <span className="font-sans text-[#d1d4dc] w-10">{d.day}</span>
-                        <span className="text-[#787b86]">{d.trades}t ({d.win_rate}%)</span>
-                        <span className={d.net_pnl >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+                        <span className="font-sans text-fg w-10">{d.day}</span>
+                        <span className="text-muted">{d.trades}t ({d.win_rate}%)</span>
+                        <span className={d.net_pnl >= 0 ? 'text-up' : 'text-down'}>
                           {formatAccountMoney(d.net_pnl, currency, { signed: true })}
                         </span>
                       </div>
@@ -751,17 +751,17 @@ export const TradingAnalyticsModal: React.FC = () => {
                 </div>
 
                 {/* Setup & Psychology Cost Audit */}
-                <div className="p-3 rounded bg-[#1e222d] border border-[#2a2e39]">
-                  <div className="text-[11.5px] font-semibold text-[#d1d4dc] mb-2">
+                <div className="p-3 rounded bg-surface border border-line">
+                  <div className="text-[11.5px] font-semibold text-fg mb-2">
                     Setup &amp; Psychology Cost Audit
                   </div>
                   <div className="space-y-1.5 text-[11px] font-mono-num max-h-44 overflow-y-auto">
                     {(data?.by_setup_tag || []).map((st) => (
                       <div key={`s_${st.tag}`} className="flex items-center justify-between">
-                        <span className="px-1.5 py-0.5 rounded bg-[#2962ff]/15 text-[#2962ff] font-sans">
+                        <span className="px-1.5 py-0.5 rounded bg-accent/15 text-accent font-sans">
                           {st.tag}
                         </span>
-                        <span className={st.net_pnl >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+                        <span className={st.net_pnl >= 0 ? 'text-up' : 'text-down'}>
                           {st.trades}t · {formatAccountMoney(st.net_pnl, currency, { signed: true })}
                         </span>
                       </div>
@@ -770,10 +770,10 @@ export const TradingAnalyticsModal: React.FC = () => {
                       .filter((m) => m.tag !== 'No Tag')
                       .map((m) => (
                         <div key={`m_${m.tag}`} className="flex items-center justify-between">
-                          <span className="px-1.5 py-0.5 rounded bg-[#f59e0b]/15 text-[#f59e0b] font-sans">
+                          <span className="px-1.5 py-0.5 rounded bg-warn/15 text-warn font-sans">
                             {m.tag}
                           </span>
-                          <span className={m.net_pnl >= 0 ? 'text-[#089981]' : 'text-[#f23645]'}>
+                          <span className={m.net_pnl >= 0 ? 'text-up' : 'text-down'}>
                             {m.trades}t · {formatAccountMoney(m.net_pnl, currency, { signed: true })}
                           </span>
                         </div>
@@ -789,26 +789,26 @@ export const TradingAnalyticsModal: React.FC = () => {
             <div className="space-y-3">
               {/* Filter, Search & Top Pagination Bar */}
               <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-                <div className="flex items-center rounded bg-[#1e222d] border border-[#2a2e39] p-0.5">
+                <div className="flex items-center rounded bg-surface border border-line p-0.5">
                   {(['ALL', 'BUY', 'SELL'] as const).map((s) => (
                     <button
                       key={s}
                       onClick={() => setSideFilter(s)}
                       className={`px-2.5 py-1 rounded cursor-pointer ${
-                        sideFilter === s ? 'bg-[#2962ff] text-white' : 'text-[#787b86]'
+                        sideFilter === s ? 'bg-accent text-white' : 'text-muted'
                       }`}
                     >
                       {s}
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center rounded bg-[#1e222d] border border-[#2a2e39] p-0.5">
+                <div className="flex items-center rounded bg-surface border border-line p-0.5">
                   {(['ALL', 'WIN', 'LOSS'] as const).map((r) => (
                     <button
                       key={r}
                       onClick={() => setResultFilter(r)}
                       className={`px-2.5 py-1 rounded cursor-pointer ${
-                        resultFilter === r ? 'bg-[#2962ff] text-white' : 'text-[#787b86]'
+                        resultFilter === r ? 'bg-accent text-white' : 'text-muted'
                       }`}
                     >
                       {r === 'ALL' ? 'All Results' : r === 'WIN' ? 'Winners' : 'Losers'}
@@ -816,16 +816,16 @@ export const TradingAnalyticsModal: React.FC = () => {
                   ))}
                 </div>
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#787b86] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-muted absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search pair, tag, note..."
-                    className="pl-7 pr-2.5 py-1 w-48 rounded bg-[#1e222d] border border-[#2a2e39] text-[11.5px] text-[#d1d4dc] placeholder-[#787b86] outline-none focus:border-[#2962ff]"
+                    className="pl-7 pr-2.5 py-1 w-48 rounded bg-surface border border-line text-[11.5px] text-fg placeholder-muted outline-none focus:border-accent"
                   />
                 </div>
-                <div className="ml-auto flex items-center gap-2 font-mono-num text-[#787b86]">
+                <div className="ml-auto flex items-center gap-2 font-mono-num text-muted">
                   <span>
                     Showing{' '}
                     {filteredJournalTrades.length === 0
@@ -838,17 +838,17 @@ export const TradingAnalyticsModal: React.FC = () => {
                     <button
                       disabled={safePage <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="px-2 py-0.5 rounded bg-[#1e222d] border border-[#2a2e39] text-[#d1d4dc] disabled:opacity-40 hover:bg-[#2a2e39] cursor-pointer"
+                      className="px-2 py-0.5 rounded bg-surface border border-line text-fg disabled:opacity-40 hover:bg-line cursor-pointer"
                     >
                       &lt; Prev
                     </button>
-                    <span className="px-1.5 text-[#d1d4dc]">
+                    <span className="px-1.5 text-fg">
                       {safePage} / {totalPages}
                     </span>
                     <button
                       disabled={safePage >= totalPages}
                       onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      className="px-2 py-0.5 rounded bg-[#1e222d] border border-[#2a2e39] text-[#d1d4dc] disabled:opacity-40 hover:bg-[#2a2e39] cursor-pointer"
+                      className="px-2 py-0.5 rounded bg-surface border border-line text-fg disabled:opacity-40 hover:bg-line cursor-pointer"
                     >
                       Next &gt;
                     </button>
@@ -857,9 +857,9 @@ export const TradingAnalyticsModal: React.FC = () => {
               </div>
 
               {/* Journal Table (Paginated 50 rows/page + React.memo rows) */}
-              <div className="rounded border border-[#2a2e39] bg-[#1e222d] overflow-x-auto">
+              <div className="rounded border border-line bg-surface overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[11.5px]">
-                  <thead className="bg-[#131722] text-[#787b86] border-b border-[#2a2e39]">
+                  <thead className="bg-panel text-muted border-b border-line">
                     <tr>
                       <th className="py-2 px-2.5">Date / Hold</th>
                       <th className="py-2 px-2">Symbol</th>
@@ -873,10 +873,10 @@ export const TradingAnalyticsModal: React.FC = () => {
                       <th className="py-2 px-2.5 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#2a2e39]/50">
+                  <tbody className="divide-y divide-line/50">
                     {pagedJournalTrades.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="py-10 text-center text-[#787b86]">
+                        <td colSpan={10} className="py-10 text-center text-muted">
                           No closed trades found for this account / filter.
                         </td>
                       </tr>
@@ -899,23 +899,23 @@ export const TradingAnalyticsModal: React.FC = () => {
 
               {/* Bottom Pagination Bar */}
               {totalPages > 1 && (
-                <div className="flex items-center justify-between text-[11.5px] font-mono-num text-[#787b86]">
+                <div className="flex items-center justify-between text-[11.5px] font-mono-num text-muted">
                   <span>Auto-exported to backtests/latest_mt5_journal.md</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       disabled={safePage <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="px-2.5 py-1 rounded bg-[#1e222d] border border-[#2a2e39] text-[#d1d4dc] disabled:opacity-40 hover:bg-[#2a2e39] cursor-pointer"
+                      className="px-2.5 py-1 rounded bg-surface border border-line text-fg disabled:opacity-40 hover:bg-line cursor-pointer"
                     >
                       &lt; Prev
                     </button>
-                    <span className="px-2 text-[#d1d4dc]">
+                    <span className="px-2 text-fg">
                       Page {safePage} of {totalPages}
                     </span>
                     <button
                       disabled={safePage >= totalPages}
                       onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      className="px-2.5 py-1 rounded bg-[#1e222d] border border-[#2a2e39] text-[#d1d4dc] disabled:opacity-40 hover:bg-[#2a2e39] cursor-pointer"
+                      className="px-2.5 py-1 rounded bg-surface border border-line text-fg disabled:opacity-40 hover:bg-line cursor-pointer"
                     >
                       Next &gt;
                     </button>
@@ -929,7 +929,7 @@ export const TradingAnalyticsModal: React.FC = () => {
           {analyticsHubTab === 'calendar' && (
             <div className="space-y-3">
               {/* Month Navigator Header */}
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1e222d] border border-[#2a2e39] rounded px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-surface border border-line rounded px-3 py-2">
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() =>
@@ -939,11 +939,11 @@ export const TradingAnalyticsModal: React.FC = () => {
                           : { year: c.year, month: c.month - 1 }
                       )
                     }
-                    className="p-1 rounded hover:bg-[#2a2e39] text-[#d1d4dc]"
+                    className="p-1 rounded hover:bg-line text-fg"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="text-[14px] font-bold text-white min-w-[140px] text-center">
+                  <span className="text-[14px] font-bold text-strong min-w-[140px] text-center">
                     {monthLabel}
                   </span>
                   <button
@@ -954,7 +954,7 @@ export const TradingAnalyticsModal: React.FC = () => {
                           : { year: c.year, month: c.month + 1 }
                       )
                     }
-                    className="p-1 rounded hover:bg-[#2a2e39] text-[#d1d4dc]"
+                    className="p-1 rounded hover:bg-line text-fg"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -963,7 +963,7 @@ export const TradingAnalyticsModal: React.FC = () => {
                       const n = new Date();
                       setCalMonth({ year: n.getFullYear(), month: n.getMonth() });
                     }}
-                    className="px-2 py-0.5 rounded bg-[#131722] border border-[#2a2e39] text-[11px] text-[#d1d4dc] hover:border-[#2962ff]"
+                    className="px-2 py-0.5 rounded bg-panel border border-line text-[11px] text-fg hover:border-accent"
                   >
                     Today
                   </button>
@@ -971,19 +971,19 @@ export const TradingAnalyticsModal: React.FC = () => {
 
                 <div className="flex items-center gap-4 text-[11.5px] font-mono-num">
                   <div>
-                    <span className="text-[#787b86]">Monthly Net: </span>
+                    <span className="text-muted">Monthly Net: </span>
                     <span
                       className={`font-bold ${
-                        monthSummary.netPnl >= 0 ? 'text-[#089981]' : 'text-[#f23645]'
+                        monthSummary.netPnl >= 0 ? 'text-up' : 'text-down'
                       }`}
                     >
                       {formatAccountMoney(monthSummary.netPnl, currency, { signed: true })}
                     </span>
                   </div>
-                  <div className="hidden sm:block text-[#d1d4dc]">
+                  <div className="hidden sm:block text-fg">
                     Days: {monthSummary.tradingDays} ({monthSummary.winDayPct}% Win Days)
                   </div>
-                  <div className="hidden md:block text-[#787b86]">
+                  <div className="hidden md:block text-muted">
                     Pips: {monthSummary.totalPips >= 0 ? '+' : ''}
                     {monthSummary.totalPips}p
                   </div>
@@ -995,7 +995,7 @@ export const TradingAnalyticsModal: React.FC = () => {
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Weekly'].map((hdr) => (
                   <div
                     key={hdr}
-                    className="text-center py-1 text-[11px] font-semibold uppercase tracking-wider text-[#787b86]"
+                    className="text-center py-1 text-[11px] font-semibold uppercase tracking-wider text-muted"
                   >
                     {hdr}
                   </div>
@@ -1008,7 +1008,7 @@ export const TradingAnalyticsModal: React.FC = () => {
                         return (
                           <div
                             key={`empty_${wk.weekNum}_${idx}`}
-                            className="h-[88px] rounded bg-[#131722]/30 border border-[#2a2e39]/20"
+                            className="h-[88px] rounded bg-panel/30 border border-line/20"
                           />
                         );
                       }
@@ -1023,17 +1023,17 @@ export const TradingAnalyticsModal: React.FC = () => {
                           key={cell.dateStr}
                           onClick={() => setSelectedDate(cell.dateStr)}
                           className={`h-[88px] p-1.5 rounded border flex flex-col justify-between cursor-pointer transition-all ${
-                            isSel ? 'ring-2 ring-[#2962ff]' : ''
+                            isSel ? 'ring-2 ring-accent' : ''
                           } ${
                             hasTrades && isPos
-                              ? 'bg-[#089981]/20 border-[#089981]/50 hover:bg-[#089981]/30'
+                              ? 'bg-up/20 border-up/50 hover:bg-up/30'
                               : hasTrades && isNeg
-                              ? 'bg-[#f23645]/20 border-[#f23645]/50 hover:bg-[#f23645]/30'
-                              : 'bg-[#131722]/70 border-[#2a2e39]/50 hover:border-[#2962ff]/50'
+                              ? 'bg-down/20 border-down/50 hover:bg-down/30'
+                              : 'bg-panel/70 border-line/50 hover:border-accent/50'
                           }`}
                         >
                           <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="font-mono-num text-[#d1d4dc] font-semibold">
+                            <span className="font-mono-num text-fg font-semibold">
                               {cell.dayNum}
                             </span>
                             {stat?.daily_note && <span title="Has daily note">📝</span>}
@@ -1043,12 +1043,12 @@ export const TradingAnalyticsModal: React.FC = () => {
                             <>
                               <div
                                 className={`text-center font-mono-num text-[13px] font-bold ${
-                                  isPos ? 'text-[#089981]' : 'text-[#f23645]'
+                                  isPos ? 'text-up' : 'text-down'
                                 }`}
                               >
                                 {formatAccountMoney(stat!.net_pnl, currency, { signed: true })}
                               </div>
-                              <div className="flex items-center justify-between text-[9.5px] font-mono-num text-[#d1d4dc]/80">
+                              <div className="flex items-center justify-between text-[9.5px] font-mono-num text-fg/80">
                                 <span>
                                   {stat!.trade_count}t ({stat!.net_pips >= 0 ? '+' : ''}
                                   {stat!.net_pips}p)
@@ -1057,31 +1057,31 @@ export const TradingAnalyticsModal: React.FC = () => {
                               </div>
                             </>
                           ) : (
-                            <div className="text-center text-[10px] text-[#787b86]/40">—</div>
+                            <div className="text-center text-[10px] text-muted/40">—</div>
                           )}
                         </div>
                       );
                     })}
 
                     {/* Column 8: Weekly Summary Card */}
-                    <div className="h-[88px] p-1.5 rounded bg-[#1e222d] border border-[#2a2e39] flex flex-col justify-between">
-                      <div className="text-[10px] uppercase tracking-wider text-[#787b86] font-semibold">
+                    <div className="h-[88px] p-1.5 rounded bg-surface border border-line flex flex-col justify-between">
+                      <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">
                         Week {wk.weekNum}
                       </div>
                       <div
                         className={`text-center font-mono-num text-[13px] font-bold ${
                           wk.weekTrades === 0
-                            ? 'text-[#787b86]'
+                            ? 'text-muted'
                             : wk.weekPnl >= 0
-                            ? 'text-[#089981]'
-                            : 'text-[#f23645]'
+                            ? 'text-up'
+                            : 'text-down'
                         }`}
                       >
                         {wk.weekTrades === 0
                           ? formatAccountMoney(0, currency)
                           : formatAccountMoney(wk.weekPnl, currency, { signed: true })}
                       </div>
-                      <div className="text-[9.5px] font-mono-num text-[#787b86] text-center">
+                      <div className="text-[9.5px] font-mono-num text-muted text-center">
                         {wk.weekTrades} trades · {wk.weekPips >= 0 ? '+' : ''}
                         {wk.weekPips}p
                       </div>
@@ -1092,36 +1092,36 @@ export const TradingAnalyticsModal: React.FC = () => {
 
               {/* Day Drilldown Drawer */}
               {selectedDate && (
-                <div className="p-3.5 rounded bg-[#1e222d] border border-[#2962ff]/50 grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="p-3.5 rounded bg-surface border border-accent/50 grid grid-cols-1 lg:grid-cols-12 gap-3">
                   <div className="lg:col-span-7 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[12.5px] font-semibold text-white">
+                      <span className="text-[12.5px] font-semibold text-strong">
                         Trades on {selectedDate} ({data?.calendar_days[selectedDate]?.trade_count || 0})
                       </span>
                       <button
                         onClick={() => setSelectedDate(null)}
-                        className="text-[#787b86] hover:text-white"
+                        className="text-muted hover:text-strong"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <div className="max-h-36 overflow-y-auto divide-y divide-[#2a2e39]/50 text-[11.5px] font-mono-num">
+                    <div className="max-h-36 overflow-y-auto divide-y divide-line/50 text-[11.5px] font-mono-num">
                       {(data?.calendar_days[selectedDate]?.trades || []).length === 0 ? (
-                        <div className="py-4 text-[#787b86] font-sans">No trades closed on this date.</div>
+                        <div className="py-4 text-muted font-sans">No trades closed on this date.</div>
                       ) : (
                         data!.calendar_days[selectedDate].trades.map((tr) => (
                           <div key={tr.trade_key} className="py-1.5 flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span className="font-sans font-semibold text-[#d1d4dc]">{tr.symbol}</span>
+                              <span className="font-sans font-semibold text-fg">{tr.symbol}</span>
                               <span
                                 className={
-                                  tr.side === 'BUY' ? 'text-[#089981]' : 'text-[#f23645]'
+                                  tr.side === 'BUY' ? 'text-up' : 'text-down'
                                 }
                               >
                                 {tr.side} {tr.volume}
                               </span>
                               {tr.setup_tag && (
-                                <span className="px-1.5 py-0.5 rounded bg-[#2962ff]/15 text-[#2962ff] text-[10px] font-sans">
+                                <span className="px-1.5 py-0.5 rounded bg-accent/15 text-accent text-[10px] font-sans">
                                   {tr.setup_tag}
                                 </span>
                               )}
@@ -1129,14 +1129,14 @@ export const TradingAnalyticsModal: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <span
                                 className={
-                                  tr.net_pnl >= 0 ? 'text-[#089981] font-bold' : 'text-[#f23645] font-bold'
+                                  tr.net_pnl >= 0 ? 'text-up font-bold' : 'text-down font-bold'
                                 }
                               >
                                 {formatAccountMoney(tr.net_pnl, currency, { signed: true })}
                               </span>
                               <button
                                 onClick={() => handleViewOnChart(tr)}
-                                className="px-1.5 py-0.5 rounded bg-[#2962ff]/15 text-[#2962ff] hover:bg-[#2962ff] hover:text-white text-[10px] font-sans"
+                                className="px-1.5 py-0.5 rounded bg-accent/15 text-accent hover:bg-accent hover:text-white text-[10px] font-sans"
                               >
                                 Chart
                               </button>
@@ -1148,15 +1148,15 @@ export const TradingAnalyticsModal: React.FC = () => {
                   </div>
 
                   {/* Daily Reflection Note */}
-                  <div className="lg:col-span-5 space-y-2 border-t lg:border-t-0 lg:border-l border-[#2a2e39] pt-2 lg:pt-0 lg:pl-3">
+                  <div className="lg:col-span-5 space-y-2 border-t lg:border-t-0 lg:border-l border-line pt-2 lg:pt-0 lg:pl-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-semibold text-[#d1d4dc]">
+                      <span className="text-[12px] font-semibold text-fg">
                         Daily Reflection Note
                       </span>
                       <select
                         value={dailyMoodDraft}
                         onChange={(e) => setDailyMoodDraft(e.target.value)}
-                        className="px-2 py-0.5 rounded bg-[#131722] border border-[#2a2e39] text-[11px] text-[#d1d4dc]"
+                        className="px-2 py-0.5 rounded bg-panel border border-line text-[11px] text-fg"
                       >
                         <option value="Disciplined">Disciplined</option>
                         <option value="Neutral">Neutral</option>
@@ -1170,11 +1170,11 @@ export const TradingAnalyticsModal: React.FC = () => {
                       value={dailyNoteDraft}
                       onChange={(e) => setDailyNoteDraft(e.target.value)}
                       placeholder="What went well today? What should be improved tomorrow?"
-                      className="w-full p-2 rounded bg-[#131722] border border-[#2a2e39] text-[12px] text-white outline-none focus:border-[#2962ff]"
+                      className="w-full p-2 rounded bg-panel border border-line text-[12px] text-strong outline-none focus:border-accent"
                     />
                     <button
                       onClick={handleSaveDailyNote}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#089981] hover:bg-[#07826e] text-white text-[11.5px] font-semibold"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-up hover:bg-up-hover text-white text-[11.5px] font-semibold"
                     >
                       <Save className="w-3.5 h-3.5" />
                       Save Daily Note

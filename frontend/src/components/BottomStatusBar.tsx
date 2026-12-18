@@ -78,25 +78,25 @@ export const BottomStatusBar: React.FC = () => {
   };
 
   return (
-    <footer className="h-[28px] bg-[#1e222d] border-t border-[#2a2e39] px-3 flex items-center justify-between text-[11px] shrink-0 z-20">
+    <footer className="h-[28px] bg-surface border-t border-line px-3 flex items-center justify-between text-[11px] shrink-0 z-20">
       {/* Left: Quick Date Ranges + Deep History Loader */}
       <div className="flex items-center gap-1">
         {RANGES.map((r) => (
           <button
             key={r.label}
             onClick={() => handleRangeClick(r.seconds)}
-            className="px-2 h-[22px] rounded text-[#d1d4dc] hover:bg-[#2a2e39] transition-colors"
+            className="px-2 h-[22px] rounded text-fg hover:bg-line transition-colors"
           >
             {r.label}
           </button>
         ))}
 
-        <div className="w-[1px] h-3.5 bg-[#2a2e39] mx-1" />
+        <div className="w-[1px] h-3.5 bg-line mx-1" />
 
         <button
           onClick={() => bridge.loadMoreDeepHistory?.(5000)}
           title="Load 5,000 deeper historical bars from MT5"
-          className="flex items-center gap-1 px-2 h-[22px] rounded text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39] transition-colors"
+          className="flex items-center gap-1 px-2 h-[22px] rounded text-muted hover:text-fg hover:bg-line transition-colors"
         >
           <History className="w-3 h-3" />
           <span className="hidden sm:inline">+5k History</span>
@@ -106,28 +106,28 @@ export const BottomStatusBar: React.FC = () => {
           <button
             onClick={() => setJumpOpen((v) => !v)}
             title="Jump to Historical Date"
-            className="flex items-center gap-1 px-2 h-[22px] rounded text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39] transition-colors"
+            className="flex items-center gap-1 px-2 h-[22px] rounded text-muted hover:text-fg hover:bg-line transition-colors"
           >
             <Calendar className="w-3 h-3" />
             <span className="hidden md:inline">Go to</span>
           </button>
           {jumpOpen && (
-            <div className="absolute left-0 bottom-[30px] p-2.5 w-56 bg-[#1e222d] border border-[#2a2e39] rounded shadow-tv z-50 space-y-2">
-              <div className="text-[10.5px] uppercase tracking-wider text-[#787b86]">
+            <div className="absolute left-0 bottom-[30px] p-2.5 w-56 bg-surface border border-line rounded shadow-tv z-50 space-y-2">
+              <div className="text-[10.5px] uppercase tracking-wider text-muted">
                 Jump to Date (MT5 Deep History)
               </div>
               <input
                 type="date"
                 value={jumpDate}
                 onChange={(e) => setJumpDate(e.target.value)}
-                className="w-full px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[12px] text-white outline-none"
+                className="w-full px-2 py-1 rounded bg-panel border border-line text-[12px] text-strong outline-none"
               />
               <button
                 onClick={() => {
                   bridge.jumpToDate?.(jumpDate);
                   setJumpOpen(false);
                 }}
-                className="w-full py-1 rounded bg-[#2962ff] hover:bg-[#1e53e5] text-white text-[11.5px] font-medium"
+                className="w-full py-1 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium"
               >
                 Load &amp; Jump
               </button>
@@ -136,7 +136,7 @@ export const BottomStatusBar: React.FC = () => {
         </div>
       </div>
 
-      {/* Right: News Quick Toggle + TradingView Timezone Picker + Scale Toggles */}
+      {/* Right: News Quick Toggle + Timezone Picker + Scale Toggles */}
       <div className="flex items-center gap-2">
         {(() => {
           const newsEnabled = chartSettings.showChartNews !== false;
@@ -161,27 +161,27 @@ export const BottomStatusBar: React.FC = () => {
               title="Toggle Economic Events on Chart (Right-click for News Settings)"
               className={`flex items-center gap-1 px-2 h-[22px] rounded transition-colors cursor-pointer ${
                 newsEnabled
-                  ? 'text-[#d1d4dc] bg-[#2962ff]/12 hover:bg-[#2962ff]/20'
-                  : 'text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39]'
+                  ? 'text-fg bg-accent/12 hover:bg-accent/20'
+                  : 'text-muted hover:text-fg hover:bg-line'
               }`}
             >
-              <Newspaper className="w-3 h-3 text-[#2962ff]" />
+              <Newspaper className="w-3 h-3 text-accent" />
               {newsEnabled && upcoming ? (
                 <span className="flex items-center gap-1 text-[10.5px]">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       upcoming.impact === 'high'
-                        ? 'bg-[#f23645]'
+                        ? 'bg-down'
                         : upcoming.impact === 'medium'
-                        ? 'bg-[#f59e0b]'
-                        : 'bg-[#eab308]'
+                        ? 'bg-warn'
+                        : 'bg-yellow-500'
                     }`}
                   />
                   <span className="font-semibold">{upcoming.country}</span>
-                  <span className="hidden xl:inline truncate max-w-[90px] text-[#9598a1]">
+                  <span className="hidden xl:inline truncate max-w-[90px] text-soft">
                     {upcoming.title}
                   </span>
-                  <span className="font-mono-num text-[#f59e0b]">{cdText}</span>
+                  <span className="font-mono-num text-warn">{cdText}</span>
                 </span>
               ) : (
                 <span className="text-[10.5px]">Events</span>
@@ -190,21 +190,21 @@ export const BottomStatusBar: React.FC = () => {
           );
         })()}
 
-        <div className="w-[1px] h-3.5 bg-[#2a2e39]" />
+        <div className="w-[1px] h-3.5 bg-line" />
 
         <div className="relative" ref={tzRef}>
           <button
             onClick={() => setTzOpen((v) => !v)}
             title="Select Chart & Clock Timezone"
-            className="flex items-center gap-1.5 px-2 h-[22px] rounded font-mono-num text-[#d1d4dc] hover:bg-[#2a2e39] transition-colors"
+            className="flex items-center gap-1.5 px-2 h-[22px] rounded font-mono-num text-fg hover:bg-line transition-colors"
           >
-            <Clock className="w-3 h-3 text-[#787b86]" />
+            <Clock className="w-3 h-3 text-muted" />
             <span>{clock}</span>
           </button>
 
           {tzOpen && (
-            <div className="absolute right-0 bottom-[30px] w-64 bg-[#1e222d] border border-[#2a2e39] rounded shadow-tv py-1 z-50 max-h-72 overflow-y-auto">
-              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#787b86] border-b border-[#2a2e39]">
+            <div className="absolute right-0 bottom-[30px] w-64 bg-surface border border-line rounded shadow-tv py-1 z-50 max-h-72 overflow-y-auto">
+              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-muted border-b border-line">
                 Timezone (X-Axis & Clock)
               </div>
               {TIMEZONE_OPTIONS.map((opt) => {
@@ -216,12 +216,12 @@ export const BottomStatusBar: React.FC = () => {
                       setTimezone(opt.id);
                       setTzOpen(false);
                     }}
-                    className={`w-full text-left px-3 py-1.5 text-[11.5px] flex items-center justify-between hover:bg-[#2a2e39] ${
-                      active ? 'text-[#2962ff] bg-[#2962ff]/10 font-medium' : 'text-[#d1d4dc]'
+                    className={`w-full text-left px-3 py-1.5 text-[11.5px] flex items-center justify-between hover:bg-line ${
+                      active ? 'text-accent bg-accent/10 font-medium' : 'text-fg'
                     }`}
                   >
                     <span>{opt.label}</span>
-                    {active && <Check className="w-3.5 h-3.5 text-[#2962ff]" />}
+                    {active && <Check className="w-3.5 h-3.5 text-accent" />}
                   </button>
                 );
               })}
@@ -229,13 +229,13 @@ export const BottomStatusBar: React.FC = () => {
           )}
         </div>
 
-        <div className="w-[1px] h-3.5 bg-[#2a2e39]" />
+        <div className="w-[1px] h-3.5 bg-line" />
 
         {Math.abs((chartSettings.uiScale || 1) - 1) > 0.01 && (
           <button
             onClick={() => setChartSettingsModalOpen(true)}
             title="Active UI Scale (click to adjust in Chart Settings)"
-            className="px-1.5 h-[22px] rounded font-mono-num text-[10.5px] text-[#2962ff] bg-[#2962ff]/15 hover:bg-[#2962ff]/25 transition-colors"
+            className="px-1.5 h-[22px] rounded font-mono-num text-[10.5px] text-accent bg-accent/15 hover:bg-accent/25 transition-colors"
           >
             {Math.round((chartSettings.uiScale || 1) * 100)}%
           </button>
@@ -245,7 +245,7 @@ export const BottomStatusBar: React.FC = () => {
           onClick={toggleLogScale}
           title="Toggle Logarithmic Scale"
           className={`px-1.5 h-[22px] rounded font-medium transition-colors ${
-            logScale ? 'text-[#2962ff] bg-[#2962ff]/15' : 'text-[#787b86] hover:text-[#d1d4dc]'
+            logScale ? 'text-accent bg-accent/15' : 'text-muted hover:text-fg'
           }`}
         >
           log
@@ -257,7 +257,7 @@ export const BottomStatusBar: React.FC = () => {
           }}
           title="Auto Fits Data to Screen (Turn off for Free Move)"
           className={`px-1.5 h-[22px] rounded font-medium transition-colors cursor-pointer ${
-            autoScale ? 'text-[#2962ff] bg-[#2962ff]/15' : 'text-[#787b86] hover:text-[#d1d4dc]'
+            autoScale ? 'text-accent bg-accent/15' : 'text-muted hover:text-fg'
           }`}
         >
           auto

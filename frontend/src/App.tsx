@@ -217,8 +217,8 @@ export function App() {
   }, [setSymbolModalOpen, toggleChartFullscreen, setChartFullscreen]);
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#131722] text-[#d1d4dc] overflow-hidden relative">
-      {/* TradingView Desktop Workspace Tabs Bar (34px) */}
+    <div className="w-screen h-screen flex flex-col bg-panel text-fg overflow-hidden relative">
+      {/* Desktop Workspace Tabs Bar (34px) */}
       {!isChartFullscreen && (
         <div className="ui-scaled shrink-0">
           <WorkspaceTabsBar />
@@ -269,7 +269,7 @@ export function App() {
         <div
           ref={fsSnapshotRef}
           data-no-marquee="true"
-          className="fixed top-2.5 right-3 z-[65] flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#1e222d]/85 hover:bg-[#1e222d] border border-[#363a45] shadow-xl backdrop-blur-sm opacity-75 hover:opacity-100 transition-opacity"
+          className="fixed top-2.5 right-3 z-[65] flex items-center gap-1.5 px-2 py-1 rounded-md bg-surface/85 hover:bg-surface border border-line-strong shadow-xl backdrop-blur-sm opacity-75 hover:opacity-100 transition-opacity"
         >
           <div className="relative">
             <button
@@ -278,8 +278,8 @@ export function App() {
               title="Take a snapshot"
               className={`flex items-center gap-1.5 px-2 py-1 rounded text-[11.5px] font-medium transition-colors cursor-pointer ${
                 fsSnapshotOpen
-                  ? 'bg-[#2962ff] text-white'
-                  : 'text-[#d1d4dc] hover:bg-[#2a2e39]'
+                  ? 'bg-accent text-white'
+                  : 'text-fg hover:bg-line'
               }`}
             >
               <Camera className="w-3.5 h-3.5" />
@@ -289,12 +289,12 @@ export function App() {
               <SnapshotMenuDropdown onClose={() => setFsSnapshotOpen(false)} />
             )}
           </div>
-          <div className="w-[1px] h-4 bg-[#2a2e39]" />
+          <div className="w-[1px] h-4 bg-line" />
           <button
             type="button"
             onClick={() => setChartFullscreen(false)}
             title="Exit Fullscreen (Esc / Shift + F)"
-            className="flex items-center gap-1.5 px-2 py-1 rounded text-[11.5px] font-medium text-[#d1d4dc] hover:bg-[#2a2e39] hover:text-white transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-2 py-1 rounded text-[11.5px] font-medium text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
           >
             <Minimize className="w-3.5 h-3.5" />
             <span>Exit Fullscreen</span>
@@ -317,38 +317,38 @@ export function App() {
         <DrawingSettingsModal />
       </div>
 
-      {/* Persistent TradingView-style Alert Triggered Popup (stays until user clicks OK / Re-arm) */}
+      {/* Persistent Alert Triggered Popup (stays until user clicks OK / Re-arm) */}
       {triggeredAlertNotice && (
-        <div className="fixed top-14 right-5 z-[60] w-[320px] rounded-md bg-[#1e222d] border-2 border-[#f59e0b] shadow-tv overflow-hidden text-[12px]">
-          <div className="flex items-center justify-between px-3 py-2 bg-[#f59e0b]/15 border-b border-[#f59e0b]/40">
-            <div className="flex items-center gap-2 text-[#f59e0b] font-bold">
+        <div className="fixed top-14 right-5 z-[60] w-[320px] rounded-md bg-surface border-2 border-warn shadow-tv overflow-hidden text-[12px]">
+          <div className="flex items-center justify-between px-3 py-2 bg-warn/15 border-b border-warn/40">
+            <div className="flex items-center gap-2 text-warn font-bold">
               <Bell className="w-4 h-4 animate-bounce" />
               <span>Alert Triggered!</span>
             </div>
             <button
               onClick={dismissTriggeredAlert}
-              className="p-0.5 rounded text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39] cursor-pointer"
+              className="p-0.5 rounded text-muted hover:text-fg hover:bg-line cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
           <div className="p-3 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-[14px] text-white">
+              <span className="font-bold text-[14px] text-strong">
                 {triggeredAlertNotice.alert.symbol}
               </span>
-              <span className="font-mono-num text-[13px] font-bold text-[#f59e0b]">
+              <span className="font-mono-num text-[13px] font-bold text-warn">
                 @ {triggeredAlertNotice.alert.price}
               </span>
             </div>
-            <div className="flex items-center justify-between text-[11px] text-[#787b86]">
+            <div className="flex items-center justify-between text-[11px] text-muted">
               <span>Condition: {triggeredAlertNotice.alert.condition.replace('_', ' ')}</span>
               <span>
                 {new Date(triggeredAlertNotice.triggeredAt).toLocaleTimeString()}
               </span>
             </div>
             {triggeredAlertNotice.alert.note && (
-              <div className="px-2 py-1.5 rounded bg-[#131722] border border-[#2a2e39] text-[#d1d4dc] text-[11.5px]">
+              <div className="px-2 py-1.5 rounded bg-panel border border-line text-fg text-[11.5px]">
                 {triggeredAlertNotice.alert.note}
               </div>
             )}
@@ -356,21 +356,21 @@ export function App() {
               <button
                 onClick={() => playAlertSound()}
                 title="Replay Alert Sound"
-                className="px-2.5 h-7 rounded bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] text-[#d1d4dc] flex items-center gap-1 text-[11px] cursor-pointer"
+                className="px-2.5 h-7 rounded bg-panel hover:bg-line border border-line text-fg flex items-center gap-1 text-[11px] cursor-pointer"
               >
-                <Volume2 className="w-3.5 h-3.5 text-[#f59e0b]" />
+                <Volume2 className="w-3.5 h-3.5 text-warn" />
                 <span>Sound</span>
               </button>
               <button
                 onClick={() => rearmAlert(triggeredAlertNotice.alert.id)}
-                className="flex-1 h-7 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[#d1d4dc] flex items-center justify-center gap-1 text-[11px] font-medium cursor-pointer"
+                className="flex-1 h-7 rounded bg-line hover:bg-line-strong text-fg flex items-center justify-center gap-1 text-[11px] font-medium cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Re-arm</span>
               </button>
               <button
                 onClick={dismissTriggeredAlert}
-                className="flex-1 h-7 rounded bg-[#f59e0b] hover:bg-[#d97706] text-[#131722] font-bold text-[11.5px] cursor-pointer"
+                className="flex-1 h-7 rounded bg-warn hover:bg-warn-hover text-panel font-bold text-[11.5px] cursor-pointer"
               >
                 OK
               </button>
@@ -384,25 +384,25 @@ export function App() {
         <div
           className={`fixed bottom-10 right-5 z-50 flex items-center gap-2.5 px-3.5 py-2.5 rounded-md border shadow-tv max-w-md text-[12px] ${
             toastMessage.type === 'success'
-              ? 'bg-[#1e222d] border-[#089981] text-[#d1d4dc]'
+              ? 'bg-surface border-up text-fg'
               : toastMessage.type === 'error'
-              ? 'bg-[#1e222d] border-[#f23645] text-[#d1d4dc]'
-              : 'bg-[#1e222d] border-[#2962ff] text-[#d1d4dc]'
+              ? 'bg-surface border-down text-fg'
+              : 'bg-surface border-accent text-fg'
           }`}
         >
           {toastMessage.type === 'success' && (
-            <CheckCircle2 className="w-4 h-4 text-[#089981] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-up shrink-0" />
           )}
           {toastMessage.type === 'error' && (
-            <AlertCircle className="w-4 h-4 text-[#f23645] shrink-0" />
+            <AlertCircle className="w-4 h-4 text-down shrink-0" />
           )}
           {toastMessage.type === 'info' && (
-            <Info className="w-4 h-4 text-[#2962ff] shrink-0" />
+            <Info className="w-4 h-4 text-accent shrink-0" />
           )}
           <span className="leading-snug">{toastMessage.message}</span>
           <button
             onClick={clearToast}
-            className="text-[#787b86] hover:text-[#d1d4dc] ml-1 shrink-0"
+            className="text-muted hover:text-fg ml-1 shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Search, X, Plus, Check, Database, Clock } from 'lucide-react';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
-import { parseTradingViewInterval, SymbolInfo } from '../types/chart';
+import { parseInterval, SymbolInfo } from '../types/chart';
 
 const CATEGORIES = [
   'All', 'Forex', 'Metals', 'Oil & Gas', 'Commodities', 'Indices', 'Stocks', 'ETFs', 'Futures', 'Crypto', 'Other',
@@ -52,7 +52,7 @@ export const SymbolSearchModal: React.FC = () => {
   // Combo Syntax: "XAUUSD 45m" or "EURUSD 2h"
   const parts = search.trim().split(/\s+/);
   const symbolQuery = parts[0] || '';
-  const comboInterval = parts.length >= 2 ? parseTradingViewInterval(parts[1]) : null;
+  const comboInterval = parts.length >= 2 ? parseInterval(parts[1]) : null;
 
   useEffect(() => {
     if (!symbolModalOpen) return;
@@ -123,30 +123,30 @@ export const SymbolSearchModal: React.FC = () => {
       onClick={() => setSymbolModalOpen(false)}
     >
       <div
-        className="w-full max-w-[640px] bg-[#1e222d] border border-[#2a2e39] rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[75vh]"
+        className="w-full max-w-[640px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[75vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#2a2e39] flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-[#d1d4dc]">Symbol Search (MT5)</h2>
+            <h2 className="text-[15px] font-semibold text-fg">Symbol Search (MT5)</h2>
             {comboInterval && (
-              <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-[#2962ff]/20 text-[#2962ff] text-[11px] font-semibold">
+              <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-accent/20 text-accent text-[11px] font-semibold">
                 <Clock className="w-3 h-3" />+ Switch to {comboInterval.tf}
               </span>
             )}
           </div>
           <button
             onClick={() => setSymbolModalOpen(false)}
-            className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]"
+            className="p-1 rounded text-muted hover:bg-line hover:text-fg"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Search Input */}
-        <div className="px-4 py-2.5 border-b border-[#2a2e39] flex items-center gap-2 bg-[#131722]/60">
-          <Search className="w-4 h-4 text-[#787b86]" />
+        <div className="px-4 py-2.5 border-b border-line flex items-center gap-2 bg-panel/60">
+          <Search className="w-4 h-4 text-muted" />
           <input
             ref={inputRef}
             autoFocus
@@ -154,25 +154,25 @@ export const SymbolSearchModal: React.FC = () => {
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Search symbol or combo (e.g. XAUUSD, EURUSD 45m, GBPUSD 2h)..."
-            className="flex-1 bg-transparent text-[#d1d4dc] placeholder-[#787b86] outline-none text-[13px]"
+            className="flex-1 bg-transparent text-fg placeholder-muted outline-none text-[13px]"
           />
           {search && (
-            <button onClick={() => setSearch('')} className="text-[#787b86] hover:text-[#d1d4dc]">
+            <button onClick={() => setSearch('')} className="text-muted hover:text-fg">
               <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="px-4 py-2 border-b border-[#2a2e39] flex items-center gap-1.5 overflow-x-auto">
+        <div className="px-4 py-2 border-b border-line flex items-center gap-1.5 overflow-x-auto">
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
               onClick={() => setCategory(cat)}
               className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium transition-colors ${
                 category === cat
-                  ? 'bg-[#2962ff] text-white'
-                  : 'bg-[#131722] text-[#787b86] hover:text-[#d1d4dc] hover:bg-[#2a2e39]'
+                  ? 'bg-accent text-white'
+                  : 'bg-panel text-muted hover:text-fg hover:bg-line'
               }`}
             >
               {cat}
@@ -181,13 +181,13 @@ export const SymbolSearchModal: React.FC = () => {
         </div>
 
         {/* Results List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-[#2a2e39]/40 min-h-[280px]">
+        <div className="flex-1 overflow-y-auto divide-y divide-line/40 min-h-[280px]">
           {loading ? (
-            <div className="py-12 text-center text-[#787b86] text-[12px]">
+            <div className="py-12 text-center text-muted text-[12px]">
               Loading MT5 symbols...
             </div>
           ) : symbols.length === 0 ? (
-            <div className="py-12 text-center text-[#787b86] text-[12px]">
+            <div className="py-12 text-center text-muted text-[12px]">
               No matching symbols found.
             </div>
           ) : (
@@ -200,14 +200,14 @@ export const SymbolSearchModal: React.FC = () => {
                   onMouseEnter={() => setHighlightIdx(idx)}
                   onClick={() => commitSelection(s)}
                   className={`px-4 py-2.5 flex items-center justify-between cursor-pointer transition-colors ${
-                    isHighlighted ? 'bg-[#2962ff]/15' : 'hover:bg-[#2a2e39]/60'
+                    isHighlighted ? 'bg-accent/15' : 'hover:bg-line/60'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="font-semibold text-[13px] text-[#d1d4dc] w-28 shrink-0">
+                    <span className="font-semibold text-[13px] text-fg w-28 shrink-0">
                       {s.symbol}
                     </span>
-                    <span className="text-[12px] text-[#787b86] truncate">
+                    <span className="text-[12px] text-muted truncate">
                       {s.description}
                     </span>
                   </div>
@@ -216,13 +216,13 @@ export const SymbolSearchModal: React.FC = () => {
                     {(s.cached_bars ?? 0) > 0 && (
                       <span
                         title="Cached in DuckDB"
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#089981]/15 text-[#089981] text-[10px] font-mono-num"
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-up/15 text-up text-[10px] font-mono-num"
                       >
                         <Database className="w-2.5 h-2.5" />
                         {s.cached_bars?.toLocaleString()}
                       </span>
                     )}
-                    <span className="px-1.5 py-0.5 rounded bg-[#131722] text-[#787b86] text-[10px]">
+                    <span className="px-1.5 py-0.5 rounded bg-panel text-muted text-[10px]">
                       {s.category}
                     </span>
                     <button
@@ -233,8 +233,8 @@ export const SymbolSearchModal: React.FC = () => {
                       title={inWatchlist ? 'In Watchlist' : 'Add to Watchlist'}
                       className={`p-1 rounded transition-colors ${
                         inWatchlist
-                          ? 'text-[#089981]'
-                          : 'text-[#787b86] hover:bg-[#2a2e39] hover:text-[#d1d4dc]'
+                          ? 'text-up'
+                          : 'text-muted hover:bg-line hover:text-fg'
                       }`}
                     >
                       {inWatchlist ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -248,7 +248,7 @@ export const SymbolSearchModal: React.FC = () => {
             <button
               type="button"
               onClick={loadMore}
-              className="w-full py-2 text-[12px] font-medium text-[#2962ff] hover:bg-[#2a2e39]/60"
+              className="w-full py-2 text-[12px] font-medium text-accent hover:bg-line/60"
             >
               Load more
             </button>

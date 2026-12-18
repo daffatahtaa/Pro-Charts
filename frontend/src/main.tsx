@@ -1,12 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
+import { applyTheme, readTheme, settleTheme } from './services/theme';
 import { loadUserState, startUserStateSync } from './services/userState';
+
+applyTheme(readTheme()); // first paint; the saved state may still change the theme
 
 // Stored UI state must be in localStorage before the store and editors read it, so the app's
 // modules are imported only afterwards.
 async function start() {
   const synced = await loadUserState().catch(() => false);
+  settleTheme();
   const [{ default: App }, { registerCustomOverlays }, pine, { useChartStore }] = await Promise.all([
     import('./App'),
     import('./overlays'),

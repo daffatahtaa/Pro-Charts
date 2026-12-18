@@ -1,3 +1,4 @@
+import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Chart } from 'klinecharts';
 import { Calendar, Clock, ExternalLink, Newspaper, Zap } from 'lucide-react';
@@ -31,9 +32,9 @@ const IMPACT_RANK: Record<NewsImpactLevel, number> = {
 };
 
 const IMPACT_COLORS: Record<NewsImpactLevel, { bg: string; border: string; text: string; label: string }> = {
-  high: { bg: '#f23645', border: '#f23645', text: '#ffffff', label: 'High' },
-  medium: { bg: '#f59e0b', border: '#f59e0b', text: '#131722', label: 'Med' },
-  low: { bg: '#eab308', border: '#eab308', text: '#131722', label: 'Low' },
+  high: { bg: COLORS.down, border: COLORS.down, text: COLORS.white, label: 'High' },
+  medium: { bg: COLORS.warn, border: COLORS.warn, text: COLORS.ink, label: 'Med' },
+  low: { bg: COLORS.yellow, border: COLORS.yellow, text: COLORS.ink, label: 'Low' },
 };
 
 function formatCountdownShort(diffMs: number): string {
@@ -308,8 +309,8 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
               left: `${cl.x}px`,
               bottom: `${xAxisHeight + 5}px`,
               borderColor: theme.border,
-              backgroundColor: isSelected ? theme.bg : '#1e222d',
-              color: isSelected ? theme.text : '#d1d4dc',
+              backgroundColor: isSelected ? theme.bg : 'rgb(var(--c-surface))',
+              color: isSelected ? theme.text : 'rgb(var(--c-fg))',
             }}
             title={`${cl.events.length} event(s) — click to inspect`}
             className="absolute -translate-x-1/2 pointer-events-auto flex items-center justify-center w-[22px] h-[22px] rounded-full border-[1.5px] shadow-tv transition-transform hover:scale-110 cursor-pointer"
@@ -355,24 +356,24 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
             style={{
               right: `${yAxisWidth + 8}px`,
               bottom: `${xAxisHeight + 5}px`,
-              borderColor: isSelected ? theme.border : '#363a45',
+              borderColor: isSelected ? theme.border : 'rgb(var(--c-line-strong))',
             }}
-            className="absolute pointer-events-auto flex items-center gap-1.5 px-2 h-[22px] rounded-full bg-[#1e222d]/95 hover:bg-[#2a2e39] border text-[10px] text-[#d1d4dc] shadow-tv cursor-pointer"
+            className="absolute pointer-events-auto flex items-center gap-1.5 px-2 h-[22px] rounded-full bg-surface/95 hover:bg-line border text-[10px] text-fg shadow-tv cursor-pointer"
           >
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: theme.bg }}
             />
-            <span className="font-semibold text-white">{first.country}</span>
-            <span className="truncate max-w-[110px] text-[#9598a1]">{first.title}</span>
-            <span className="font-mono-num text-[#f59e0b]">
+            <span className="font-semibold text-strong">{first.country}</span>
+            <span className="truncate max-w-[110px] text-soft">{first.title}</span>
+            <span className="font-mono-num text-warn">
               {formatCountdownShort(first.event_time_ms - refNowMs)}
             </span>
           </button>
         );
       })()}
 
-      {/* TradingView-style Event Detail Popover */}
+      {/* Event Detail Popover */}
       {activeCluster && (
         <div
           onMouseEnter={() => setHoveredClusterKey(activeCluster.key)}
@@ -384,11 +385,11 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
             bottom: `${xAxisHeight + 34}px`,
             width: `${popoverWidth}px`,
           }}
-          className="absolute max-h-[260px] overflow-y-auto pointer-events-auto rounded-md bg-[#1e222d] border border-[#363a45] shadow-2xl p-2.5 text-[11.5px] text-[#d1d4dc] z-30 space-y-2"
+          className="absolute max-h-[260px] overflow-y-auto pointer-events-auto rounded-md bg-surface border border-line-strong shadow-2xl p-2.5 text-[11.5px] text-fg z-30 space-y-2"
         >
-          <div className="flex items-center justify-between border-b border-[#2a2e39] pb-1.5">
-            <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#787b86]">
-              <Calendar className="w-3.5 h-3.5 text-[#2962ff]" />
+          <div className="flex items-center justify-between border-b border-line pb-1.5">
+            <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+              <Calendar className="w-3.5 h-3.5 text-accent" />
               <span>
                 {activeCluster.isUpcomingPill
                   ? `Upcoming Events (${activeCluster.events.length})`
@@ -399,7 +400,7 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => setPinnedClusterKey(null)}
-                className="text-[10px] text-[#787b86] hover:text-white cursor-pointer"
+                className="text-[10px] text-muted hover:text-strong cursor-pointer"
               >
                 Close
               </button>
@@ -415,16 +416,16 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
             const actualColor =
               actNum !== null && fcNum !== null
                 ? actNum > fcNum
-                  ? 'text-[#089981]'
+                  ? 'text-up'
                   : actNum < fcNum
-                  ? 'text-[#f23645]'
-                  : 'text-white'
-                : 'text-white';
+                  ? 'text-down'
+                  : 'text-strong'
+                : 'text-strong';
 
             return (
               <div
                 key={ev.id}
-                className="p-2 rounded bg-[#131722]/75 border border-[#2a2e39] space-y-1.5"
+                className="p-2 rounded bg-panel/75 border border-line space-y-1.5"
               >
                 <div className="flex items-start justify-between gap-1.5">
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -434,7 +435,7 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
                     >
                       {ev.country}
                     </span>
-                    <span className="font-semibold text-white leading-tight truncate">
+                    <span className="font-semibold text-strong leading-tight truncate">
                       {ev.title}
                     </span>
                   </div>
@@ -446,11 +447,11 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-[10px] text-[#787b86]">
+                <div className="flex items-center justify-between text-[10px] text-muted">
                   <span className="flex items-center gap-1 font-mono-num">
                     <Clock className="w-3 h-3" />
                     {formatEventTime(ev.event_time_ms, timezone)} ·{' '}
-                    <span className={ev.event_time_ms >= refNowMs ? 'text-[#f59e0b]' : ''}>
+                    <span className={ev.event_time_ms >= refNowMs ? 'text-warn' : ''}>
                       {formatCountdownShort(ev.event_time_ms - refNowMs)}
                     </span>
                   </span>
@@ -459,7 +460,7 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
                       href={ev.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[#2962ff] hover:underline flex items-center gap-0.5"
+                      className="text-accent hover:underline flex items-center gap-0.5"
                     >
                       <span>Source</span>
                       <ExternalLink className="w-2.5 h-2.5" />
@@ -468,30 +469,30 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
                 </div>
 
                 {ev.category === 'calendar' && (
-                  <div className="grid grid-cols-3 gap-1 pt-1 border-t border-[#2a2e39]/60 font-mono-num text-[10.5px]">
+                  <div className="grid grid-cols-3 gap-1 pt-1 border-t border-line/60 font-mono-num text-[10.5px]">
                     <div>
-                      <div className="text-[9px] text-[#787b86] font-sans">Actual</div>
+                      <div className="text-[9px] text-muted font-sans">Actual</div>
                       <div className={`font-semibold ${actualColor}`}>
                         {actualDisplay}
                         {isMaskedForReplay && (
-                          <span className="ml-1 text-[8.5px] font-sans text-[#f59e0b]">(Replay)</span>
+                          <span className="ml-1 text-[8.5px] font-sans text-warn">(Replay)</span>
                         )}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[9px] text-[#787b86] font-sans">Forecast</div>
-                      <div className="text-[#d1d4dc]">{ev.forecast || '—'}</div>
+                      <div className="text-[9px] text-muted font-sans">Forecast</div>
+                      <div className="text-fg">{ev.forecast || '—'}</div>
                     </div>
                     <div>
-                      <div className="text-[9px] text-[#787b86] font-sans">Previous</div>
-                      <div className="text-[#9598a1]">{ev.previous || '—'}</div>
+                      <div className="text-[9px] text-muted font-sans">Previous</div>
+                      <div className="text-soft">{ev.previous || '—'}</div>
                     </div>
                   </div>
                 )}
 
                 {ev.category === 'news' && (
-                  <div className="flex items-center gap-1 text-[10px] text-[#787b86]">
-                    <Zap className="w-3 h-3 text-[#f59e0b]" />
+                  <div className="flex items-center gap-1 text-[10px] text-muted">
+                    <Zap className="w-3 h-3 text-warn" />
                     <span>{ev.source || 'Market Headline'}</span>
                   </div>
                 )}

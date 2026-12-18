@@ -1,22 +1,15 @@
 /** @type {import('tailwindcss').Config} */
+// Colour names are tokens: src/index.css gives each theme its values.
+const names = [
+  'canvas', 'panel', 'surface', 'grid', 'line', 'line-strong', 'fg', 'soft', 'muted', 'strong',
+  'accent', 'accent-hover', 'up', 'up-hover', 'down', 'down-hover', 'warn', 'warn-hover',
+];
+
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
-      colors: {
-        tv: {
-          bg: '#131722',
-          panel: '#1e222d',
-          grid: '#1f2430',
-          border: '#2a2e39',
-          hover: '#2a2e39',
-          blue: '#2962ff',
-          text: '#d1d4dc',
-          muted: '#787b86',
-          bull: '#089981',
-          bear: '#f23645',
-        },
-      },
+      colors: Object.fromEntries(names.map((name) => [name, `rgb(var(--c-${name}) / <alpha-value>)`])),
       fontFamily: {
         sans: [
           '-apple-system',
@@ -29,7 +22,7 @@ export default {
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       boxShadow: {
-        tv: '0 8px 24px rgba(0, 0, 0, 0.6)',
+        tv: '0 8px 24px rgb(0 0 0 / var(--shadow-alpha))',
       },
     },
   },

@@ -1,3 +1,4 @@
+import { BUILTIN_TEMPLATES } from '../utils/chartPresets';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RotateCcw,
@@ -56,49 +57,6 @@ interface SavedChartTemplate {
 
 const LS_CHART_TEMPLATES_KEY = 'tv_chart_templates_v1';
 
-const BUILTIN_TEMPLATES: Array<{
-  id: string;
-  name: string;
-  chartType: ChartType;
-  patch: Partial<ChartThemeSettings>;
-}> = [
-  {
-    id: 'builtin_tv_dark',
-    name: 'TradingView Dark (Default)',
-    chartType: 'candle_solid',
-    patch: DEFAULT_CHART_SETTINGS,
-  },
-  {
-    id: 'builtin_ict_mono',
-    name: 'ICT / SMC Monochrome',
-    chartType: 'candle_solid',
-    patch: {
-      bullBodyColor: '#e2e8f0',
-      bearBodyColor: '#64748b',
-      bullBorderColor: '#e2e8f0',
-      bearBorderColor: '#64748b',
-      bullWickColor: '#cbd5e1',
-      bearWickColor: '#64748b',
-      canvasBgColor: '#0f131a',
-      gridVertColor: '#1a1f2b',
-      gridHorizColor: '#1a1f2b',
-    },
-  },
-  {
-    id: 'builtin_emerald_crimson',
-    name: 'Emerald & Crimson Classic',
-    chartType: 'candle_solid',
-    patch: {
-      bullBodyColor: '#10b981',
-      bearBodyColor: '#ef4444',
-      bullBorderColor: '#059669',
-      bearBorderColor: '#dc2626',
-      bullWickColor: '#10b981',
-      bearWickColor: '#ef4444',
-      canvasBgColor: '#131722',
-    },
-  },
-];
 
 function loadChartTemplates(): SavedChartTemplate[] {
   try {
@@ -308,7 +266,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
 
   const drawingsCount = drawingsList.length;
 
-  // Context-Aware TradingView Drawing Right-Click Menu (Issues #14, #8, #9)
+  // Context-Aware Drawing Right-Click Menu (Issues #14, #8, #9)
   const targetDrawing = menu.targetOverlayId
     ? drawingsList.find((d) => d.id === menu.targetOverlayId) || null
     : null;
@@ -345,14 +303,14 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
         ref={menuRef}
         style={{ left: `${left}px`, top: `${top}px`, width: `${menuW}px` }}
         onContextMenu={(e) => e.preventDefault()}
-        className="fixed z-50 bg-[#1e222d] border border-[#363a45] rounded-md shadow-2xl py-1.5 text-[12.5px] text-[#d1d4dc] select-none"
+        className="fixed z-50 bg-surface border border-line-strong rounded-md shadow-2xl py-1.5 text-[12.5px] text-fg select-none"
       >
-        <div className="px-3 py-1 text-[10.5px] uppercase tracking-wider text-[#787b86] flex items-center justify-between border-b border-[#2a2e39] mb-1">
+        <div className="px-3 py-1 text-[10.5px] uppercase tracking-wider text-muted flex items-center justify-between border-b border-line mb-1">
           <span className="truncate">
             {isMulti ? `${activeIds.length} Drawings Selected` : targetDrawing.name}
           </span>
           {targetGroupName && !isMulti && (
-            <span className="px-1.5 py-0.2 rounded bg-[#2962ff]/15 text-[#2962ff] text-[9.5px] normal-case truncate max-w-[110px]">
+            <span className="px-1.5 py-0.2 rounded bg-accent/15 text-accent text-[9.5px] normal-case truncate max-w-[110px]">
               {targetGroupName}
             </span>
           )}
@@ -365,9 +323,9 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
               setDrawingSettingsOverlayId(targetDrawing.id);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
           >
-            <Settings className="w-4 h-4 text-[#9598a1] shrink-0" />
+            <Settings className="w-4 h-4 text-soft shrink-0" />
             <span className="flex-1">Settings...</span>
           </button>
         )}
@@ -379,11 +337,11 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
               bridge.copyOverlayById?.(targetDrawing.id);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
           >
-            <Copy className="w-4 h-4 text-[#9598a1] shrink-0" />
+            <Copy className="w-4 h-4 text-soft shrink-0" />
             <span className="flex-1">Copy</span>
-            <span className="text-[10.5px] text-[#787b86]">Ctrl+C</span>
+            <span className="text-[10.5px] text-muted">Ctrl+C</span>
           </button>
         )}
 
@@ -397,12 +355,12 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
             }
             onClose();
           }}
-          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
         >
           {targetDrawing.locked || (isMulti && allLocked) ? (
-            <Unlock className="w-4 h-4 text-[#f59e0b] shrink-0" />
+            <Unlock className="w-4 h-4 text-warn shrink-0" />
           ) : (
-            <Lock className="w-4 h-4 text-[#9598a1] shrink-0" />
+            <Lock className="w-4 h-4 text-soft shrink-0" />
           )}
           <span className="flex-1">
             {isMulti
@@ -426,19 +384,19 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
             }
             onClose();
           }}
-          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
         >
           {targetDrawing.visible !== false ? (
-            <EyeOff className="w-4 h-4 text-[#9598a1] shrink-0" />
+            <EyeOff className="w-4 h-4 text-soft shrink-0" />
           ) : (
-            <Eye className="w-4 h-4 text-[#2962ff] shrink-0" />
+            <Eye className="w-4 h-4 text-accent shrink-0" />
           )}
           <span className="flex-1">
             {isMulti ? 'Hide selected' : targetDrawing.visible !== false ? 'Hide' : 'Show'}
           </span>
         </button>
 
-        <div className="my-1 border-t border-[#2a2e39]" />
+        <div className="my-1 border-t border-line" />
 
         {/* Group Actions (Issue #9) */}
         {isMulti ? (
@@ -447,11 +405,11 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
               bridge.groupOverlays?.(activeIds);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
           >
-            <FolderPlus className="w-4 h-4 text-[#2962ff] shrink-0" />
+            <FolderPlus className="w-4 h-4 text-accent shrink-0" />
             <span className="flex-1">Group selected</span>
-            <span className="text-[10.5px] text-[#787b86]">Ctrl+G</span>
+            <span className="text-[10.5px] text-muted">Ctrl+G</span>
           </button>
         ) : !targetGroupId ? (
           <button
@@ -459,9 +417,9 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
               bridge.groupOverlays?.([targetDrawing.id]);
               onClose();
             }}
-            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
           >
-            <FolderPlus className="w-4 h-4 text-[#2962ff] shrink-0" />
+            <FolderPlus className="w-4 h-4 text-accent shrink-0" />
             <span className="flex-1">Create group from drawing</span>
           </button>
         ) : (
@@ -471,9 +429,9 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 setSelectedOverlayIds(targetGroupMembers.map((m) => m.id));
                 onClose();
               }}
-              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
             >
-              <Folder className="w-4 h-4 text-[#2962ff] shrink-0" />
+              <Folder className="w-4 h-4 text-accent shrink-0" />
               <span className="flex-1">
                 Select group ({targetGroupMembers.length})
               </span>
@@ -483,9 +441,9 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 bridge.cloneOverlayGroup?.(targetGroupId);
                 onClose();
               }}
-              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
             >
-              <Copy className="w-4 h-4 text-[#9598a1] shrink-0" />
+              <Copy className="w-4 h-4 text-soft shrink-0" />
               <span className="flex-1">Clone group</span>
             </button>
             <button
@@ -493,9 +451,9 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 bridge.removeOverlayFromGroup?.(targetDrawing.id);
                 onClose();
               }}
-              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
             >
-              <FolderMinus className="w-4 h-4 text-[#f59e0b] shrink-0" />
+              <FolderMinus className="w-4 h-4 text-warn shrink-0" />
               <span className="flex-1">Remove from group</span>
             </button>
             <button
@@ -503,11 +461,11 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 bridge.ungroupOverlays?.(targetGroupMembers.map((m) => m.id));
                 onClose();
               }}
-              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
             >
-              <FolderMinus className="w-4 h-4 text-[#f59e0b] shrink-0" />
+              <FolderMinus className="w-4 h-4 text-warn shrink-0" />
               <span className="flex-1">Ungroup all</span>
-              <span className="text-[10.5px] text-[#787b86]">Ctrl+Shift+G</span>
+              <span className="text-[10.5px] text-muted">Ctrl+Shift+G</span>
             </button>
           </>
         )}
@@ -521,16 +479,16 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
             <button
               type="button"
               onClick={() => setGroupSubOpen((v) => !v)}
-              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+              className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
             >
-              <Folder className="w-4 h-4 text-[#9598a1] shrink-0" />
+              <Folder className="w-4 h-4 text-soft shrink-0" />
               <span className="flex-1">Add to group</span>
-              <ChevronRight className="w-3.5 h-3.5 text-[#787b86]" />
+              <ChevronRight className="w-3.5 h-3.5 text-muted" />
             </button>
             {groupSubOpen && (
               <div
                 style={{ left: openSubLeft ? -192 : menuW - 4 }}
-                className="absolute top-0 w-48 bg-[#1e222d] border border-[#363a45] rounded-md shadow-2xl py-1 z-50"
+                className="absolute top-0 w-48 bg-surface border border-line-strong rounded-md shadow-2xl py-1 z-50"
               >
                 {groupOptions.map((g) => (
                   <button
@@ -539,9 +497,9 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                       bridge.addOverlaysToGroup?.(activeIds, g.id, g.name);
                       onClose();
                     }}
-                    className="w-full px-3 py-1.5 hover:bg-[#2a2e39] text-left flex items-center gap-2 truncate cursor-pointer"
+                    className="w-full px-3 py-1.5 hover:bg-line text-left flex items-center gap-2 truncate cursor-pointer"
                   >
-                    <Folder className="w-3.5 h-3.5 text-[#2962ff] shrink-0" />
+                    <Folder className="w-3.5 h-3.5 text-accent shrink-0" />
                     <span className="truncate">{g.name}</span>
                   </button>
                 ))}
@@ -557,13 +515,13 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
             setRightSidebarTab('objects');
             onClose();
           }}
-          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
         >
-          <Layers className="w-4 h-4 text-[#9598a1] shrink-0" />
+          <Layers className="w-4 h-4 text-soft shrink-0" />
           <span className="flex-1">Object tree...</span>
         </button>
 
-        <div className="my-1 border-t border-[#2a2e39]" />
+        <div className="my-1 border-t border-line" />
 
         {/* Remove drawing (Lock-protected per Issue #8) */}
         <button
@@ -577,7 +535,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
             onClose();
           }}
           title={allLocked ? 'Unlock drawing first to delete' : 'Delete drawing (Del)'}
-          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#f23645]/15 text-[#f23645] disabled:text-[#787b86] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed text-left cursor-pointer"
+          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-down/15 text-down disabled:text-muted disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed text-left cursor-pointer"
         >
           <Trash2 className="w-4 h-4 shrink-0" />
           <span className="flex-1">
@@ -597,7 +555,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
       ref={menuRef}
       style={{ left: `${left}px`, top: `${top}px`, width: `${menuW}px` }}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-50 bg-[#1e222d] border border-[#363a45] rounded-md shadow-2xl py-1.5 text-[12.5px] text-[#d1d4dc] select-none"
+      className="fixed z-50 bg-surface border border-line-strong rounded-md shadow-2xl py-1.5 text-[12.5px] text-fg select-none"
     >
       {/* Section 1: Reset chart view */}
       <button
@@ -605,14 +563,14 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           bridge.resetChartScale?.();
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
       >
-        <RotateCcw className="w-4 h-4 text-[#9598a1] shrink-0" />
+        <RotateCcw className="w-4 h-4 text-soft shrink-0" />
         <span className="flex-1">Reset chart view</span>
-        <span className="text-[11px] text-[#787b86] font-mono-num">Alt + R</span>
+        <span className="text-[11px] text-muted font-mono-num">Alt + R</span>
       </button>
 
-      <div className="my-1 border-t border-[#2a2e39]" />
+      <div className="my-1 border-t border-line" />
 
       {/* Section 2: Copy price / Paste */}
       <button
@@ -620,7 +578,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           onCopyPrice(rawPrice);
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
       >
         <span className="w-4 shrink-0" />
         <span className="flex-1 truncate">Copy price {fmtPrice}</span>
@@ -632,46 +590,46 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           onPaste(rawPrice, menu.timestamp, menu.dataIndex);
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed text-left cursor-pointer"
       >
         <span className="w-4 shrink-0" />
         <span className="flex-1">Paste</span>
-        <span className="text-[11px] text-[#787b86] font-mono-num">Ctrl + V</span>
+        <span className="text-[11px] text-muted font-mono-num">Ctrl + V</span>
       </button>
 
-      <div className="my-1 border-t border-[#2a2e39]" />
+      <div className="my-1 border-t border-line" />
 
       {/* Section 3: Alert + Smart Limit / Stop Orders + Order Dialog */}
       <button
         onClick={handleAddAlertAtPrice}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
       >
-        <AlarmClockPlus className="w-4 h-4 text-[#9598a1] shrink-0" />
+        <AlarmClockPlus className="w-4 h-4 text-soft shrink-0" />
         <span className="flex-1 truncate">
           Add alert on {symbol} at {fmtPrice}...
         </span>
-        <span className="text-[11px] text-[#787b86] font-mono-num shrink-0">Alt + A</span>
+        <span className="text-[11px] text-muted font-mono-num shrink-0">Alt + A</span>
       </button>
 
       {isAboveMarket ? (
         <>
           <button
             onClick={() => handleQuickPending('SELL')}
-            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
           >
-            <ChevronsDown className="w-4 h-4 text-[#f23645] shrink-0" />
+            <ChevronsDown className="w-4 h-4 text-down shrink-0" />
             <span className="flex-1 truncate">
               Sell {lotStr} {symbol} @ {fmtPrice} limit
             </span>
-            <span className="text-[10.5px] text-[#787b86] font-mono-num shrink-0">
+            <span className="text-[10.5px] text-muted font-mono-num shrink-0">
               Alt + Shift + S
             </span>
           </button>
           <button
             onClick={() => handleQuickPending('BUY')}
-            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
           >
-            <ChevronsUp className="w-4 h-4 text-[#089981] shrink-0" />
+            <ChevronsUp className="w-4 h-4 text-up shrink-0" />
             <span className="flex-1 truncate">
               Buy {lotStr} {symbol} @ {fmtPrice} stop
             </span>
@@ -681,25 +639,25 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
         <>
           <button
             onClick={() => handleQuickPending('BUY')}
-            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
           >
-            <ChevronsUp className="w-4 h-4 text-[#089981] shrink-0" />
+            <ChevronsUp className="w-4 h-4 text-up shrink-0" />
             <span className="flex-1 truncate">
               Buy {lotStr} {symbol} @ {fmtPrice} limit
             </span>
-            <span className="text-[10.5px] text-[#787b86] font-mono-num shrink-0">
+            <span className="text-[10.5px] text-muted font-mono-num shrink-0">
               Alt + Shift + B
             </span>
           </button>
           <button
             onClick={() => handleQuickPending('SELL')}
-            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+            className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
           >
-            <ChevronsDown className="w-4 h-4 text-[#f23645] shrink-0" />
+            <ChevronsDown className="w-4 h-4 text-down shrink-0" />
             <span className="flex-1 truncate">
               Sell {lotStr} {symbol} @ {fmtPrice} stop
             </span>
-            <span className="text-[10.5px] text-[#787b86] font-mono-num shrink-0">
+            <span className="text-[10.5px] text-muted font-mono-num shrink-0">
               Alt + Shift + S
             </span>
           </button>
@@ -711,16 +669,16 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           onOpenOrderDialog(rawPrice);
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
       >
-        <LineChart className="w-4 h-4 text-[#9598a1] shrink-0" />
+        <LineChart className="w-4 h-4 text-soft shrink-0" />
         <span className="flex-1 truncate">
           Add order on {symbol} at {fmtPrice}...
         </span>
-        <span className="text-[11px] text-[#787b86] font-mono-num shrink-0">Shift + T</span>
+        <span className="text-[11px] text-muted font-mono-num shrink-0">Shift + T</span>
       </button>
 
-      <div className="my-1 border-t border-[#2a2e39]" />
+      <div className="my-1 border-t border-line" />
 
       {/* Section 4: Lock vertical cursor line by time */}
       <button
@@ -735,15 +693,15 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           }
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
       >
         <span className="w-4 flex items-center justify-center shrink-0">
-          {lockedCursorTs !== null && <Check className="w-3.5 h-3.5 text-[#2962ff]" />}
+          {lockedCursorTs !== null && <Check className="w-3.5 h-3.5 text-accent" />}
         </span>
         <span className="flex-1">Lock vertical cursor line by time</span>
       </button>
 
-      <div className="my-1 border-t border-[#2a2e39]" />
+      <div className="my-1 border-t border-line" />
 
       {/* Section 5: Table view / Object tree / Chart template */}
       <button
@@ -751,7 +709,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           onOpenTableView();
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
       >
         <span className="w-4 shrink-0" />
         <span className="flex-1">Table view</span>
@@ -763,7 +721,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           setRightSidebarTab('objects');
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
       >
         <span className="w-4 shrink-0" />
         <span className="flex-1">Object tree</span>
@@ -779,16 +737,16 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
       >
         <button
           onClick={() => setTplSubOpen((v) => !v)}
-          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+          className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
         >
           <span className="w-4 shrink-0" />
           <span className="flex-1">Chart template</span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#787b86]" />
+          <ChevronRight className="w-3.5 h-3.5 text-muted" />
         </button>
 
         {tplSubOpen && (
           <div
-            className={`absolute top-0 w-60 bg-[#1e222d] border border-[#363a45] rounded-md shadow-2xl py-1.5 z-50 ${
+            className={`absolute top-0 w-60 bg-surface border border-line-strong rounded-md shadow-2xl py-1.5 z-50 ${
               openSubLeft ? 'right-full mr-1' : 'left-full ml-1'
             }`}
           >
@@ -799,19 +757,19 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                   value={tplNameDraft}
                   onChange={(e) => setTplNameDraft(e.target.value)}
                   placeholder="Template name..."
-                  className="w-full px-2 py-1 rounded bg-[#131722] border border-[#2962ff] text-[12px] text-white outline-none"
+                  className="w-full px-2 py-1 rounded bg-panel border border-accent text-[12px] text-strong outline-none"
                 />
                 <div className="flex gap-1">
                   <button
                     type="submit"
-                    className="flex-1 py-1 rounded bg-[#2962ff] text-white text-[11px] font-medium cursor-pointer"
+                    className="flex-1 py-1 rounded bg-accent text-white text-[11px] font-medium cursor-pointer"
                   >
                     Save
                   </button>
                   <button
                     type="button"
                     onClick={() => setSavingTpl(false)}
-                    className="px-2 py-1 rounded bg-[#2a2e39] text-[#d1d4dc] text-[11px] cursor-pointer"
+                    className="px-2 py-1 rounded bg-line text-fg text-[11px] cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -820,9 +778,9 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
             ) : (
               <button
                 onClick={() => setSavingTpl(true)}
-                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#2a2e39] text-left cursor-pointer"
+                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-line text-left cursor-pointer"
               >
-                <BookmarkPlus className="w-3.5 h-3.5 text-[#2962ff]" />
+                <BookmarkPlus className="w-3.5 h-3.5 text-accent" />
                 <span>Save chart template as...</span>
               </button>
             )}
@@ -834,13 +792,13 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 showToast('info', 'Applied default chart template');
                 onClose();
               }}
-              className="w-full px-3 py-1.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+              className="w-full px-3 py-1.5 hover:bg-line text-left cursor-pointer"
             >
               Apply default template
             </button>
 
-            <div className="my-1 border-t border-[#2a2e39]" />
-            <div className="px-3 py-0.5 text-[10px] uppercase tracking-wider text-[#787b86]">
+            <div className="my-1 border-t border-line" />
+            <div className="px-3 py-0.5 text-[10px] uppercase tracking-wider text-muted">
               Presets
             </div>
             {BUILTIN_TEMPLATES.map((p) => (
@@ -852,7 +810,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                   showToast('info', `Applied "${p.name}"`);
                   onClose();
                 }}
-                className="w-full px-3 py-1.5 hover:bg-[#2a2e39] text-left truncate cursor-pointer"
+                className="w-full px-3 py-1.5 hover:bg-line text-left truncate cursor-pointer"
               >
                 {p.name}
               </button>
@@ -860,14 +818,14 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
 
             {savedTemplates.length > 0 && (
               <>
-                <div className="my-1 border-t border-[#2a2e39]" />
-                <div className="px-3 py-0.5 text-[10px] uppercase tracking-wider text-[#787b86]">
+                <div className="my-1 border-t border-line" />
+                <div className="px-3 py-0.5 text-[10px] uppercase tracking-wider text-muted">
                   Saved Templates
                 </div>
                 {savedTemplates.map((tpl) => (
                   <div
                     key={tpl.id}
-                    className="group px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-[#2a2e39] cursor-pointer"
+                    className="group px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-line cursor-pointer"
                     onClick={() => handleApplySavedTemplate(tpl)}
                   >
                     <span className="truncate flex-1">{tpl.name}</span>
@@ -878,7 +836,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                         handleDeleteSavedTemplate(tpl.id);
                       }}
                       title="Delete template"
-                      className="opacity-0 group-hover:opacity-100 text-[#787b86] hover:text-[#f23645] cursor-pointer"
+                      className="opacity-0 group-hover:opacity-100 text-muted hover:text-down cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -890,7 +848,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
         )}
       </div>
 
-      <div className="my-1 border-t border-[#2a2e39]" />
+      <div className="my-1 border-t border-line" />
 
       {/* Section 6: Remove drawings */}
       <button
@@ -906,7 +864,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           }
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed text-left cursor-pointer"
       >
         <span className="w-4 shrink-0" />
         <span className="flex-1">
@@ -918,7 +876,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
         </span>
       </button>
 
-      <div className="my-1 border-t border-[#2a2e39]" />
+      <div className="my-1 border-t border-line" />
 
       {/* Section 7: Settings... */}
       <button
@@ -930,9 +888,9 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           }
           onClose();
         }}
-        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-[#2a2e39] text-left cursor-pointer"
+        className="w-full px-3 py-1.5 flex items-center gap-2.5 hover:bg-line text-left cursor-pointer"
       >
-        <Settings className="w-4 h-4 text-[#9598a1] shrink-0" />
+        <Settings className="w-4 h-4 text-soft shrink-0" />
         <span className="flex-1">Settings...</span>
       </button>
     </div>
@@ -1095,14 +1053,14 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[360px] bg-[#1e222d] border border-[#363a45] rounded-lg shadow-2xl overflow-hidden text-[12px] text-[#d1d4dc]"
+        className="w-full max-w-[360px] bg-surface border border-line-strong rounded-lg shadow-2xl overflow-hidden text-[12px] text-fg"
       >
-        <div className="px-4 py-3 border-b border-[#2a2e39] flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div>
-            <div className="text-[14px] font-semibold text-white">
+            <div className="text-[14px] font-semibold text-strong">
               Order Ticket · {symbol}
             </div>
-            <div className="text-[10.5px] text-[#787b86]">
+            <div className="text-[10.5px] text-muted">
               {replay.isActive ? 'Replay Paper Mode' : 'Live MT5'} · Market:{' '}
               {currentPrice.toFixed(digits)}
             </div>
@@ -1110,7 +1068,7 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-white cursor-pointer"
+            className="p-1 rounded text-muted hover:bg-line hover:text-strong cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1124,8 +1082,8 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
               onClick={() => setSide('BUY')}
               className={`py-2 rounded font-semibold cursor-pointer transition-colors ${
                 side === 'BUY'
-                  ? 'bg-[#089981] text-white'
-                  : 'bg-[#131722] text-[#787b86] hover:text-white'
+                  ? 'bg-up text-white'
+                  : 'bg-panel text-muted hover:text-strong'
               }`}
             >
               BUY
@@ -1135,8 +1093,8 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
               onClick={() => setSide('SELL')}
               className={`py-2 rounded font-semibold cursor-pointer transition-colors ${
                 side === 'SELL'
-                  ? 'bg-[#f23645] text-white'
-                  : 'bg-[#131722] text-[#787b86] hover:text-white'
+                  ? 'bg-down text-white'
+                  : 'bg-panel text-muted hover:text-strong'
               }`}
             >
               SELL
@@ -1144,12 +1102,12 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
           </div>
 
           {/* PENDING / MARKET */}
-          <div className="grid grid-cols-2 gap-1.5 bg-[#131722] p-1 rounded border border-[#2a2e39]">
+          <div className="grid grid-cols-2 gap-1.5 bg-panel p-1 rounded border border-line">
             <button
               type="button"
               onClick={() => setOrderMode('PENDING')}
               className={`py-1 rounded text-[11.5px] font-medium cursor-pointer ${
-                orderMode === 'PENDING' ? 'bg-[#2962ff] text-white' : 'text-[#787b86]'
+                orderMode === 'PENDING' ? 'bg-accent text-white' : 'text-muted'
               }`}
             >
               Pending ({pendingSubtype})
@@ -1158,7 +1116,7 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
               type="button"
               onClick={() => setOrderMode('MARKET')}
               className={`py-1 rounded text-[11.5px] font-medium cursor-pointer ${
-                orderMode === 'MARKET' ? 'bg-[#2962ff] text-white' : 'text-[#787b86]'
+                orderMode === 'MARKET' ? 'bg-accent text-white' : 'text-muted'
               }`}
             >
               Market
@@ -1168,14 +1126,14 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
           {/* Entry Price */}
           {orderMode === 'PENDING' && (
             <div>
-              <label className="block text-[11px] text-[#787b86] mb-1">Entry Price</label>
+              <label className="block text-[11px] text-muted mb-1">Entry Price</label>
               <input
                 type="number"
                 step="any"
                 required
                 value={entryStr}
                 onChange={(e) => setEntryStr(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-white outline-none focus:border-[#2962ff]"
+                className="w-full px-2.5 py-1.5 rounded bg-panel border border-line font-mono-num text-strong outline-none focus:border-accent"
               />
             </div>
           )}
@@ -1183,13 +1141,13 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
           {/* Sizing: Lot or % Risk */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] text-[#787b86]">Position Size</label>
+              <label className="text-[11px] text-muted">Position Size</label>
               <div className="flex gap-1 text-[10.5px]">
                 <button
                   type="button"
                   onClick={() => setSizeMode('lot')}
                   className={`px-1.5 py-0.5 rounded cursor-pointer ${
-                    sizeMode === 'lot' ? 'bg-[#2962ff] text-white' : 'text-[#787b86]'
+                    sizeMode === 'lot' ? 'bg-accent text-white' : 'text-muted'
                   }`}
                 >
                   Lot
@@ -1198,7 +1156,7 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
                   type="button"
                   onClick={() => setSizeMode('risk')}
                   className={`px-1.5 py-0.5 rounded cursor-pointer ${
-                    sizeMode === 'risk' ? 'bg-[#2962ff] text-white' : 'text-[#787b86]'
+                    sizeMode === 'risk' ? 'bg-accent text-white' : 'text-muted'
                   }`}
                 >
                   % Risk
@@ -1212,7 +1170,7 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
                 min="0.01"
                 value={lotStr}
                 onChange={(e) => setLotStr(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-white outline-none focus:border-[#2962ff]"
+                className="w-full px-2.5 py-1.5 rounded bg-panel border border-line font-mono-num text-strong outline-none focus:border-accent"
               />
             ) : (
               <input
@@ -1221,7 +1179,7 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
                 min="0.1"
                 value={riskStr}
                 onChange={(e) => setRiskStr(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-white outline-none focus:border-[#2962ff]"
+                className="w-full px-2.5 py-1.5 rounded bg-panel border border-line font-mono-num text-strong outline-none focus:border-accent"
               />
             )}
           </div>
@@ -1229,10 +1187,10 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
           {/* Stop Loss */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] text-[#787b86]">
+              <label className="text-[11px] text-muted">
                 Stop Loss (optional)
                 {ticketSlEst !== null && (
-                  <span className="ml-1.5 font-mono-num text-[#f23645]">
+                  <span className="ml-1.5 font-mono-num text-down">
                     {formatAccountMoney(ticketSlEst, ticketCurrency, { signed: true })}
                   </span>
                 )}
@@ -1241,14 +1199,14 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
                 <button
                   type="button"
                   onClick={() => applyQuickSl(20)}
-                  className="px-1.5 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[10px] font-mono-num cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-line hover:bg-line-strong text-[10px] font-mono-num cursor-pointer"
                 >
                   -20p
                 </button>
                 <button
                   type="button"
                   onClick={() => applyQuickSl(50)}
-                  className="px-1.5 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[10px] font-mono-num cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-line hover:bg-line-strong text-[10px] font-mono-num cursor-pointer"
                 >
                   -50p
                 </button>
@@ -1260,17 +1218,17 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
               placeholder="None"
               value={slStr}
               onChange={(e) => setSlStr(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-white outline-none focus:border-[#f23645]"
+              className="w-full px-2.5 py-1.5 rounded bg-panel border border-line font-mono-num text-strong outline-none focus:border-down"
             />
           </div>
 
           {/* Take Profit */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] text-[#787b86]">
+              <label className="text-[11px] text-muted">
                 Take Profit (optional)
                 {ticketTpEst !== null && (
-                  <span className="ml-1.5 font-mono-num text-[#089981]">
+                  <span className="ml-1.5 font-mono-num text-up">
                     {formatAccountMoney(ticketTpEst, ticketCurrency, { signed: true })}
                   </span>
                 )}
@@ -1281,7 +1239,7 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
                     key={rr}
                     type="button"
                     onClick={() => applyQuickTpRR(rr)}
-                    className="px-1.5 py-0.5 rounded bg-[#2a2e39] hover:bg-[#363a45] text-[10px] font-mono-num cursor-pointer"
+                    className="px-1.5 py-0.5 rounded bg-line hover:bg-line-strong text-[10px] font-mono-num cursor-pointer"
                   >
                     1:{rr}
                   </button>
@@ -1294,17 +1252,17 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
               placeholder="None"
               value={tpStr}
               onChange={(e) => setTpStr(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-white outline-none focus:border-[#089981]"
+              className="w-full px-2.5 py-1.5 rounded bg-panel border border-line font-mono-num text-strong outline-none focus:border-up"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className={`w-full py-2 rounded font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 ${
+            className={`w-full py-2 rounded font-semibold text-strong transition-colors cursor-pointer disabled:opacity-50 ${
               side === 'BUY'
-                ? 'bg-[#089981] hover:bg-[#067a67]'
-                : 'bg-[#f23645] hover:bg-[#d12938]'
+                ? 'bg-up hover:bg-up-hover'
+                : 'bg-down hover:bg-down-hover'
             }`}
           >
             {submitting
@@ -1359,26 +1317,26 @@ export const ChartTableViewModal: React.FC<ChartTableViewModalProps> = ({ open, 
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[820px] max-h-[82vh] bg-[#1e222d] border border-[#363a45] rounded-lg shadow-2xl flex flex-col overflow-hidden text-[#d1d4dc]"
+        className="w-full max-w-[820px] max-h-[82vh] bg-surface border border-line-strong rounded-lg shadow-2xl flex flex-col overflow-hidden text-fg"
       >
-        <div className="px-4 py-3 border-b border-[#2a2e39] flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div>
-            <h3 className="text-[14px] font-semibold text-white">
+            <h3 className="text-[14px] font-semibold text-strong">
               OHLCV Table View · {symbol} ({timeframe})
             </h3>
-            <p className="text-[11px] text-[#787b86]">Showing last {rows.length} bars</p>
+            <p className="text-[11px] text-muted">Showing last {rows.length} bars</p>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={handleExportCsv}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#2962ff] hover:bg-[#1e53e5] text-white text-[11.5px] font-medium cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-accent hover:bg-accent-hover text-white text-[11.5px] font-medium cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
             </button>
             <button
               onClick={onClose}
-              className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-white cursor-pointer"
+              className="p-1 rounded text-muted hover:bg-line hover:text-strong cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1387,7 +1345,7 @@ export const ChartTableViewModal: React.FC<ChartTableViewModalProps> = ({ open, 
 
         <div className="flex-1 overflow-auto">
           <table className="w-full text-[11.5px] font-mono-num">
-            <thead className="sticky top-0 bg-[#131722] text-[#787b86] border-b border-[#2a2e39]">
+            <thead className="sticky top-0 bg-panel text-muted border-b border-line">
               <tr>
                 <th className="text-left px-3 py-2 font-medium">Time</th>
                 <th className="text-right px-3 py-2 font-medium">Open</th>
@@ -1398,13 +1356,13 @@ export const ChartTableViewModal: React.FC<ChartTableViewModalProps> = ({ open, 
                 <th className="text-right px-3 py-2 font-medium">Volume</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#2a2e39]/40">
+            <tbody className="divide-y divide-line/40">
               {rows.map((c) => {
                 const chg = c.open > 0 ? ((c.close - c.open) / c.open) * 100 : 0;
                 const isUp = c.close >= c.open;
                 return (
-                  <tr key={c.timestamp} className="hover:bg-[#2a2e39]/40">
-                    <td className="px-3 py-1.5 text-[#9598a1]">
+                  <tr key={c.timestamp} className="hover:bg-line/40">
+                    <td className="px-3 py-1.5 text-soft">
                       {new Date(c.timestamp).toLocaleString()}
                     </td>
                     <td className="px-3 py-1.5 text-right">{c.open.toFixed(digits)}</td>
@@ -1412,20 +1370,20 @@ export const ChartTableViewModal: React.FC<ChartTableViewModalProps> = ({ open, 
                     <td className="px-3 py-1.5 text-right">{c.low.toFixed(digits)}</td>
                     <td
                       className={`px-3 py-1.5 text-right font-semibold ${
-                        isUp ? 'text-[#089981]' : 'text-[#f23645]'
+                        isUp ? 'text-up' : 'text-down'
                       }`}
                     >
                       {c.close.toFixed(digits)}
                     </td>
                     <td
                       className={`px-3 py-1.5 text-right ${
-                        isUp ? 'text-[#089981]' : 'text-[#f23645]'
+                        isUp ? 'text-up' : 'text-down'
                       }`}
                     >
                       {isUp ? '+' : ''}
                       {chg.toFixed(2)}%
                     </td>
-                    <td className="px-3 py-1.5 text-right text-[#787b86]">
+                    <td className="px-3 py-1.5 text-right text-muted">
                       {(c.volume ?? 0).toLocaleString()}
                     </td>
                   </tr>

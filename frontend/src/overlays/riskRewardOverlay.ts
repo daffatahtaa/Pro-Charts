@@ -216,7 +216,7 @@ function createRiskRewardTemplate(isLong: boolean): OverlayTemplate {
         const state = useChartStore.getState();
         const resolved = resolveRiskRewardPrices(isLong, p0Val, p1Val, p2Val);
 
-        // --- TradingView Entry-Hit Execution Visual (Darker Shaded Span + Dashed Arrow) ---
+        // --- Entry-Hit Execution Visual (Darker Shaded Span + Dashed Arrow) ---
         let simulatedExitPrice: number | null = null;
         const candles = state.candles;
         if (candles.length > 0) {

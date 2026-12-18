@@ -1,3 +1,4 @@
+import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Pencil, ChevronDown, Check, Trash2, BookmarkPlus, RotateCcw } from 'lucide-react';
 import { useChartStore } from '../store/useChartStore';
@@ -210,7 +211,7 @@ export const DrawingSettingsModal: React.FC = () => {
   if (!overlayId) return null;
 
   const isFib = toolName === 'fibonacciLine' || toolName === 'fibExtension';
-  const lineColor = styles?.line?.color || '#2962ff';
+  const lineColor = styles?.line?.color || COLORS.accent;
   const lineWidth = Math.round(styles?.line?.size || 1);
   const lineStyle = styles?.line?.style === 'dashed' ? 'dashed' : 'solid';
   const displayTitle = ext.customTitle || TOOL_DISPLAY_NAMES[toolName] || toolName;
@@ -385,12 +386,12 @@ export const DrawingSettingsModal: React.FC = () => {
       extendLeft: false,
       extendRight: false,
       showTrendLine: false,
-      trendLineColor: '#787b86',
+      trendLineColor: COLORS.muted,
       trendLineStyle: 'dashed',
       levelsLineStyle: 'solid',
       levelsLineWidth: 1,
       useOneColor: false,
-      oneColor: '#787b86',
+      oneColor: COLORS.muted,
       showBackground: false,
       backgroundOpacity: 0.12,
       fibReverse: false,
@@ -401,15 +402,15 @@ export const DrawingSettingsModal: React.FC = () => {
       fibLevels: DEFAULT_FIB_LEVELS.map((l) => ({ ...l })),
     };
     const defStyles = {
-      line: { color: '#2962ff', size: 1, style: 'solid', dashedValue: [4, 4] },
-      polygon: { color: 'rgba(41, 98, 255, 0.18)', borderColor: '#2962ff', borderSize: 1 },
-      rect: { color: 'rgba(41, 98, 255, 0.18)', borderColor: '#2962ff', borderSize: 1 },
+      line: { color: COLORS.accent, size: 1, style: 'solid', dashedValue: [4, 4] },
+      polygon: { color: 'rgba(41, 98, 255, 0.18)', borderColor: COLORS.accent, borderSize: 1 },
+      rect: { color: 'rgba(41, 98, 255, 0.18)', borderColor: COLORS.accent, borderSize: 1 },
     };
     setStyles(defStyles);
     setExt(defExt);
     pushLivePreview(points, defStyles, defExt, false, false);
     setTemplateMenuOpen(false);
-    showToast('info', 'Reset to TradingView defaults');
+    showToast('info', 'Reset to defaults');
   };
 
   const handleDeleteTemplate = (id: string, e: React.MouseEvent) => {
@@ -445,11 +446,11 @@ export const DrawingSettingsModal: React.FC = () => {
       onClick={handleCancel}
     >
       <div
-        className="w-[450px] max-w-[95vw] max-h-[86vh] bg-[#1e222d] border border-[#2a2e39] rounded-lg shadow-tv flex flex-col overflow-hidden text-[12.5px] text-[#d1d4dc]"
+        className="w-[450px] max-w-[95vw] max-h-[86vh] bg-surface border border-line rounded-lg shadow-tv flex flex-col overflow-hidden text-[12.5px] text-fg"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#2a2e39] flex items-center justify-between bg-[#131722]/40 shrink-0">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between bg-panel/40 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             {editingTitle ? (
               <input
@@ -461,15 +462,15 @@ export const DrawingSettingsModal: React.FC = () => {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') setEditingTitle(false);
                 }}
-                className="px-2 py-0.5 rounded bg-[#131722] border border-[#2962ff] text-[14px] font-semibold text-white outline-none"
+                className="px-2 py-0.5 rounded bg-panel border border-accent text-[14px] font-semibold text-strong outline-none"
               />
             ) : (
               <>
-                <h2 className="text-[15px] font-semibold text-white truncate">{displayTitle}</h2>
+                <h2 className="text-[15px] font-semibold text-strong truncate">{displayTitle}</h2>
                 <button
                   onClick={() => setEditingTitle(true)}
                   title="Rename object title"
-                  className="p-1 rounded text-[#787b86] hover:text-white hover:bg-[#2a2e39] cursor-pointer"
+                  className="p-1 rounded text-muted hover:text-strong hover:bg-line cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
@@ -478,22 +479,22 @@ export const DrawingSettingsModal: React.FC = () => {
           </div>
           <button
             onClick={handleCancel}
-            className="p-1 rounded text-[#787b86] hover:bg-[#2a2e39] hover:text-white cursor-pointer"
+            className="p-1 rounded text-muted hover:bg-line hover:text-strong cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* 3 Tabs */}
-        <div className="px-4 flex items-center gap-5 border-b border-[#2a2e39] shrink-0">
+        <div className="px-4 flex items-center gap-5 border-b border-line shrink-0">
           {(['style', 'coordinates', 'visibility'] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
               className={`py-2.5 text-[12.5px] font-medium capitalize border-b-2 transition-colors cursor-pointer ${
                 tab === t
-                  ? 'border-[#2962ff] text-white'
-                  : 'border-transparent text-[#787b86] hover:text-[#d1d4dc]'
+                  ? 'border-accent text-strong'
+                  : 'border-transparent text-muted hover:text-fg'
               }`}
             >
               {t}
@@ -513,17 +514,17 @@ export const DrawingSettingsModal: React.FC = () => {
                     type="checkbox"
                     checked={Boolean(ext.showTrendLine)}
                     onChange={(e) => updateExt({ showTrendLine: e.target.checked })}
-                    className="accent-[#2962ff]"
+                    className="accent-accent"
                   />
                   <span>Trend line</span>
                 </label>
-                <div className="flex items-center gap-1.5 px-1.5 py-1 rounded border border-[#363a45] bg-[#131722]">
+                <div className="flex items-center gap-1.5 px-1.5 py-1 rounded border border-line-strong bg-panel">
                   <input
                     type="color"
                     disabled={!ext.showTrendLine}
-                    value={ext.trendLineColor || '#787b86'}
+                    value={ext.trendLineColor || COLORS.muted}
                     onChange={(e) => updateExt({ trendLineColor: e.target.value })}
-                    className="w-5 h-5 rounded border border-[#2a2e39] bg-transparent cursor-pointer disabled:opacity-40"
+                    className="w-5 h-5 rounded border border-line bg-transparent cursor-pointer disabled:opacity-40"
                   />
                   <div className="flex items-center gap-0.5">
                     {(['solid', 'dashed'] as const).map((st) => (
@@ -535,8 +536,8 @@ export const DrawingSettingsModal: React.FC = () => {
                         title={st === 'solid' ? 'Solid' : 'Dashed'}
                         className={`px-2 h-6 rounded text-[11px] font-mono-num cursor-pointer disabled:opacity-40 ${
                           (ext.trendLineStyle || 'dashed') === st
-                            ? 'bg-[#2962ff]/25 text-white border border-[#2962ff]/60'
-                            : 'text-[#787b86] hover:text-white'
+                            ? 'bg-accent/25 text-white border border-accent/60'
+                            : 'text-muted hover:text-strong'
                         }`}
                       >
                         {st === 'solid' ? '────' : '----'}
@@ -546,11 +547,11 @@ export const DrawingSettingsModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* Levels Line Style & Thickness (Visual TradingView Boxes) */}
+              {/* Levels Line Style & Thickness (Visual Boxes) */}
               <div className="flex items-center justify-between">
                 <span>Levels line</span>
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-0.5 px-1 py-0.5 rounded border border-[#363a45] bg-[#131722]">
+                  <div className="flex items-center gap-0.5 px-1 py-0.5 rounded border border-line-strong bg-panel">
                     {([
                       { id: 'solid' as const, glyph: '────', title: 'Solid' },
                       { id: 'dashed' as const, glyph: '----', title: 'Dashed' },
@@ -563,15 +564,15 @@ export const DrawingSettingsModal: React.FC = () => {
                         title={opt.title}
                         className={`px-1.5 h-6 rounded text-[11px] font-mono-num cursor-pointer ${
                           (ext.levelsLineStyle || 'solid') === opt.id
-                            ? 'bg-[#2962ff]/25 text-white border border-[#2962ff]/60'
-                            : 'text-[#787b86] hover:text-white'
+                            ? 'bg-accent/25 text-white border border-accent/60'
+                            : 'text-muted hover:text-strong'
                         }`}
                       >
                         {opt.glyph}
                       </button>
                     ))}
                   </div>
-                  <div className="flex items-center gap-0.5 px-1 py-0.5 rounded border border-[#363a45] bg-[#131722]">
+                  <div className="flex items-center gap-0.5 px-1 py-0.5 rounded border border-line-strong bg-panel">
                     {[1, 2, 3, 4].map((w) => (
                       <button
                         key={w}
@@ -579,8 +580,8 @@ export const DrawingSettingsModal: React.FC = () => {
                         onClick={() => updateExt({ levelsLineWidth: w })}
                         className={`px-1.5 h-6 rounded text-[10.5px] font-mono-num cursor-pointer ${
                           (ext.levelsLineWidth || 1) === w
-                            ? 'bg-[#2962ff]/25 text-white border border-[#2962ff]/60'
-                            : 'text-[#787b86] hover:text-white'
+                            ? 'bg-accent/25 text-white border border-accent/60'
+                            : 'text-muted hover:text-strong'
                         }`}
                       >
                         {w}px
@@ -601,9 +602,9 @@ export const DrawingSettingsModal: React.FC = () => {
                     step={5}
                     value={Math.round((ext.opacity ?? 1) * 100)}
                     onChange={(e) => updateExt({ opacity: Number(e.target.value) / 100 })}
-                    className="flex-1 accent-[#2962ff] cursor-pointer"
+                    className="flex-1 accent-accent cursor-pointer"
                   />
-                  <span className="w-9 text-right text-[11px] font-mono-num text-[#d1d4dc]">
+                  <span className="w-9 text-right text-[11px] font-mono-num text-fg">
                     {Math.round((ext.opacity ?? 1) * 100)}%
                   </span>
                 </div>
@@ -615,7 +616,7 @@ export const DrawingSettingsModal: React.FC = () => {
                 <select
                   value={extendModeValue}
                   onChange={(e) => setExtendMode(e.target.value)}
-                  className="w-40 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] outline-none"
+                  className="w-40 px-2 py-1 rounded bg-panel border border-line text-[11.5px] outline-none"
                 >
                   <option value="none">Don&apos;t extend</option>
                   <option value="left">Extend left</option>
@@ -624,7 +625,7 @@ export const DrawingSettingsModal: React.FC = () => {
                 </select>
               </div>
 
-              <div className="h-[1px] bg-[#2a2e39]" />
+              <div className="h-[1px] bg-line" />
 
               {/* 2-Column 24-Level Fibonacci Grid */}
               <div className="grid grid-cols-2 gap-x-4 gap-y-2">
@@ -634,7 +635,7 @@ export const DrawingSettingsModal: React.FC = () => {
                       type="checkbox"
                       checked={lvl.enabled}
                       onChange={(e) => updateFibLevel(idx, { enabled: e.target.checked })}
-                      className="accent-[#2962ff] cursor-pointer shrink-0"
+                      className="accent-accent cursor-pointer shrink-0"
                     />
                     <input
                       type="number"
@@ -644,20 +645,20 @@ export const DrawingSettingsModal: React.FC = () => {
                         const val = parseFloat(e.target.value);
                         if (Number.isFinite(val)) updateFibLevel(idx, { ratio: val });
                       }}
-                      className="no-spinner flex-1 min-w-0 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-[11.5px] text-white outline-none focus:border-[#2962ff]"
+                      className="no-spinner flex-1 min-w-0 px-2 py-1 rounded bg-panel border border-line font-mono-num text-[11.5px] text-strong outline-none focus:border-accent"
                     />
                     <input
                       type="color"
                       disabled={Boolean(ext.useOneColor)}
                       value={lvl.color}
                       onChange={(e) => updateFibLevel(idx, { color: e.target.value })}
-                      className="w-7 h-6 rounded border border-[#2a2e39] bg-transparent cursor-pointer shrink-0 disabled:opacity-40"
+                      className="w-7 h-6 rounded border border-line bg-transparent cursor-pointer shrink-0 disabled:opacity-40"
                     />
                   </div>
                 ))}
               </div>
 
-              <div className="h-[1px] bg-[#2a2e39]" />
+              <div className="h-[1px] bg-line" />
 
               {/* Use One Color */}
               <div className="flex items-center justify-between">
@@ -666,16 +667,16 @@ export const DrawingSettingsModal: React.FC = () => {
                     type="checkbox"
                     checked={Boolean(ext.useOneColor)}
                     onChange={(e) => updateExt({ useOneColor: e.target.checked })}
-                    className="accent-[#2962ff]"
+                    className="accent-accent"
                   />
                   <span>Use one color</span>
                 </label>
                 <input
                   type="color"
                   disabled={!ext.useOneColor}
-                  value={ext.oneColor || '#2962ff'}
+                  value={ext.oneColor || COLORS.accent}
                   onChange={(e) => updateExt({ oneColor: e.target.value })}
-                  className="w-8 h-6 rounded border border-[#2a2e39] bg-transparent cursor-pointer disabled:opacity-40"
+                  className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer disabled:opacity-40"
                 />
               </div>
 
@@ -686,7 +687,7 @@ export const DrawingSettingsModal: React.FC = () => {
                     type="checkbox"
                     checked={Boolean(ext.showBackground)}
                     onChange={(e) => updateExt({ showBackground: e.target.checked })}
-                    className="accent-[#2962ff]"
+                    className="accent-accent"
                   />
                   <span>Background</span>
                 </label>
@@ -701,15 +702,15 @@ export const DrawingSettingsModal: React.FC = () => {
                     onChange={(e) =>
                       updateExt({ backgroundOpacity: Number(e.target.value) / 100 })
                     }
-                    className="w-full accent-[#2962ff] cursor-pointer disabled:opacity-40"
+                    className="w-full accent-accent cursor-pointer disabled:opacity-40"
                   />
-                  <span className="font-mono-num text-[11px] text-[#787b86] w-9 text-right">
+                  <span className="font-mono-num text-[11px] text-muted w-9 text-right">
                     {bgOpacityPct}%
                   </span>
                 </div>
               </div>
 
-              <div className="h-[1px] bg-[#2a2e39]" />
+              <div className="h-[1px] bg-line" />
 
               {/* Reverse, Prices, Levels Format & Labels Alignment */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -718,7 +719,7 @@ export const DrawingSettingsModal: React.FC = () => {
                     type="checkbox"
                     checked={Boolean(ext.fibReverse)}
                     onChange={(e) => updateExt({ fibReverse: e.target.checked })}
-                    className="accent-[#2962ff]"
+                    className="accent-accent"
                   />
                   <span>Reverse</span>
                 </label>
@@ -727,7 +728,7 @@ export const DrawingSettingsModal: React.FC = () => {
                     type="checkbox"
                     checked={ext.fibShowPrices !== false}
                     onChange={(e) => updateExt({ fibShowPrices: e.target.checked })}
-                    className="accent-[#2962ff]"
+                    className="accent-accent"
                   />
                   <span>Prices</span>
                 </label>
@@ -739,7 +740,7 @@ export const DrawingSettingsModal: React.FC = () => {
                     type="checkbox"
                     checked={ext.fibShowLevels !== false}
                     onChange={(e) => updateExt({ fibShowLevels: e.target.checked })}
-                    className="accent-[#2962ff]"
+                    className="accent-accent"
                   />
                   <span>Levels</span>
                 </label>
@@ -749,7 +750,7 @@ export const DrawingSettingsModal: React.FC = () => {
                   onChange={(e) =>
                     updateExt({ fibFormat: e.target.value as 'values' | 'percent' })
                   }
-                  className="w-36 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] outline-none disabled:opacity-40"
+                  className="w-36 px-2 py-1 rounded bg-panel border border-line text-[11.5px] outline-none disabled:opacity-40"
                 >
                   <option value="values">Values</option>
                   <option value="percent">Percent</option>
@@ -758,7 +759,7 @@ export const DrawingSettingsModal: React.FC = () => {
 
               <div className="flex items-center justify-between">
                 <span>Labels</span>
-                <div className="flex items-center gap-1 rounded border border-[#363a45] bg-[#131722] p-0.5">
+                <div className="flex items-center gap-1 rounded border border-line-strong bg-panel p-0.5">
                   {(['left', 'center', 'right'] as const).map((al) => (
                     <button
                       key={al}
@@ -766,8 +767,8 @@ export const DrawingSettingsModal: React.FC = () => {
                       onClick={() => updateExt({ fibLabelsAlign: al })}
                       className={`px-2.5 py-0.5 rounded text-[11px] capitalize cursor-pointer ${
                         (ext.fibLabelsAlign || 'right') === al
-                          ? 'bg-[#2962ff] text-white font-medium'
-                          : 'text-[#787b86] hover:text-white'
+                          ? 'bg-accent text-white font-medium'
+                          : 'text-muted hover:text-strong'
                       }`}
                     >
                       {al}
@@ -787,12 +788,12 @@ export const DrawingSettingsModal: React.FC = () => {
                     type="color"
                     value={lineColor}
                     onChange={(e) => updateLineStyle({ color: e.target.value })}
-                    className="w-8 h-6 rounded border border-[#2a2e39] bg-transparent cursor-pointer"
+                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer"
                   />
                   <select
                     value={lineWidth}
                     onChange={(e) => updateLineStyle({ size: Number(e.target.value) })}
-                    className="px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] font-mono-num outline-none"
+                    className="px-2 py-1 rounded bg-panel border border-line text-[11.5px] font-mono-num outline-none"
                   >
                     {[1, 2, 3, 4].map((w) => (
                       <option key={w} value={w}>
@@ -805,7 +806,7 @@ export const DrawingSettingsModal: React.FC = () => {
                     onChange={(e) =>
                       updateLineStyle({ style: e.target.value as 'solid' | 'dashed' })
                     }
-                    className="px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] outline-none"
+                    className="px-2 py-1 rounded bg-panel border border-line text-[11.5px] outline-none"
                   >
                     <option value="solid">Solid</option>
                     <option value="dashed">Dashed</option>
@@ -824,9 +825,9 @@ export const DrawingSettingsModal: React.FC = () => {
                     step={5}
                     value={Math.round((ext.opacity ?? 1) * 100)}
                     onChange={(e) => updateExt({ opacity: Number(e.target.value) / 100 })}
-                    className="flex-1 accent-[#2962ff] cursor-pointer"
+                    className="flex-1 accent-accent cursor-pointer"
                   />
-                  <span className="w-9 text-right text-[11px] font-mono-num text-[#d1d4dc]">
+                  <span className="w-9 text-right text-[11px] font-mono-num text-fg">
                     {Math.round((ext.opacity ?? 1) * 100)}%
                   </span>
                 </div>
@@ -840,7 +841,7 @@ export const DrawingSettingsModal: React.FC = () => {
                   <select
                     value={extendModeValue}
                     onChange={(e) => setExtendMode(e.target.value)}
-                    className="w-40 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] outline-none"
+                    className="w-40 px-2 py-1 rounded bg-panel border border-line text-[11.5px] outline-none"
                   >
                     <option value="none">Don&apos;t extend</option>
                     <option value="left">Extend left</option>
@@ -861,7 +862,7 @@ export const DrawingSettingsModal: React.FC = () => {
                           : Boolean(ext.showMiddleLine)
                       }
                       onChange={(e) => updateExt({ showMiddleLine: e.target.checked })}
-                      className="accent-[#2962ff]"
+                      className="accent-accent"
                     />
                     <span>
                       {toolName === 'rectBox'
@@ -875,7 +876,7 @@ export const DrawingSettingsModal: React.FC = () => {
                         type="checkbox"
                         checked={ext.showBackground !== false}
                         onChange={(e) => updateExt({ showBackground: e.target.checked })}
-                        className="accent-[#2962ff]"
+                        className="accent-accent"
                       />
                       <span>Fill Background</span>
                     </label>
@@ -890,9 +891,9 @@ export const DrawingSettingsModal: React.FC = () => {
                         onChange={(e) =>
                           updateExt({ backgroundOpacity: Number(e.target.value) / 100 })
                         }
-                        className="w-full accent-[#2962ff] cursor-pointer disabled:opacity-40"
+                        className="w-full accent-accent cursor-pointer disabled:opacity-40"
                       />
-                      <span className="font-mono-num text-[11px] text-[#787b86] w-9 text-right">
+                      <span className="font-mono-num text-[11px] text-muted w-9 text-right">
                         {Math.round((ext.backgroundOpacity ?? 0.18) * 100)}%
                       </span>
                     </div>
@@ -914,7 +915,7 @@ export const DrawingSettingsModal: React.FC = () => {
                         const v = e.target.value === '' ? undefined : Number(e.target.value);
                         updateExt({ rrAccountSize: v });
                       }}
-                      className="w-40 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] font-mono-num text-white outline-none focus:border-[#2962ff]"
+                      className="w-40 px-2 py-1 rounded bg-panel border border-line text-[11.5px] font-mono-num text-strong outline-none focus:border-accent"
                     />
                   </div>
                   <div className="flex items-center justify-between">
@@ -930,14 +931,14 @@ export const DrawingSettingsModal: React.FC = () => {
                           const v = e.target.value === '' ? undefined : Number(e.target.value);
                           updateExt({ rrRiskValue: v });
                         }}
-                        className="w-24 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] font-mono-num text-white outline-none focus:border-[#2962ff]"
+                        className="w-24 px-2 py-1 rounded bg-panel border border-line text-[11.5px] font-mono-num text-strong outline-none focus:border-accent"
                       />
                       <select
                         value={ext.rrRiskMode || 'percent'}
                         onChange={(e) =>
                           updateExt({ rrRiskMode: e.target.value as 'percent' | 'money' })
                         }
-                        className="px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] outline-none"
+                        className="px-2 py-1 rounded bg-panel border border-line text-[11.5px] outline-none"
                       >
                         <option value="percent">%</option>
                         <option value="money">USD</option>
@@ -956,26 +957,26 @@ export const DrawingSettingsModal: React.FC = () => {
                         const v = e.target.value === '' ? undefined : Number(e.target.value);
                         updateExt({ rrFixedQty: v });
                       }}
-                      className="w-40 px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] font-mono-num text-white outline-none focus:border-[#2962ff]"
+                      className="w-40 px-2 py-1 rounded bg-panel border border-line text-[11.5px] font-mono-num text-strong outline-none focus:border-accent"
                     />
                   </div>
-                  <div className="h-[1px] bg-[#2a2e39]" />
+                  <div className="h-[1px] bg-line" />
                   <div className="flex items-center justify-between">
                     <span>Profit Zone Color</span>
                     <input
                       type="color"
-                      value={ext.profitZoneColor || '#56b467'}
+                      value={ext.profitZoneColor || COLORS.profit}
                       onChange={(e) => updateExt({ profitZoneColor: e.target.value })}
-                      className="w-8 h-6 rounded border border-[#2a2e39] bg-transparent cursor-pointer"
+                      className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer"
                     />
                   </div>
                   <div className="flex items-center justify-between">
                     <span>Stop Loss Zone Color</span>
                     <input
                       type="color"
-                      value={ext.lossZoneColor || '#ef5350'}
+                      value={ext.lossZoneColor || COLORS.loss}
                       onChange={(e) => updateExt({ lossZoneColor: e.target.value })}
-                      className="w-8 h-6 rounded border border-[#2a2e39] bg-transparent cursor-pointer"
+                      className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer"
                     />
                   </div>
                   <div className="flex items-center justify-between gap-3">
@@ -990,9 +991,9 @@ export const DrawingSettingsModal: React.FC = () => {
                         onChange={(e) =>
                           updateExt({ zoneOpacity: Number(e.target.value) / 100 })
                         }
-                        className="w-full accent-[#2962ff] cursor-pointer"
+                        className="w-full accent-accent cursor-pointer"
                       />
-                      <span className="font-mono-num text-[11px] text-[#787b86] w-9 text-right">
+                      <span className="font-mono-num text-[11px] text-muted w-9 text-right">
                         {Math.round((ext.zoneOpacity ?? 0.16) * 100)}%
                       </span>
                     </div>
@@ -1002,33 +1003,33 @@ export const DrawingSettingsModal: React.FC = () => {
                       type="checkbox"
                       checked={ext.alwaysShowStats === true}
                       onChange={(e) => updateExt({ alwaysShowStats: e.target.checked })}
-                      className="accent-[#2962ff]"
+                      className="accent-accent"
                     />
                     <span>Always show stats</span>
                   </label>
                 </>
               )}
 
-              <div className="h-[1px] bg-[#2a2e39]" />
+              <div className="h-[1px] bg-line" />
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] text-[#787b86]">Text Label &amp; Alignment</span>
+                  <span className="text-[11.5px] text-muted">Text Label &amp; Alignment</span>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-[#787b86]">Text Color</span>
+                    <span className="text-[11px] text-muted">Text Color</span>
                     <input
                       type="color"
-                      value={ext.labelColor || '#d1d4dc'}
+                      value={ext.labelColor || COLORS.text}
                       onChange={(e) => updateExt({ labelColor: e.target.value })}
                       title="Label Text Color"
-                      className="w-6 h-5 rounded border border-[#2a2e39] bg-transparent cursor-pointer"
+                      className="w-6 h-5 rounded border border-line bg-transparent cursor-pointer"
                     />
                     {ext.labelColor && (
                       <button
                         type="button"
                         onClick={() => updateExt({ labelColor: undefined })}
                         title="Reset to Auto Contrast Color"
-                        className="px-1.5 py-0.5 rounded bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] text-[10px] text-[#787b86] hover:text-[#d1d4dc] cursor-pointer"
+                        className="px-1.5 py-0.5 rounded bg-panel hover:bg-line border border-line text-[10px] text-muted hover:text-fg cursor-pointer"
                       >
                         Auto
                       </button>
@@ -1041,7 +1042,7 @@ export const DrawingSettingsModal: React.FC = () => {
                     value={ext.label || ''}
                     onChange={(e) => updateExt({ label: e.target.value })}
                     placeholder="Label / Note (OB, FVG, Liquidity...)"
-                    className="flex-1 px-2.5 py-1.5 rounded bg-[#131722] border border-[#2a2e39] text-[12px] text-white outline-none focus:border-[#2962ff]"
+                    className="flex-1 px-2.5 py-1.5 rounded bg-panel border border-line text-[12px] text-strong outline-none focus:border-accent"
                   />
                   <select
                     value={
@@ -1054,7 +1055,7 @@ export const DrawingSettingsModal: React.FC = () => {
                       })
                     }
                     title="Vertical Alignment"
-                    className="px-2 py-1.5 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] outline-none"
+                    className="px-2 py-1.5 rounded bg-panel border border-line text-[11.5px] outline-none"
                   >
                     <option value="top">Top</option>
                     <option value="center">Center</option>
@@ -1069,7 +1070,7 @@ export const DrawingSettingsModal: React.FC = () => {
                         })
                       }
                       title="Horizontal Alignment"
-                      className="px-2 py-1.5 rounded bg-[#131722] border border-[#2a2e39] text-[11.5px] outline-none"
+                      className="px-2 py-1.5 rounded bg-panel border border-line text-[11.5px] outline-none"
                     >
                       <option value="left">Left</option>
                       <option value="center">Center</option>
@@ -1088,21 +1089,21 @@ export const DrawingSettingsModal: React.FC = () => {
             return (
             <div className="space-y-3">
               {coordsLocked && (
-                <div className="px-2.5 py-1.5 rounded bg-[#f59e0b]/15 border border-[#f59e0b]/40 text-[#f59e0b] text-[11px]">
+                <div className="px-2.5 py-1.5 rounded bg-warn/15 border border-warn/40 text-warn text-[11px]">
                   Drawing is locked — unlock it first to edit coordinates.
                 </div>
               )}
-              <div className="text-[11px] text-[#787b86]">
+              <div className="text-[11px] text-muted">
                 Set exact price and timestamp coordinates for each anchor point.
               </div>
               {points.map((pt, idx) => (
                 <div
                   key={idx}
-                  className={`p-2.5 rounded bg-[#131722]/60 border border-[#2a2e39] space-y-2 ${
+                  className={`p-2.5 rounded bg-panel/60 border border-line space-y-2 ${
                     coordsLocked ? 'opacity-55 pointer-events-none' : ''
                   }`}
                 >
-                  <div className="text-[11px] font-semibold text-[#787b86] uppercase">
+                  <div className="text-[11px] font-semibold text-muted uppercase">
                     Point #{idx + 1}
                     {toolName.startsWith('riskReward')
                       ? idx === 0
@@ -1114,7 +1115,7 @@ export const DrawingSettingsModal: React.FC = () => {
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-[10.5px] text-[#787b86] mb-1">Price</label>
+                      <label className="block text-[10.5px] text-muted mb-1">Price</label>
                       <input
                         type="number"
                         step={symbolInfo.point || 0.01}
@@ -1129,11 +1130,11 @@ export const DrawingSettingsModal: React.FC = () => {
                           setPoints(nextPts);
                           pushLivePreview(nextPts, styles, ext, false, true);
                         }}
-                        className="w-full px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-[12px] text-white outline-none focus:border-[#2962ff]"
+                        className="w-full px-2 py-1 rounded bg-panel border border-line font-mono-num text-[12px] text-strong outline-none focus:border-accent"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10.5px] text-[#787b86] mb-1">Bar #</label>
+                      <label className="block text-[10.5px] text-muted mb-1">Bar #</label>
                       <input
                         type="number"
                         step={1}
@@ -1154,11 +1155,11 @@ export const DrawingSettingsModal: React.FC = () => {
                           setPoints(nextPts);
                           pushLivePreview(nextPts, styles, ext, false, true);
                         }}
-                        className="w-full px-2 py-1 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-[12px] text-white outline-none focus:border-[#2962ff]"
+                        className="w-full px-2 py-1 rounded bg-panel border border-line font-mono-num text-[12px] text-strong outline-none focus:border-accent"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10.5px] text-[#787b86] mb-1">Date / Time</label>
+                      <label className="block text-[10.5px] text-muted mb-1">Date / Time</label>
                       <input
                         type="datetime-local"
                         value={tsToLocalInput(pt.timestamp)}
@@ -1186,7 +1187,7 @@ export const DrawingSettingsModal: React.FC = () => {
                           setPoints(nextPts);
                           pushLivePreview(nextPts, styles, ext, false, true);
                         }}
-                        className="w-full px-1.5 py-1 rounded bg-[#131722] border border-[#2a2e39] font-mono-num text-[10.5px] text-white outline-none focus:border-[#2962ff]"
+                        className="w-full px-1.5 py-1 rounded bg-panel border border-line font-mono-num text-[10.5px] text-strong outline-none focus:border-accent"
                       />
                     </div>
                   </div>
@@ -1199,7 +1200,7 @@ export const DrawingSettingsModal: React.FC = () => {
           {/* ==================== TAB 3: VISIBILITY ==================== */}
           {tab === 'visibility' && (
             <div className="space-y-3">
-              <label className="flex items-center gap-2 p-2.5 rounded bg-[#131722]/60 border border-[#2a2e39] cursor-pointer">
+              <label className="flex items-center gap-2 p-2.5 rounded bg-panel/60 border border-line cursor-pointer">
                 <input
                   type="checkbox"
                   checked={vis.allTimeframes !== false}
@@ -1214,12 +1215,12 @@ export const DrawingSettingsModal: React.FC = () => {
                       },
                     })
                   }
-                  className="accent-[#2962ff]"
+                  className="accent-accent"
                 />
-                <span className="font-medium text-white">Show on all timeframes</span>
+                <span className="font-medium text-strong">Show on all timeframes</span>
               </label>
 
-              <div className="text-[11px] text-[#787b86]">
+              <div className="text-[11px] text-muted">
                 Or select specific timeframes where this drawing should remain visible:
               </div>
 
@@ -1232,10 +1233,10 @@ export const DrawingSettingsModal: React.FC = () => {
                       key={tf}
                       className={`flex items-center gap-2 px-2.5 py-1.5 rounded border text-[12px] font-mono-num cursor-pointer ${
                         vis.allTimeframes !== false
-                          ? 'bg-[#131722]/40 border-[#2a2e39]/60 text-[#787b86]'
+                          ? 'bg-panel/40 border-line/60 text-muted'
                           : checked
-                          ? 'bg-[#2962ff]/15 border-[#2962ff]/50 text-white'
-                          : 'bg-[#131722] border-[#2a2e39] text-[#787b86]'
+                          ? 'bg-accent/15 border-accent/50 text-white'
+                          : 'bg-panel border-line text-muted'
                       }`}
                     >
                       <input
@@ -1256,7 +1257,7 @@ export const DrawingSettingsModal: React.FC = () => {
                             },
                           });
                         }}
-                        className="accent-[#2962ff]"
+                        className="accent-accent"
                       />
                       <span>{tf}</span>
                     </label>
@@ -1268,33 +1269,33 @@ export const DrawingSettingsModal: React.FC = () => {
         </div>
 
         {/* Footer: Template Dropdown + Cancel / Ok */}
-        <div className="px-4 py-3 border-t border-[#2a2e39] flex items-center justify-between bg-[#131722]/40 shrink-0 relative">
+        <div className="px-4 py-3 border-t border-line flex items-center justify-between bg-panel/40 shrink-0 relative">
           <div className="relative">
             <button
               onClick={() => setTemplateMenuOpen((v) => !v)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] text-[12px] text-[#d1d4dc] cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-panel hover:bg-line border border-line text-[12px] text-fg cursor-pointer"
             >
               <span>Template</span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#787b86]" />
+              <ChevronDown className="w-3.5 h-3.5 text-muted" />
             </button>
             {templateMenuOpen && (
-              <div className="absolute left-0 bottom-10 w-56 rounded bg-[#1e222d] border border-[#2a2e39] shadow-tv py-1 z-50">
+              <div className="absolute left-0 bottom-10 w-56 rounded bg-surface border border-line shadow-tv py-1 z-50">
                 <button
                   onClick={handleSaveTemplate}
-                  className="w-full px-3 py-1.5 text-left text-[12px] hover:bg-[#2a2e39] flex items-center gap-2 text-[#d1d4dc] cursor-pointer"
+                  className="w-full px-3 py-1.5 text-left text-[12px] hover:bg-line flex items-center gap-2 text-fg cursor-pointer"
                 >
-                  <BookmarkPlus className="w-3.5 h-3.5 text-[#2962ff]" />
+                  <BookmarkPlus className="w-3.5 h-3.5 text-accent" />
                   <span>Save As...</span>
                 </button>
                 <button
                   onClick={handleApplyDefault}
-                  className="w-full px-3 py-1.5 text-left text-[12px] hover:bg-[#2a2e39] flex items-center gap-2 text-[#d1d4dc] cursor-pointer"
+                  className="w-full px-3 py-1.5 text-left text-[12px] hover:bg-line flex items-center gap-2 text-fg cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-[#787b86]" />
+                  <RotateCcw className="w-3.5 h-3.5 text-muted" />
                   <span>Apply Default</span>
                 </button>
                 {templates.filter((t) => t.toolName === toolName).length > 0 && (
-                  <div className="my-1 border-t border-[#2a2e39]" />
+                  <div className="my-1 border-t border-line" />
                 )}
                 {templates
                   .filter((t) => t.toolName === toolName)
@@ -1302,13 +1303,13 @@ export const DrawingSettingsModal: React.FC = () => {
                     <div
                       key={tpl.id}
                       onClick={() => handleApplyTemplate(tpl)}
-                      className="w-full px-3 py-1.5 text-[12px] hover:bg-[#2a2e39] flex items-center justify-between cursor-pointer text-[#d1d4dc]"
+                      className="w-full px-3 py-1.5 text-[12px] hover:bg-line flex items-center justify-between cursor-pointer text-fg"
                     >
                       <span className="truncate">{tpl.name}</span>
                       <button
                         onClick={(e) => handleDeleteTemplate(tpl.id, e)}
                         title="Delete template"
-                        className="p-0.5 rounded hover:text-[#f23645] text-[#787b86]"
+                        className="p-0.5 rounded hover:text-down text-muted"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -1321,13 +1322,13 @@ export const DrawingSettingsModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={handleCancel}
-              className="px-4 py-1.5 rounded bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] text-[12px] text-[#d1d4dc] cursor-pointer"
+              className="px-4 py-1.5 rounded bg-panel hover:bg-line border border-line text-[12px] text-fg cursor-pointer"
             >
               Cancel
             </button>
             <button
               onClick={handleOk}
-              className="flex items-center gap-1 px-5 py-1.5 rounded bg-white hover:bg-[#e2e8f0] text-[#131722] font-semibold text-[12px] cursor-pointer"
+              className="flex items-center gap-1 px-5 py-1.5 rounded bg-white hover:bg-slate-200 text-panel font-semibold text-[12px] cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Ok</span>

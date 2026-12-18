@@ -291,34 +291,34 @@ export const BottomTradingDock: React.FC = () => {
   };
 
   return (
-    <section className="bg-[#1e222d] border-t border-[#2a2e39] flex flex-col shrink-0 z-20 relative">
+    <section className="bg-surface border-t border-line flex flex-col shrink-0 z-20 relative">
       {/* Top-edge resize handle when trading dock is open (Issue #21) */}
       {tradeDockOpen && (
         <div
           onMouseDown={startResizeDock}
           title="Drag up/down to resize trading panel"
-          className="h-[5px] -mt-[3px] w-full cursor-ns-resize hover:bg-[#2962ff]/70 active:bg-[#2962ff] transition-colors z-30"
+          className="h-[5px] -mt-[3px] w-full cursor-ns-resize hover:bg-accent/70 active:bg-accent transition-colors z-30"
         />
       )}
       {/* Always-visible 32px Header Bar */}
-      <div className="h-[32px] px-3 flex items-center justify-between border-b border-[#2a2e39]/60 select-none">
+      <div className="h-[32px] px-3 flex items-center justify-between border-b border-line/60 select-none">
         {/* Left: Collapse Toggle + Title + Tabs */}
         <div className="flex items-center gap-2.5">
           <button
             onClick={toggleTradeDock}
-            className="flex items-center gap-1.5 text-[12px] font-semibold text-[#d1d4dc] hover:text-white"
+            className="flex items-center gap-1.5 text-[12px] font-semibold text-fg hover:text-strong"
           >
             {tradeDockOpen ? (
-              <ChevronDown className="w-4 h-4 text-[#787b86]" />
+              <ChevronDown className="w-4 h-4 text-muted" />
             ) : (
-              <ChevronUp className="w-4 h-4 text-[#787b86]" />
+              <ChevronUp className="w-4 h-4 text-muted" />
             )}
             <span>
               {isPaper ? 'Replay Paper Account (Backtest)' : 'Trading Panel (MT5 Broker)'}
             </span>
           </button>
 
-          <div className="w-[1px] h-4 bg-[#2a2e39]" />
+          <div className="w-[1px] h-4 bg-line" />
 
           <div className="flex items-center gap-1">
             <button
@@ -328,8 +328,8 @@ export const BottomTradingDock: React.FC = () => {
               }}
               className={`px-2 py-0.5 rounded text-[11.5px] font-medium transition-colors ${
                 activeTab === 'positions'
-                  ? 'bg-[#2962ff]/15 text-[#2962ff]'
-                  : 'text-[#787b86] hover:text-[#d1d4dc]'
+                  ? 'bg-accent/15 text-accent'
+                  : 'text-muted hover:text-fg'
               }`}
             >
               Positions ({isPaper ? paperOpen.length : positions.length})
@@ -341,8 +341,8 @@ export const BottomTradingDock: React.FC = () => {
               }}
               className={`px-2 py-0.5 rounded text-[11.5px] font-medium transition-colors ${
                 activeTab === 'orders'
-                  ? 'bg-[#2962ff]/15 text-[#2962ff]'
-                  : 'text-[#787b86] hover:text-[#d1d4dc]'
+                  ? 'bg-accent/15 text-accent'
+                  : 'text-muted hover:text-fg'
               }`}
             >
               Pending ({isPaper ? paperPending.length : orders.length})
@@ -351,7 +351,7 @@ export const BottomTradingDock: React.FC = () => {
 
           <button
             onClick={() => openAnalyticsHub('calendar')}
-            className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded bg-[#089981]/15 hover:bg-[#089981]/25 text-[#089981] text-[11px] font-medium"
+            className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded bg-up/15 hover:bg-up/25 text-up text-[11px] font-medium"
           >
             <Calendar className="w-3 h-3" />
             <span>Calendar</span>
@@ -359,7 +359,7 @@ export const BottomTradingDock: React.FC = () => {
 
           <button
             onClick={() => openAnalyticsHub('journal')}
-            className="hidden md:flex items-center gap-1 px-2 py-0.5 rounded bg-[#2962ff]/10 hover:bg-[#2962ff]/20 text-[#2962ff] text-[11px] font-medium"
+            className="hidden md:flex items-center gap-1 px-2 py-0.5 rounded bg-accent/10 hover:bg-accent/20 text-accent text-[11px] font-medium"
           >
             <BookOpen className="w-3 h-3" />
             <span>Journal</span>
@@ -368,7 +368,7 @@ export const BottomTradingDock: React.FC = () => {
           {isPaper && (
             <button
               onClick={() => setBacktestModalOpen(true)}
-              className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded bg-[#f59e0b]/15 hover:bg-[#f59e0b]/25 text-[#f59e0b] text-[11px] font-medium"
+              className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded bg-warn/15 hover:bg-warn/25 text-warn text-[11px] font-medium"
             >
               <BarChart3 className="w-3 h-3" />
               <span>Replay Report</span>
@@ -378,9 +378,9 @@ export const BottomTradingDock: React.FC = () => {
           {!isPaper && (
             <button
               onClick={() => setAccountModalOpen(true)}
-              className="hidden md:flex items-center gap-1 px-2 py-0.5 rounded bg-[#131722] border border-[#2a2e39] hover:border-[#2962ff] text-[#d1d4dc] text-[11px]"
+              className="hidden md:flex items-center gap-1 px-2 py-0.5 rounded bg-panel border border-line hover:border-accent text-fg text-[11px]"
             >
-              <UserCheck className="w-3 h-3 text-[#787b86]" />
+              <UserCheck className="w-3 h-3 text-muted" />
               <span>Switch Account</span>
             </button>
           )}
@@ -389,28 +389,28 @@ export const BottomTradingDock: React.FC = () => {
         {/* Right: Real-time Account Summary */}
         <div className="flex items-center gap-3.5 text-[11px] font-mono-num">
           <div className="hidden md:flex items-center gap-1">
-            <span className="text-[#787b86]">Balance:</span>
-            <span className="text-[#d1d4dc]">
+            <span className="text-muted">Balance:</span>
+            <span className="text-fg">
               {fmtMoney(isPaper ? paperAccount.balance : account?.balance ?? 0)}
             </span>
           </div>
           <div className="hidden sm:flex items-center gap-1">
-            <span className="text-[#787b86]">Equity:</span>
-            <span className="text-[#d1d4dc]">
+            <span className="text-muted">Equity:</span>
+            <span className="text-fg">
               {fmtMoney(isPaper ? paperAccount.equity : account?.equity ?? 0)}
             </span>
           </div>
           {!isPaper && (
             <div className="hidden xl:flex items-center gap-1">
-              <span className="text-[#787b86]">Free Margin:</span>
-              <span className="text-[#d1d4dc]">{fmtMoney(account?.free_margin ?? 0)}</span>
+              <span className="text-muted">Free Margin:</span>
+              <span className="text-fg">{fmtMoney(account?.free_margin ?? 0)}</span>
             </div>
           )}
           <div className="flex items-center gap-1">
-            <span className="text-[#787b86]">Floating:</span>
+            <span className="text-muted">Floating:</span>
             <span
               className={`font-semibold ${
-                floatingPnl >= 0 ? 'text-[#089981]' : 'text-[#f23645]'
+                floatingPnl >= 0 ? 'text-up' : 'text-down'
               }`}
             >
               {formatAccountMoney(floatingPnl, currency, { signed: true })}
@@ -421,16 +421,16 @@ export const BottomTradingDock: React.FC = () => {
 
       {/* Collapsible Resizable Body Table */}
       {tradeDockOpen && (
-        <div style={{ height: `${dockHeight}px` }} className="overflow-auto bg-[#131722]">
+        <div style={{ height: `${dockHeight}px` }} className="overflow-auto bg-panel">
           {isPaper ? (
             activeTab === 'positions' ? (
               paperOpen.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-[12px] text-[#787b86]">
+                <div className="h-full flex items-center justify-center text-[12px] text-muted">
                   No open paper positions. Draw a Long/Short R:R box or click Paper Buy/Sell to backtest.
                 </div>
               ) : (
                 <table className="w-full text-left border-collapse text-[11.5px]">
-                  <thead className="sticky top-0 bg-[#1e222d] text-[#787b86] border-b border-[#2a2e39]">
+                  <thead className="sticky top-0 bg-surface text-muted border-b border-line">
                     <tr>
                       <th className="py-1.5 px-3 font-medium">Symbol</th>
                       <th className="py-1.5 px-2 font-medium">Side</th>
@@ -443,7 +443,7 @@ export const BottomTradingDock: React.FC = () => {
                       <th className="py-1.5 px-3 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#2a2e39]/40 font-mono-num">
+                  <tbody className="divide-y divide-line/40 font-mono-num">
                     {paperOpen.map((tr) => {
                       const isProfit = tr.pnl_money >= 0;
                       return (
@@ -453,41 +453,41 @@ export const BottomTradingDock: React.FC = () => {
                             e.preventDefault();
                             setCtxMenu({ x: e.clientX, y: e.clientY, kind: 'paper', symbol: tr.symbol });
                           }}
-                          className="hover:bg-[#1e222d]/80"
+                          className="hover:bg-surface/80"
                         >
-                          <td className="py-1.5 px-3 font-sans font-semibold text-[#d1d4dc]">
+                          <td className="py-1.5 px-3 font-sans font-semibold text-fg">
                             {tr.symbol}
                           </td>
                           <td className="py-1.5 px-2">
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold ${
                                 tr.side === 'BUY'
-                                  ? 'bg-[#089981]/20 text-[#089981]'
-                                  : 'bg-[#f23645]/20 text-[#f23645]'
+                                  ? 'bg-up/20 text-up'
+                                  : 'bg-down/20 text-down'
                               }`}
                             >
                               {tr.side}
                             </span>
                           </td>
-                          <td className="py-1.5 px-2 font-sans text-[#f59e0b]">
+                          <td className="py-1.5 px-2 font-sans text-warn">
                             {tr.strategy_tag || '-'}
                           </td>
-                          <td className="py-1.5 px-2 text-right text-[#d1d4dc]">
+                          <td className="py-1.5 px-2 text-right text-fg">
                             {formatTradePrice(tr.entry_price, getDigitsFor(tr.symbol))}
                           </td>
-                          <td className="py-1.5 px-2 text-right text-[#f23645]">
+                          <td className="py-1.5 px-2 text-right text-down">
                             {formatTradePrice(tr.sl, getDigitsFor(tr.symbol))}
                           </td>
-                          <td className="py-1.5 px-2 text-right text-[#089981]">
+                          <td className="py-1.5 px-2 text-right text-up">
                             {formatTradePrice(tr.tp, getDigitsFor(tr.symbol))}
                           </td>
-                          <td className="py-1.5 px-2 text-right text-[#787b86]">
-                            <span className="text-[#089981]">{tr.mfe_pips}p</span> /{' '}
-                            <span className="text-[#f23645]">{tr.mae_pips}p</span>
+                          <td className="py-1.5 px-2 text-right text-muted">
+                            <span className="text-up">{tr.mfe_pips}p</span> /{' '}
+                            <span className="text-down">{tr.mae_pips}p</span>
                           </td>
                           <td
                             className={`py-1.5 px-2 text-right font-semibold ${
-                              isProfit ? 'text-[#089981]' : 'text-[#f23645]'
+                              isProfit ? 'text-up' : 'text-down'
                             }`}
                           >
                             {formatSignedMoney(tr.pnl_money)} ({tr.realized_r >= 0 ? '+' : ''}
@@ -497,13 +497,13 @@ export const BottomTradingDock: React.FC = () => {
                             <div className="inline-flex items-center gap-1">
                               <button
                                 onClick={() => breakevenPaperTrade(tr.id)}
-                                className="px-1.5 py-0.5 rounded bg-[#2962ff]/15 hover:bg-[#2962ff]/30 text-[#2962ff] text-[10.5px] font-sans font-semibold"
+                                className="px-1.5 py-0.5 rounded bg-accent/15 hover:bg-accent/30 text-accent text-[10.5px] font-sans font-semibold"
                               >
                                 BE
                               </button>
                               <button
                                 onClick={() => closePaperTrade(tr.id)}
-                                className="px-1.5 py-0.5 rounded bg-[#f23645]/15 hover:bg-[#f23645] text-[#f23645] hover:text-white text-[10.5px] font-sans font-semibold"
+                                className="px-1.5 py-0.5 rounded bg-down/15 hover:bg-down text-down hover:text-white text-[10.5px] font-sans font-semibold"
                               >
                                 Close
                               </button>
@@ -516,12 +516,12 @@ export const BottomTradingDock: React.FC = () => {
                 </table>
               )
             ) : paperPending.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-[12px] text-[#787b86]">
+              <div className="h-full flex items-center justify-center text-[12px] text-muted">
                 No pending paper orders.
               </div>
             ) : (
               <table className="w-full text-left border-collapse text-[11.5px]">
-                <thead className="sticky top-0 bg-[#1e222d] text-[#787b86] border-b border-[#2a2e39]">
+                <thead className="sticky top-0 bg-surface text-muted border-b border-line">
                   <tr>
                     <th className="py-1.5 px-3 font-medium">Symbol</th>
                     <th className="py-1.5 px-2 font-medium">Type</th>
@@ -532,31 +532,31 @@ export const BottomTradingDock: React.FC = () => {
                     <th className="py-1.5 px-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2a2e39]/40 font-mono-num">
+                <tbody className="divide-y divide-line/40 font-mono-num">
                   {paperPending.map((tr) => (
-                    <tr key={tr.id} className="hover:bg-[#1e222d]/80">
-                      <td className="py-1.5 px-3 font-sans font-semibold text-[#d1d4dc]">
+                    <tr key={tr.id} className="hover:bg-surface/80">
+                      <td className="py-1.5 px-3 font-sans font-semibold text-fg">
                         {tr.symbol}
                       </td>
-                      <td className="py-1.5 px-2 font-sans text-[#2962ff] font-semibold">
+                      <td className="py-1.5 px-2 font-sans text-accent font-semibold">
                         {tr.side} {tr.order_type}
                       </td>
-                      <td className="py-1.5 px-2 font-sans text-[#f59e0b]">
+                      <td className="py-1.5 px-2 font-sans text-warn">
                         {tr.strategy_tag || '-'}
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#d1d4dc]">
+                      <td className="py-1.5 px-2 text-right text-fg">
                         {formatTradePrice(tr.entry_price, getDigitsFor(tr.symbol))}
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#f23645]">
+                      <td className="py-1.5 px-2 text-right text-down">
                         {formatTradePrice(tr.sl, getDigitsFor(tr.symbol))}
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#089981]">
+                      <td className="py-1.5 px-2 text-right text-up">
                         {formatTradePrice(tr.tp, getDigitsFor(tr.symbol))}
                       </td>
                       <td className="py-1.5 px-3 text-right">
                         <button
                           onClick={() => cancelPaperTrade(tr.id)}
-                          className="px-1.5 py-0.5 rounded bg-[#f23645]/15 hover:bg-[#f23645] text-[#f23645] hover:text-white text-[10.5px] font-sans font-semibold"
+                          className="px-1.5 py-0.5 rounded bg-down/15 hover:bg-down text-down hover:text-white text-[10.5px] font-sans font-semibold"
                         >
                           Cancel
                         </button>
@@ -568,14 +568,14 @@ export const BottomTradingDock: React.FC = () => {
             )
           ) : activeTab === 'positions' ? (
             positions.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-[12px] text-[#787b86]">
+              <div className="h-full flex items-center justify-center text-[12px] text-muted">
                 No open positions. Use One-Click Buy/Sell or draw a Long/Short R:R box to place an order.
               </div>
             ) : (
               <>
-              <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[#2a2e39]/60 bg-[#1e222d]/60">
-                <span className="text-[10.5px] font-sans font-semibold uppercase tracking-wide text-[#787b86]">Bulk</span>
-                <div className="flex items-center gap-0.5 rounded bg-[#131722] border border-[#2a2e39] overflow-hidden">
+              <div className="flex items-center gap-2 px-3 py-1.5 border-b border-line/60 bg-surface/60">
+                <span className="text-[10.5px] font-sans font-semibold uppercase tracking-wide text-muted">Bulk</span>
+                <div className="flex items-center gap-0.5 rounded bg-panel border border-line overflow-hidden">
                   {(['all', 'pair', 'selected'] as const).map((s) => (
                     <button
                       key={s}
@@ -584,7 +584,7 @@ export const BottomTradingDock: React.FC = () => {
                         if (s === 'pair' && !bulkPairFilter && uniqueSymbols.length) setBulkPairFilter(uniqueSymbols[0]);
                       }}
                       className={`px-2 py-0.5 text-[10.5px] font-sans font-semibold capitalize transition-colors ${
-                        bulkScope === s ? 'bg-[#2962ff]/20 text-[#2962ff]' : 'text-[#787b86] hover:text-[#d1d4dc]'
+                        bulkScope === s ? 'bg-accent/20 text-accent' : 'text-muted hover:text-fg'
                       }`}
                     >
                       {s}
@@ -595,7 +595,7 @@ export const BottomTradingDock: React.FC = () => {
                   <select
                     value={effectivePairFilter}
                     onChange={(e) => setBulkPairFilter(e.target.value)}
-                    className="bg-[#131722] border border-[#2a2e39] rounded text-[10.5px] font-sans text-[#d1d4dc] px-1.5 py-0.5"
+                    className="bg-panel border border-line rounded text-[10.5px] font-sans text-fg px-1.5 py-0.5"
                   >
                     {uniqueSymbols.map((s) => (
                       <option key={s} value={s}>{s}</option>
@@ -610,24 +610,24 @@ export const BottomTradingDock: React.FC = () => {
                       ? `Choose a single symbol (${bulkEditorSymbols.join(', ')}) to set SL/TP safely`
                       : `Set SL/TP for ${bulkEditorInitialSymbol}`
                   }
-                  className="px-2 py-0.5 rounded bg-[#2962ff]/15 hover:bg-[#2962ff]/30 text-[#2962ff] text-[10.5px] font-sans font-semibold disabled:opacity-40"
+                  className="px-2 py-0.5 rounded bg-accent/15 hover:bg-accent/30 text-accent text-[10.5px] font-sans font-semibold disabled:opacity-40"
                 >
                   Set SL/TP ({bulkEditorSymbols.length === 1 ? `${bulkEditorInitialSymbol}: ${bulkSlTpCount}` : bulkCount})
                 </button>
                 <button
                   onClick={() => setBulkConfirmOpen(true)}
                   disabled={bulkCount === 0 || bulkBusy}
-                  className="px-2 py-0.5 rounded bg-[#089981]/15 hover:bg-[#089981]/30 text-[#089981] text-[10.5px] font-sans font-semibold disabled:opacity-40"
+                  className="px-2 py-0.5 rounded bg-up/15 hover:bg-up/30 text-up text-[10.5px] font-sans font-semibold disabled:opacity-40"
                 >
                   Close ({bulkCount})
                 </button>
                 {bulkScope !== 'selected' && positions.some((p) => p.source === 'ea') && (
-                  <label className="flex items-center gap-1 text-[10.5px] font-sans text-[#787b86] cursor-pointer">
+                  <label className="flex items-center gap-1 text-[10.5px] font-sans text-muted cursor-pointer">
                     <input
                       type="checkbox"
                       checked={includeExternal}
                       onChange={(e) => setIncludeExternal(e.target.checked)}
-                      className="accent-[#2962ff]"
+                      className="accent-accent"
                     />
                     Include other EAs' positions
                   </label>
@@ -638,8 +638,8 @@ export const BottomTradingDock: React.FC = () => {
                     title="Toggle dedicated On-Chart Bulk SL/TP Slider"
                     className={`ml-auto px-2 py-0.5 rounded text-[10.5px] font-sans font-semibold border transition-colors ${
                       showBulkChartSlider
-                        ? 'bg-[#6366f1]/20 border-[#6366f1]/50 text-[#a5b4fc]'
-                        : 'bg-[#131722] border-[#2a2e39] text-[#787b86] hover:text-[#d1d4dc]'
+                        ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-300'
+                        : 'bg-panel border-line text-muted hover:text-fg'
                     }`}
                   >
                     Chart Bulk Slider {showBulkChartSlider ? 'ON' : 'OFF'}
@@ -647,14 +647,14 @@ export const BottomTradingDock: React.FC = () => {
                 )}
               </div>
               <table className="w-full text-left border-collapse text-[11.5px]">
-                <thead className="sticky top-0 bg-[#1e222d] text-[#787b86] border-b border-[#2a2e39]">
+                <thead className="sticky top-0 bg-surface text-muted border-b border-line">
                   <tr>
                     <th className="py-1.5 px-2 font-medium">
                       <input
                         type="checkbox"
                         checked={positions.length > 0 && positions.every((p) => selectedTickets.includes(p.ticket))}
                         onChange={toggleAllVisible}
-                        className="accent-[#2962ff]"
+                        className="accent-accent"
                       />
                     </th>
                     <th className="py-1.5 px-3 font-medium">Ticket</th>
@@ -669,7 +669,7 @@ export const BottomTradingDock: React.FC = () => {
                     <th className="py-1.5 px-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2a2e39]/40 font-mono-num">
+                <tbody className="divide-y divide-line/40 font-mono-num">
                   {positions.map((pos) => {
                     const isProfit = pos.profit >= 0;
                     const busy = busyTicket === pos.ticket;
@@ -683,53 +683,53 @@ export const BottomTradingDock: React.FC = () => {
                           e.preventDefault();
                           setCtxMenu({ x: e.clientX, y: e.clientY, kind: 'live', symbol: pos.symbol });
                         }}
-                        className="hover:bg-[#1e222d]/80 cursor-pointer transition-colors"
+                        className="hover:bg-surface/80 cursor-pointer transition-colors"
                       >
                         <td className="py-1.5 px-2" onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
                             checked={selectedTickets.includes(pos.ticket)}
                             onChange={() => toggleBulkTicket(pos.ticket)}
-                            className="accent-[#2962ff]"
+                            className="accent-accent"
                           />
                         </td>
-                        <td className="py-1.5 px-3 text-[#787b86]">
+                        <td className="py-1.5 px-3 text-muted">
                           #{pos.ticket}
                           {pos.source && (
                             <span
                               title={`Magic number ${pos.magic ?? 0}`}
                               className={`ml-1.5 px-1 rounded text-[9.5px] font-sans ${
                                 pos.source === 'ea'
-                                  ? 'bg-[#f59e0b]/20 text-[#f59e0b]'
-                                  : 'bg-[#2a2e39] text-[#787b86]'
+                                  ? 'bg-warn/20 text-warn'
+                                  : 'bg-line text-muted'
                               }`}
                             >
                               {SOURCE_LABELS[pos.source]}
                             </span>
                           )}
                         </td>
-                        <td className="py-1.5 px-2 font-sans font-semibold text-[#d1d4dc]">
+                        <td className="py-1.5 px-2 font-sans font-semibold text-fg">
                           {pos.symbol}
                         </td>
                         <td className="py-1.5 px-2">
                           <span
                             className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold ${
                               pos.side === 'BUY'
-                                ? 'bg-[#089981]/20 text-[#089981]'
-                                : 'bg-[#f23645]/20 text-[#f23645]'
+                                ? 'bg-up/20 text-up'
+                                : 'bg-down/20 text-down'
                             }`}
                           >
                             {pos.side}
                           </span>
                         </td>
-                        <td className="py-1.5 px-2 text-right text-[#d1d4dc]">
+                        <td className="py-1.5 px-2 text-right text-fg">
                           {pos.volume.toFixed(2)}
                         </td>
-                        <td className="py-1.5 px-2 text-right text-[#d1d4dc]">
+                        <td className="py-1.5 px-2 text-right text-fg">
                           {formatTradePrice(pos.open_price, getDigitsFor(pos.symbol, pos.digits))}
                         </td>
                         <td
-                          className="py-1.5 px-2 text-right text-[#f23645]"
+                          className="py-1.5 px-2 text-right text-down"
                           title={
                             typeof pos.sl_profit === 'number'
                               ? `Projected SL P/L: ${formatAccountMoney(pos.sl_profit, currency, { signed: true })}`
@@ -739,7 +739,7 @@ export const BottomTradingDock: React.FC = () => {
                           {formatTradePrice(pos.sl, getDigitsFor(pos.symbol, pos.digits))}
                         </td>
                         <td
-                          className="py-1.5 px-2 text-right text-[#089981]"
+                          className="py-1.5 px-2 text-right text-up"
                           title={
                             typeof pos.tp_profit === 'number'
                               ? `Projected TP P/L: ${formatAccountMoney(pos.tp_profit, currency, { signed: true })}`
@@ -748,12 +748,12 @@ export const BottomTradingDock: React.FC = () => {
                         >
                           {formatTradePrice(pos.tp, getDigitsFor(pos.symbol, pos.digits))}
                         </td>
-                        <td className="py-1.5 px-2 text-right text-[#d1d4dc]">
+                        <td className="py-1.5 px-2 text-right text-fg">
                           {formatTradePrice(pos.current_price, getDigitsFor(pos.symbol, pos.digits))}
                         </td>
                         <td
                           className={`py-1.5 px-2 text-right font-semibold ${
-                            isProfit ? 'text-[#089981]' : 'text-[#f23645]'
+                            isProfit ? 'text-up' : 'text-down'
                           }`}
                           title={
                             pos.swap || pos.commission
@@ -772,7 +772,7 @@ export const BottomTradingDock: React.FC = () => {
                               onClick={() => handleBreakeven(pos)}
                               disabled={busy}
                               title="Set Stop Loss to Entry Price (Breakeven)"
-                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#2962ff]/15 hover:bg-[#2962ff]/30 text-[#2962ff] text-[10.5px] font-sans font-semibold disabled:opacity-40"
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-accent/15 hover:bg-accent/30 text-accent text-[10.5px] font-sans font-semibold disabled:opacity-40"
                             >
                               <ShieldCheck className="w-3 h-3" />
                               BE
@@ -781,7 +781,7 @@ export const BottomTradingDock: React.FC = () => {
                               onClick={() => handleClosePosition(pos.ticket)}
                               disabled={busy}
                               title="Close Position at Market"
-                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#f23645]/15 hover:bg-[#f23645] text-[#f23645] hover:text-white text-[10.5px] font-sans font-semibold transition-colors disabled:opacity-40"
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-down/15 hover:bg-down text-down hover:text-white text-[10.5px] font-sans font-semibold transition-colors disabled:opacity-40"
                             >
                               <X className="w-3 h-3" />
                               Close
@@ -796,12 +796,12 @@ export const BottomTradingDock: React.FC = () => {
               </>
             )
           ) : orders.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-[12px] text-[#787b86]">
+            <div className="h-full flex items-center justify-center text-[12px] text-muted">
               No active pending orders.
             </div>
           ) : (
             <table className="w-full text-left border-collapse text-[11.5px]">
-              <thead className="sticky top-0 bg-[#1e222d] text-[#787b86] border-b border-[#2a2e39]">
+              <thead className="sticky top-0 bg-surface text-muted border-b border-line">
                 <tr>
                   <th className="py-1.5 px-3 font-medium">Ticket</th>
                   <th className="py-1.5 px-2 font-medium">Symbol</th>
@@ -814,7 +814,7 @@ export const BottomTradingDock: React.FC = () => {
                   <th className="py-1.5 px-3 font-medium text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2a2e39]/40 font-mono-num">
+              <tbody className="divide-y divide-line/40 font-mono-num">
                 {orders.map((ord) => {
                   const isBuy = ord.order_type.startsWith('BUY');
                   const busy = busyTicket === ord.ticket;
@@ -824,31 +824,31 @@ export const BottomTradingDock: React.FC = () => {
                       onClick={() => {
                         if (ord.symbol !== symbol) setSymbol(ord.symbol);
                       }}
-                      className="hover:bg-[#1e222d]/80 cursor-pointer transition-colors"
+                      className="hover:bg-surface/80 cursor-pointer transition-colors"
                     >
-                      <td className="py-1.5 px-3 text-[#787b86]">#{ord.ticket}</td>
-                      <td className="py-1.5 px-2 font-sans font-semibold text-[#d1d4dc]">
+                      <td className="py-1.5 px-3 text-muted">#{ord.ticket}</td>
+                      <td className="py-1.5 px-2 font-sans font-semibold text-fg">
                         {ord.symbol}
                       </td>
                       <td className="py-1.5 px-2">
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold ${
                             isBuy
-                              ? 'bg-[#2962ff]/20 text-[#2962ff]'
-                              : 'bg-[#f59e0b]/20 text-[#f59e0b]'
+                              ? 'bg-accent/20 text-accent'
+                              : 'bg-warn/20 text-warn'
                           }`}
                         >
                           {ord.order_type.replace('_', ' ')}
                         </span>
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#d1d4dc]">
+                      <td className="py-1.5 px-2 text-right text-fg">
                         {ord.volume.toFixed(2)}
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#d1d4dc]">
+                      <td className="py-1.5 px-2 text-right text-fg">
                         {formatTradePrice(ord.price_open, getDigitsFor(ord.symbol, ord.digits))}
                       </td>
                       <td
-                        className="py-1.5 px-2 text-right text-[#f23645]"
+                        className="py-1.5 px-2 text-right text-down"
                         title={
                           typeof ord.sl_profit === 'number'
                             ? `Projected SL P/L: ${formatAccountMoney(ord.sl_profit, currency, { signed: true })}`
@@ -858,7 +858,7 @@ export const BottomTradingDock: React.FC = () => {
                         {formatTradePrice(ord.sl, getDigitsFor(ord.symbol, ord.digits))}
                       </td>
                       <td
-                        className="py-1.5 px-2 text-right text-[#089981]"
+                        className="py-1.5 px-2 text-right text-up"
                         title={
                           typeof ord.tp_profit === 'number'
                             ? `Projected TP P/L: ${formatAccountMoney(ord.tp_profit, currency, { signed: true })}`
@@ -867,7 +867,7 @@ export const BottomTradingDock: React.FC = () => {
                       >
                         {formatTradePrice(ord.tp, getDigitsFor(ord.symbol, ord.digits))}
                       </td>
-                      <td className="py-1.5 px-2 text-right text-[#787b86]">
+                      <td className="py-1.5 px-2 text-right text-muted">
                         {formatTradePrice(ord.current_price, getDigitsFor(ord.symbol, ord.digits))}
                       </td>
                       <td
@@ -878,7 +878,7 @@ export const BottomTradingDock: React.FC = () => {
                           onClick={() => handleCancelOrder(ord.ticket)}
                           disabled={busy}
                           title="Cancel Pending Order"
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#f23645]/15 hover:bg-[#f23645] text-[#f23645] hover:text-white text-[10.5px] font-sans font-semibold transition-colors disabled:opacity-40"
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-down/15 hover:bg-down text-down hover:text-white text-[10.5px] font-sans font-semibold transition-colors disabled:opacity-40"
                         >
                           <X className="w-3 h-3" />
                           Cancel
@@ -895,7 +895,7 @@ export const BottomTradingDock: React.FC = () => {
 
       {ctxMenu && (
         <div
-          className="fixed z-50 bg-[#1e222d] border border-[#2a2e39] rounded shadow-xl py-1 min-w-[190px]"
+          className="fixed z-50 bg-surface border border-line rounded shadow-xl py-1 min-w-[190px]"
           style={{
             left: ctxMenu.x / (chartSettings.uiScale || 1),
             top: ctxMenu.y / (chartSettings.uiScale || 1),
@@ -911,7 +911,7 @@ export const BottomTradingDock: React.FC = () => {
               setBulkEditorOpen(true);
               setCtxMenu(null);
             }}
-            className="w-full text-left px-3 py-1.5 text-[11.5px] font-sans text-[#d1d4dc] hover:bg-[#2962ff]/15"
+            className="w-full text-left px-3 py-1.5 text-[11.5px] font-sans text-fg hover:bg-accent/15"
           >
             Bulk Set SL/TP ({ctxMenu.kind === 'live' ? ctxMenu.symbol : 'all paper'})
           </button>
@@ -924,7 +924,7 @@ export const BottomTradingDock: React.FC = () => {
               setBulkConfirmOpen(true);
               setCtxMenu(null);
             }}
-            className="w-full text-left px-3 py-1.5 text-[11.5px] font-sans text-[#f23645] hover:bg-[#f23645]/15"
+            className="w-full text-left px-3 py-1.5 text-[11.5px] font-sans text-down hover:bg-down/15"
           >
             Bulk Close ({ctxMenu.kind === 'live' ? ctxMenu.symbol : 'all paper'})
           </button>
@@ -948,24 +948,24 @@ export const BottomTradingDock: React.FC = () => {
           onClick={() => setBulkConfirmOpen(false)}
         >
           <div
-            className="w-[320px] rounded-lg bg-[#1e222d] border border-[#2a2e39] shadow-xl p-4"
+            className="w-[320px] rounded-lg bg-surface border border-line shadow-xl p-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-[13px] font-sans font-semibold text-[#d1d4dc] mb-2">Bulk Close</h3>
-            <p className="text-[12px] font-sans text-[#787b86] mb-4">
+            <h3 className="text-[13px] font-sans font-semibold text-fg mb-2">Bulk Close</h3>
+            <p className="text-[12px] font-sans text-muted mb-4">
               Close {isPaper ? paperOpen.length : bulkCount} position(s)? Scope:{' '}
               {isPaper ? 'All paper trades' : scopeLabel}
             </p>
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setBulkConfirmOpen(false)}
-                className="px-3 py-1.5 rounded border border-[#2a2e39] text-[#d1d4dc] text-[12px] font-sans font-semibold hover:bg-[#2a2e39]/40"
+                className="px-3 py-1.5 rounded border border-line text-fg text-[12px] font-sans font-semibold hover:bg-line/40"
               >
                 Cancel
               </button>
               <button
                 onClick={handleBulkClose}
-                className="px-3 py-1.5 rounded bg-[#f23645] hover:bg-[#f23645]/80 text-white text-[12px] font-sans font-semibold"
+                className="px-3 py-1.5 rounded bg-down hover:bg-down/80 text-white text-[12px] font-sans font-semibold"
               >
                 Close {isPaper ? paperOpen.length : bulkCount}
               </button>

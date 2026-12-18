@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { useChartStore } from '../store/useChartStore';
-import { parseTradingViewInterval } from '../types/chart';
+import { parseInterval } from '../types/chart';
 
 export const QuickIntervalModal: React.FC = () => {
   const {
@@ -77,7 +77,7 @@ export const QuickIntervalModal: React.FC = () => {
 
   if (!open) return null;
 
-  const parsed = parseTradingViewInterval(rawInput);
+  const parsed = parseInterval(rawInput);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
@@ -120,11 +120,11 @@ export const QuickIntervalModal: React.FC = () => {
       onClick={() => setOpen(false)}
     >
       <div
-        className="w-[290px] bg-[#1e222d] border border-[#2a2e39] rounded-lg shadow-tv p-4 flex flex-col items-center gap-2.5"
+        className="w-[290px] bg-surface border border-line rounded-lg shadow-tv p-4 flex flex-col items-center gap-2.5"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#d1d4dc]">
-          <Clock className="w-3.5 h-3.5 text-[#2962ff]" />
+        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-fg">
+          <Clock className="w-3.5 h-3.5 text-accent" />
           <span>Change interval</span>
         </div>
 
@@ -134,20 +134,20 @@ export const QuickIntervalModal: React.FC = () => {
           value={rawInput}
           onChange={(e) => handleChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          className="w-full text-center px-3 py-2 rounded bg-[#131722] border border-[#2962ff] font-mono-num text-[22px] font-bold text-white outline-none"
+          className="w-full text-center px-3 py-2 rounded bg-panel border border-accent font-mono-num text-[22px] font-bold text-strong outline-none"
         />
 
         <div className="text-[12px] font-mono-num">
           {parsed ? (
-            <span className="text-[#089981] font-semibold">{parsed.humanLabel}</span>
+            <span className="text-up font-semibold">{parsed.humanLabel}</span>
           ) : (
-            <span className="text-[#f23645]">Invalid interval (e.g. 3, 45, 2h, 2d)</span>
+            <span className="text-down">Invalid interval (e.g. 3, 45, 2h, 2d)</span>
           )}
         </div>
 
-        <div className="text-[10.5px] text-[#787b86] text-center">
-          Press <kbd className="px-1 py-0.5 rounded bg-[#131722] text-[#d1d4dc]">Enter</kbd> to apply ·{' '}
-          <kbd className="px-1 py-0.5 rounded bg-[#131722] text-[#d1d4dc]">Tab</kbd> for Symbol Search
+        <div className="text-[10.5px] text-muted text-center">
+          Press <kbd className="px-1 py-0.5 rounded bg-panel text-fg">Enter</kbd> to apply ·{' '}
+          <kbd className="px-1 py-0.5 rounded bg-panel text-fg">Tab</kbd> for Symbol Search
         </div>
       </div>
     </div>

@@ -24,7 +24,7 @@ function buildFilename(symbol: string, timeframe: string): string {
 }
 
 /**
- * Generates a crisp high-DPI composite PNG of the live chart with TradingView-style
+ * Generates a crisp high-DPI composite PNG of the live chart with
  * symbol header, OHLCV readout, active indicators list, and bottom-left timestamp watermark.
  */
 export async function captureCompositeChartSnapshot(): Promise<{
@@ -57,7 +57,7 @@ export async function captureCompositeChartSnapshot(): Promise<{
   const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
   const sc = w > 1800 ? dpr : 1;
 
-  // 2. Top-Left TradingView Header Stamp
+  // 2. Top-Left Header Stamp
   const digits = st.symbolInfo.digits ?? 2;
   const lastCandle = st.candles.length > 0 ? st.candles[st.candles.length - 1] : null;
   const prevClose =
