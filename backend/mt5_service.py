@@ -1898,7 +1898,7 @@ class MT5Service:
                     "tp": tp_val,
                     "deviation": 20,
                     "magic": APP_MAGIC,
-                    "comment": (req.comment or "TV-Web")[:31],
+                    "comment": (req.comment or "Pro-Charts")[:31],
                     "type_time": mt5.ORDER_TIME_GTC,
                     "type_filling": filling_mode,
                 }
@@ -1962,7 +1962,7 @@ class MT5Service:
                     "sl": float(req.sl or 0.0),
                     "tp": float(req.tp or 0.0),
                     "setup_time_ms": now_ms,
-                    "comment": req.comment or "TV-Web",
+                    "comment": req.comment or "Pro-Charts",
                 }
             )
             return {
@@ -1988,7 +1988,7 @@ class MT5Service:
                 "profit": 0.0,
                 "swap": 0.0,
                 "open_time_ms": now_ms,
-                "comment": req.comment or "TV-Web",
+                "comment": req.comment or "Pro-Charts",
             }
         )
         return {
@@ -2251,7 +2251,7 @@ class MT5Service:
                     "price": round(close_price, int(info.digits)),
                     "deviation": 20,
                     "magic": APP_MAGIC,
-                    "comment": "TV-Web Close",
+                    "comment": "Pro-Charts Close",
                     "type_time": mt5.ORDER_TIME_GTC,
                     "type_filling": filling_mode,
                 }

@@ -25,6 +25,8 @@
 
 **Pro-Charts** is a free, self-hosted, open-source **TradingView alternative** built for Forex, Gold (`XAUUSD`), Crypto, and Indices traders. Stream zero-latency **MetaTrader 5 (MT5)** live WebSocket candles, manage single or **bulk orders (SL/TP & close)** directly from the chart, run custom **Pine Script v4 / v5 / v6** indicators (including `request.security`, `method`, `enum`, `map`, `matrix`), overlay **pair-correlated economic news**, draw with **unlimited drawings** (no 30-drawing account cap), and backtest with lookahead-free **Multi-Timeframe Bar Replay** — with zero monthly subscriptions or paywalls.
 
+> Pro-Charts is an independent open-source project. It is not affiliated with, endorsed by or sponsored by TradingView, Inc. or MetaQuotes Ltd.; their names are used only to say what the project works with or can be used instead of.
+
 [Features](#-core-features) · [vs. TradingView](#-why-pro-charts-pro-charts-vs-tradingview) · [Quick Start](#-quick-start--installation) · [Pine Script v6](#-pine-script-v6-engine-example) · [Architecture](#-architecture--tech-stack) · [Shortcuts](#-keyboard-shortcuts) · [FAQ](#-frequently-asked-questions-faq)
 
 </div>

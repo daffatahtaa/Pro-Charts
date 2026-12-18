@@ -76,7 +76,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="TradingView Clone + MT5 Live Engine",
+    title="Pro-Charts MT5 Engine",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -366,7 +366,7 @@ async def get_drawings(
     symbol: str = Query(...),
     tf: Optional[str] = Query(default=None),
 ):
-    # Return all drawings for the symbol (cross-timeframe visibility like TradingView)
+    # Return all drawings for the symbol (visible on every timeframe)
     return cache_service.get_drawings(symbol=symbol)
 
 

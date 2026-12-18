@@ -230,7 +230,7 @@ class PlaceOrderRequest(BaseModel):
     tp: Optional[float] = None
     volume: Optional[float] = None
     risk_pct: Optional[float] = None
-    comment: str = "TV-Web"
+    comment: str = "Pro-Charts"
 
 
 class ModifyPositionRequest(BaseModel):
