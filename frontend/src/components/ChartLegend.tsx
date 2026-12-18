@@ -58,7 +58,7 @@ function getDisplayInstrumentTitle(symbol: string, description?: string): string
   return symbol;
 }
 
-function getMarketOpenStatus(
+export function getMarketOpenStatus(
   symbol: string,
   wsConnected: boolean,
   liveTick: LiveTick | null,

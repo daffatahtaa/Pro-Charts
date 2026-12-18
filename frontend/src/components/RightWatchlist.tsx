@@ -29,6 +29,7 @@ import { api } from '../services/api';
 import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
 import { AlertCondition, DrawingItem } from '../types/chart';
+import { SymbolDetail } from './SymbolDetail';
 import { FLAG_COLORS, Quote, SECTION_PREFIX, SortKey, changeOf, classOfSection, sortRun } from '../utils/watchlist';
 
 const GRID = 'grid grid-cols-[82px_1fr_62px_52px] items-center gap-x-1 px-2';
@@ -480,6 +481,7 @@ export const RightWatchlist: React.FC = () => {
               });
             })()}
           </div>
+          <SymbolDetail />
         </>
       )}
 
