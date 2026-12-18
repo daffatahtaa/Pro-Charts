@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -225,10 +226,7 @@ export const AccountLoginModal: React.FC = () => {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-      onClick={() => setAccountModalOpen(false)}
-    >
+    <Dialog onClose={() => setAccountModalOpen(false)} label="Account">
       <div
         className="w-full max-w-[660px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
@@ -620,6 +618,6 @@ export const AccountLoginModal: React.FC = () => {
           </form>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

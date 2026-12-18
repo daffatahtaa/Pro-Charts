@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Pencil, ChevronDown, Check, Trash2, BookmarkPlus, RotateCcw } from 'lucide-react';
@@ -441,10 +442,7 @@ export const DrawingSettingsModal: React.FC = () => {
   const bgOpacityPct = Math.round((ext.backgroundOpacity ?? 0.12) * 100);
 
   return (
-    <div
-      className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-4"
-      onClick={handleCancel}
-    >
+    <Dialog onClose={handleCancel} label="Drawing settings">
       <div
         className="w-[450px] max-w-[95vw] max-h-[86vh] bg-surface border border-line rounded-lg shadow-tv flex flex-col overflow-hidden text-[12.5px] text-fg"
         onClick={(e) => e.stopPropagation()}
@@ -455,7 +453,7 @@ export const DrawingSettingsModal: React.FC = () => {
             {editingTitle ? (
               <input
                 type="text"
-                autoFocus
+                data-autofocus
                 value={ext.customTitle ?? displayTitle}
                 onChange={(e) => updateExt({ customTitle: e.target.value })}
                 onBlur={() => setEditingTitle(false)}
@@ -1336,6 +1334,6 @@ export const DrawingSettingsModal: React.FC = () => {
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

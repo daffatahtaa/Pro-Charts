@@ -78,7 +78,7 @@ export const BottomStatusBar: React.FC = () => {
   };
 
   return (
-    <footer className="h-[28px] bg-surface border-t border-line px-3 flex items-center justify-between text-[11px] shrink-0 z-20">
+    <footer className="h-[28px] bg-panel px-3 flex items-center justify-between text-[11px] shrink-0 z-20">
       {/* Left: Quick Date Ranges + Deep History Loader */}
       <div className="flex items-center gap-1">
         {RANGES.map((r) => (

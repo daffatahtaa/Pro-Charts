@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   X,
@@ -463,10 +464,7 @@ export const TradingAnalyticsModal: React.FC = () => {
   }).format(new Date(Date.UTC(calMonth.year, calMonth.month, 1)));
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-3"
-      onClick={() => setAnalyticsHubOpen(false)}
-    >
+    <Dialog onClose={() => setAnalyticsHubOpen(false)} label="Trading analytics">
       <div
         className="w-[96vw] max-w-[1340px] h-[90vh] bg-surface border border-line rounded-lg shadow-tv flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -1186,6 +1184,6 @@ export const TradingAnalyticsModal: React.FC = () => {
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { formatTradePrice } from '../utils/formatPrice';
@@ -84,10 +85,7 @@ export const BulkSlTpEditor: React.FC<Props> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onClick={onClose}
-    >
+    <Dialog onClose={onClose} label="Edit stop loss and take profit">
       <div
         className="w-[360px] rounded-lg bg-surface border border-line shadow-xl p-4"
         onClick={(e) => e.stopPropagation()}
@@ -189,6 +187,6 @@ export const BulkSlTpEditor: React.FC<Props> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

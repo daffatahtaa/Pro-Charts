@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { Search, X, Plus, Check, Database, Clock } from 'lucide-react';
 import { api } from '../services/api';
@@ -118,10 +119,7 @@ export const SymbolSearchModal: React.FC = () => {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-16 px-4"
-      onClick={() => setSymbolModalOpen(false)}
-    >
+    <Dialog onClose={() => setSymbolModalOpen(false)} label="Symbol search" className="mt-16 mb-auto">
       <div
         className="w-full max-w-[640px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[75vh]"
         onClick={(e) => e.stopPropagation()}
@@ -149,7 +147,7 @@ export const SymbolSearchModal: React.FC = () => {
           <Search className="w-4 h-4 text-muted" />
           <input
             ref={inputRef}
-            autoFocus
+            data-autofocus
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -255,6 +253,6 @@ export const SymbolSearchModal: React.FC = () => {
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

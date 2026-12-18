@@ -296,6 +296,8 @@ interface ChartStore {
   watchlistTicks: Record<string, TickSnapshot>;
   symbolModalOpen: boolean;
   indicatorsModalOpen: boolean;
+  indicatorsModalTab: 'catalog' | 'pine';
+  openPineEditor: () => void;
   logScale: boolean;
   autoScale: boolean;
   timezone: string; // IANA timezone string e.g. 'Asia/Jakarta'
@@ -584,7 +586,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   favoriteTools: loadLSArray(LS_FAV_TOOLS_KEY, DEFAULT_FAV_TOOLS),
   floatingFavVisible: true,
-  floatingFavPos: loadLS(LS_FAV_POS_KEY, { x: 60, y: 52 }),
+  floatingFavPos: loadLS(LS_FAV_POS_KEY, { x: 64, y: 100 }),
 
   chartSettings: loadLS(LS_SETTINGS_KEY, DEFAULT_CHART_SETTINGS),
   chartSettingsModalOpen: false,
@@ -607,6 +609,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   watchlistTicks: {},
   symbolModalOpen: false,
   indicatorsModalOpen: false,
+  indicatorsModalTab: 'catalog',
   logScale: false,
   autoScale: true,
   timezone: (() => {
@@ -1482,7 +1485,10 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   setSymbolModalOpen: (symbolModalOpen) => set({ symbolModalOpen }),
 
-  setIndicatorsModalOpen: (indicatorsModalOpen) => set({ indicatorsModalOpen }),
+  setIndicatorsModalOpen: (indicatorsModalOpen) =>
+    set({ indicatorsModalOpen, ...(indicatorsModalOpen ? { indicatorsModalTab: 'catalog' as const } : {}) }),
+
+  openPineEditor: () => set({ indicatorsModalOpen: true, indicatorsModalTab: 'pine' }),
 
   toggleLogScale: () => set((state) => ({ logScale: !state.logScale })),
 

@@ -23,7 +23,7 @@ import { TopToolbar } from './components/TopToolbar';
 import { WorkspaceTabsBar } from './components/WorkspaceTabsBar';
 import { LeftDrawingBar } from './components/LeftDrawingBar';
 import { MultiChartGrid } from './components/MultiChartGrid';
-import { RightWatchlist } from './components/RightWatchlist';
+import { RightPanel } from './components/RightPanel';
 import { BottomTradingDock } from './components/BottomTradingDock';
 import { BottomStatusBar } from './components/BottomStatusBar';
 import { SymbolSearchModal } from './components/SymbolSearchModal';
@@ -217,49 +217,47 @@ export function App() {
   }, [setSymbolModalOpen, toggleChartFullscreen, setChartFullscreen]);
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-panel text-fg overflow-hidden relative">
-      {/* Desktop Workspace Tabs Bar (34px) */}
+    <div
+      className={`w-screen h-screen flex flex-col bg-canvas text-fg overflow-hidden relative ${
+        isChartFullscreen ? '' : 'gap-1 p-1'
+      }`}
+    >
+      {/* Header: workspace tabs and toolbar */}
       {!isChartFullscreen && (
-        <div className="ui-scaled shrink-0">
+        <div className="ui-scaled shrink-0 rounded-md overflow-hidden bg-panel">
           <WorkspaceTabsBar />
-        </div>
-      )}
-
-      {/* Top Toolbar (38px) */}
-      {!isChartFullscreen && (
-        <div className="ui-scaled shrink-0">
           <TopToolbar />
         </div>
       )}
 
-      {/* Main Workspace Area */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Drawing Sidebar (44px) */}
+      {/* Workspace: drawing toolbar, charts with the bars below, right panel and rail */}
+      <div className="flex-1 flex min-h-0 overflow-hidden gap-1">
         {!isChartFullscreen && (
-          <div className="ui-scaled flex shrink-0">
+          <div className="ui-scaled flex shrink-0 rounded-md overflow-hidden">
             <LeftDrawingBar />
           </div>
         )}
 
-        {/* Center Column: Multi-Chart Grid (always zoom: 1 for 1:1 canvas pointer accuracy) + Scaled Bottom Bars */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-          <MultiChartGrid />
+        {/* Charts are never zoomed, so canvas pointer positions stay 1:1 */}
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden gap-1">
+          <div className="flex-1 flex min-h-0 min-w-0 rounded-md overflow-hidden bg-panel">
+            <MultiChartGrid />
+          </div>
           {!isChartFullscreen && (
-            <div className="ui-scaled shrink-0">
+            <div className="ui-scaled shrink-0 rounded-md overflow-hidden">
               <BottomTradingDock />
             </div>
           )}
           {!isChartFullscreen && (
-            <div className="ui-scaled shrink-0">
+            <div className="ui-scaled shrink-0 rounded-md overflow-hidden">
               <BottomStatusBar />
             </div>
           )}
         </main>
 
-        {/* Right Sidebar (Watchlist / Object Tree / Alerts) */}
         {!isChartFullscreen && (
           <div className="ui-scaled flex shrink-0">
-            <RightWatchlist />
+            <RightPanel />
           </div>
         )}
       </div>

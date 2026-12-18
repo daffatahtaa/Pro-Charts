@@ -27,6 +27,7 @@ import { useChartStore } from '../store/useChartStore';
 import { feedLabel } from '../utils/feedStatus';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
+import { Search as SearchIcon, Settings as GearIcon } from 'lucide-react';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
 const CHART_TYPES: Array<{ value: ChartType; label: string }> = [
@@ -636,6 +637,24 @@ export const TopToolbar: React.FC = () => {
           </span>
         </button>
 
+        <button
+          type="button"
+          onClick={() => useChartStore.getState().setSymbolModalOpen(true)}
+          title="Quick search (Ctrl+K)"
+          aria-label="Quick search"
+          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
+        >
+          <SearchIcon className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => useChartStore.getState().setChartSettingsModalOpen(true)}
+          title="Settings"
+          aria-label="Settings"
+          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
+        >
+          <GearIcon className="w-4 h-4" />
+        </button>
         <ThemeSwitcher />
         {/* Fullscreen Mode Button [ ⛶ ] */}
         <button

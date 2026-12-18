@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Play,
@@ -460,12 +461,7 @@ export const ReplayToolbar: React.FC = () => {
 
       {/* Date... Starting Point Modal */}
       {dateModalOpen && (
-        <div
-          data-no-marquee="true"
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={() => setDateModalOpen(false)}
-        >
+        <Dialog onClose={() => setDateModalOpen(false)} label="Replay start date" data-no-marquee="true">
           <form
             onSubmit={handleApplyDate}
             onClick={(e) => e.stopPropagation()}
@@ -531,7 +527,7 @@ export const ReplayToolbar: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
+        </Dialog>
       )}
     </>
   );

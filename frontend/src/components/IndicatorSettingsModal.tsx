@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, RotateCcw, Sliders } from 'lucide-react';
@@ -119,11 +120,7 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
   };
 
   return (
-    <div
-      data-no-marquee="true"
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 pointer-events-auto"
-      onClick={onClose}
-    >
+    <Dialog onClose={onClose} label="Indicator settings" data-no-marquee="true">
       <div
         className="w-full max-w-[440px] max-h-[82vh] bg-surface border border-line rounded-lg shadow-2xl flex flex-col overflow-hidden text-fg"
         onClick={(e) => e.stopPropagation()}
@@ -292,6 +289,6 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

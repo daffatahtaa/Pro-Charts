@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useState } from 'react';
 import { X, BarChart3, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { useChartStore } from '../store/useChartStore';
@@ -56,10 +57,7 @@ export const BacktestReportModal: React.FC = () => {
     .join(' ');
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
-      onClick={() => setBacktestModalOpen(false)}
-    >
+    <Dialog onClose={() => setBacktestModalOpen(false)} label="Backtest report">
       <div
         className="w-full max-w-[820px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[88vh]"
         onClick={(e) => e.stopPropagation()}
@@ -351,6 +349,6 @@ export const BacktestReportModal: React.FC = () => {
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

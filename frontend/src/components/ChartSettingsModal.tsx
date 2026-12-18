@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import { THEME_PRESETS } from '../utils/chartPresets';
 import React, { useState } from 'react';
@@ -28,10 +29,7 @@ export const ChartSettingsModal: React.FC = () => {
   if (!chartSettingsModalOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-      onClick={() => setChartSettingsModalOpen(false)}
-    >
+    <Dialog onClose={() => setChartSettingsModalOpen(false)} label="Chart settings">
       <div
         className="w-full max-w-[600px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
@@ -989,6 +987,6 @@ export const ChartSettingsModal: React.FC = () => {
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

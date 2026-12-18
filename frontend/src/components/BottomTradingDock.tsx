@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useState } from 'react';
 import {
   ChevronDown,
@@ -943,10 +944,7 @@ export const BottomTradingDock: React.FC = () => {
       )}
 
       {bulkConfirmOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-          onClick={() => setBulkConfirmOpen(false)}
-        >
+        <Dialog onClose={() => setBulkConfirmOpen(false)} label="Confirm bulk action">
           <div
             className="w-[320px] rounded-lg bg-surface border border-line shadow-xl p-4"
             onClick={(e) => e.stopPropagation()}
@@ -971,7 +969,7 @@ export const BottomTradingDock: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </section>
   );

@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { useChartStore } from '../store/useChartStore';
@@ -115,10 +116,7 @@ export const QuickIntervalModal: React.FC = () => {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35"
-      onClick={() => setOpen(false)}
-    >
+    <Dialog onClose={() => setOpen(false)} label="Change interval">
       <div
         className="w-[290px] bg-surface border border-line rounded-lg shadow-tv p-4 flex flex-col items-center gap-2.5"
         onClick={(e) => e.stopPropagation()}
@@ -150,6 +148,6 @@ export const QuickIntervalModal: React.FC = () => {
           <kbd className="px-1 py-0.5 rounded bg-panel text-fg">Tab</kbd> for Symbol Search
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

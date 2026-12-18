@@ -1289,7 +1289,7 @@ export const LeftDrawingBar: React.FC = () => {
   return (
     <aside
       ref={asideRef}
-      className="w-[44px] bg-surface border-r border-line flex flex-col items-center py-1.5 gap-0.5 shrink-0 z-20 relative"
+      className="w-[52px] bg-panel flex flex-col items-center py-1.5 gap-0.5 shrink-0 z-20 relative"
     >
       {/* 1. Cursor / Crosshair */}
       <button

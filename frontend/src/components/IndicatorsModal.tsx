@@ -1,3 +1,4 @@
+import { Dialog } from './ui/Dialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
@@ -126,6 +127,11 @@ export const IndicatorsModal: React.FC = () => {
   } = useChartStore();
 
   const [tab, setTab] = useState<'catalog' | 'pine'>('catalog');
+  const requestedTab = useChartStore((s) => s.indicatorsModalTab);
+  const indicatorsOpen = useChartStore((s) => s.indicatorsModalOpen);
+  React.useEffect(() => {
+    if (indicatorsOpen) setTab(requestedTab);
+  }, [indicatorsOpen, requestedTab]);
   const [query, setQuery] = useState('');
   const [paramDrafts, setParamDrafts] = useState<Record<string, string>>({});
   const [savedPine, setSavedPine] = useState<SavedPineIndicator[]>(() => getSavedPineIndicators());
@@ -270,10 +276,7 @@ export const IndicatorsModal: React.FC = () => {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-12 px-4"
-      onClick={() => setIndicatorsModalOpen(false)}
-    >
+    <Dialog onClose={() => setIndicatorsModalOpen(false)} label="Indicators" className="mt-12 mb-auto">
       <div
         className="w-full max-w-[700px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[82vh]"
         onClick={(e) => e.stopPropagation()}
@@ -350,7 +353,7 @@ export const IndicatorsModal: React.FC = () => {
             <div className="px-4 py-2.5 border-b border-line flex items-center gap-2 bg-panel/60">
               <Search className="w-4 h-4 text-muted" />
               <input
-                autoFocus
+                data-autofocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search built-in or saved Pine scripts (EMA, RSI, SuperTrend, Keltner)..."
@@ -651,6 +654,6 @@ export const IndicatorsModal: React.FC = () => {
           </div>
         )}
       </div>
-    </div>
+    </Dialog>
   );
 };

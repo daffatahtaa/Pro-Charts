@@ -200,42 +200,12 @@ export const RightWatchlist: React.FC = () => {
   };
 
   return (
-    <aside className="w-[270px] bg-surface border-l border-line flex flex-col shrink-0 z-20">
-      {/* 3-Tab Header */}
-      <div className="h-[34px] px-1.5 border-b border-line flex items-center gap-0.5">
-        <button
-          onClick={() => setRightSidebarTab('watchlist')}
-          className={`flex-1 flex items-center justify-center gap-1 h-[26px] rounded text-[11px] font-medium transition-colors ${
-            rightSidebarTab === 'watchlist'
-              ? 'bg-accent/15 text-accent'
-              : 'text-muted hover:text-fg'
-          }`}
-        >
-          <List className="w-3.5 h-3.5" />
-          <span>Watch</span>
-        </button>
-        <button
-          onClick={() => setRightSidebarTab('objects')}
-          className={`flex-1 flex items-center justify-center gap-1 h-[26px] rounded text-[11px] font-medium transition-colors ${
-            rightSidebarTab === 'objects'
-              ? 'bg-accent/15 text-accent'
-              : 'text-muted hover:text-fg'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>Objects ({drawingsList.length})</span>
-        </button>
-        <button
-          onClick={() => setRightSidebarTab('alerts')}
-          className={`flex-1 flex items-center justify-center gap-1 h-[26px] rounded text-[11px] font-medium transition-colors ${
-            rightSidebarTab === 'alerts'
-              ? 'bg-accent/15 text-accent'
-              : 'text-muted hover:text-fg'
-          }`}
-        >
-          <Bell className="w-3.5 h-3.5" />
-          <span>Alerts ({alerts.filter((a) => a.active).length})</span>
-        </button>
+    <aside className="w-full h-full min-w-0 min-h-0 flex flex-col bg-panel">
+      {/* The rail picks the panel; this names it */}
+      <div className="h-[34px] px-3 border-b border-line flex items-center text-[11px] font-semibold uppercase tracking-wide text-soft">
+        {rightSidebarTab === 'watchlist' && 'Watchlist'}
+        {rightSidebarTab === 'objects' && `Object tree (${drawingsList.length})`}
+        {rightSidebarTab === 'alerts' && `Alerts (${alerts.filter((a) => a.active).length})`}
       </div>
 
       {/* TAB 1: WATCHLIST */}
