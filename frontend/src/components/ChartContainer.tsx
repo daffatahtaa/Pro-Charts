@@ -4,6 +4,7 @@ import { Scissors, Loader2, Settings, X, Crosshair, GripHorizontal, ChevronsRigh
 import { api } from '../services/api';
 import { tokenHex } from '../services/theme';
 import { COLORS } from '../utils/palette';
+import { candleBarStyle, displayDigits } from '../utils/chartStyles';
 import { hasPineForceOverlay } from '../services/pineEngine';
 import { marketWs } from '../services/ws';
 import { playAlertSound } from '../services/sound';
@@ -1788,6 +1789,13 @@ export const ChartContainer: React.FC = () => {
 
   // 2. Apply Chart Settings + Chart Type + Log Scale + Timezone
   useEffect(() => {
+    chartRef.current?.setPriceVolumePrecision(
+      displayDigits(chartSettings.pricePrecision, symbolInfo.digits ?? 2),
+      0
+    );
+  }, [chartSettings.pricePrecision, symbolInfo.digits]);
+
+  useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
 
@@ -1826,17 +1834,7 @@ export const ChartContainer: React.FC = () => {
       },
       candle: {
         type: mappedCandleType as any,
-        bar: {
-          upColor: chartSettings.bullBodyColor,
-          downColor: chartSettings.bearBodyColor,
-          noChangeColor: COLORS.muted,
-          upBorderColor: chartSettings.showBorders ? chartSettings.bullBorderColor : 'transparent',
-          downBorderColor: chartSettings.showBorders ? chartSettings.bearBorderColor : 'transparent',
-          noChangeBorderColor: COLORS.muted,
-          upWickColor: chartSettings.showWicks ? chartSettings.bullWickColor : 'transparent',
-          downWickColor: chartSettings.showWicks ? chartSettings.bearWickColor : 'transparent',
-          noChangeWickColor: COLORS.muted,
-        },
+        bar: candleBarStyle(chartSettings),
         area: {
           lineSize: 2,
           lineColor: chartType === 'baseline' ? baselineColor : COLORS.accent,
@@ -2025,7 +2023,10 @@ export const ChartContainer: React.FC = () => {
           contract_size: res.contract_size ?? null,
           currency_profit: res.currency_profit ?? null,
         });
-        chart.setPriceVolumePrecision(res.digits, 0);
+        chart.setPriceVolumePrecision(
+          displayDigits(useChartStore.getState().chartSettings.pricePrecision, res.digits),
+          0
+        );
         const displayCandles =
           useChartStore.getState().chartType === 'heikin_ashi'
             ? computeHeikinAshi(res.candles, res.digits)

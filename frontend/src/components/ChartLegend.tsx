@@ -2,6 +2,7 @@ import { COLORS } from '../utils/palette';
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Settings, X, AlertTriangle } from './icons';
 import { useChartStore } from '../store/useChartStore';
+import { displayDigits } from '../utils/chartStyles';
 import { ActiveIndicator, LiveTick, MT5Status } from '../types/chart';
 import {
   getAllPineRuntimeDiagnostics,
@@ -145,7 +146,7 @@ export const ChartLegend: React.FC = () => {
     setLotDraft(valid.toFixed(2));
   };
 
-  const digits = symbolInfo.digits ?? 2;
+  const digits = displayDigits(chartSettings.pricePrecision, symbolInfo.digits ?? 2);
   const lastCandle = candles.length > 0 ? candles[candles.length - 1] : null;
   const displayCandle = crosshairData?.candle ?? lastCandle;
   const prevClose =
@@ -294,7 +295,7 @@ export const ChartLegend: React.FC = () => {
       </div>
 
       {/* Row 2: Outlined SELL / Spread / BUY One-Click Bar + Compact Lot Selector */}
-      {chartSettings.showQuickTradeButtons &&
+      {chartSettings.oneClickTrading &&
         ((liveTick && !replay.isActive) ||
           (replay.isActive && !replay.isSelectingCut && lastCandle)) && (
           <div className="flex items-center gap-2 pointer-events-auto w-fit">

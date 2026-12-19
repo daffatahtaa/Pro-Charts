@@ -3,6 +3,7 @@ import { ActionType, init, dispose, Chart, OverlayEvent } from 'klinecharts';
 import { api } from '../services/api';
 import { tokenHex } from '../services/theme';
 import { COLORS } from '../utils/palette';
+import { candleBarStyle, displayDigits } from '../utils/chartStyles';
 import { hasPineForceOverlay } from '../services/pineEngine';
 import { ChartNewsOverlay } from './ChartNewsOverlay';
 import { marketWs } from '../services/ws';
@@ -117,6 +118,13 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
     bidY: null,
     askY: null,
   });
+
+  useEffect(() => {
+    chartRef.current?.setPriceVolumePrecision(
+      displayDigits(chartSettings.pricePrecision, digitsRef.current),
+      0
+    );
+  }, [chartSettings.pricePrecision]);
 
   const bindPixelConverters = useCallback(() => {
     const chart = chartRef.current;
@@ -724,22 +732,7 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
       },
       candle: {
         type: mappedType as any,
-        bar: {
-          upColor: chartSettings.bullBodyColor,
-          downColor: chartSettings.bearBodyColor,
-          upBorderColor: chartSettings.showBorders
-            ? chartSettings.bullBorderColor
-            : 'transparent',
-          downBorderColor: chartSettings.showBorders
-            ? chartSettings.bearBorderColor
-            : 'transparent',
-          upWickColor: chartSettings.showWicks
-            ? chartSettings.bullWickColor
-            : 'transparent',
-          downWickColor: chartSettings.showWicks
-            ? chartSettings.bearWickColor
-            : 'transparent',
-        },
+        bar: candleBarStyle(chartSettings),
         area: {
           lineSize: 2,
           lineColor: chartType === 'baseline' ? COLORS.up : COLORS.accent,
@@ -799,7 +792,10 @@ export const SecondaryChartPane: React.FC<SecondaryChartPaneProps> = ({ paneId }
         if (cancelled) return;
         digitsRef.current = res.digits;
         rawCandlesRef.current = res.candles;
-        chart.setPriceVolumePrecision(res.digits, 0);
+        chart.setPriceVolumePrecision(
+          displayDigits(useChartStore.getState().chartSettings.pricePrecision, res.digits),
+          0
+        );
         const curReplay = useChartStore.getState().replay;
         const base =
           curReplay.isActive &&

@@ -5,6 +5,7 @@ import { Plus, X, ArrowUpDown, AlertTriangle, Bell, RotateCcw } from './icons';
 import { api } from '../services/api';
 import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
+import { describeModify } from '../utils/orderSummary';
 import { PriceAlertItem } from '../types/chart';
 import { formatTradePrice } from '../utils/formatPrice';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
@@ -395,6 +396,24 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
           'success',
           `Updated Paper ${tr.side} (${tr.isPending ? `Entry ${formatTradePrice(newEntry, digits)} | ` : ''}SL ${formatTradePrice(newSl, digits)} | TP ${formatTradePrice(newTp, digits)})`
         );
+        return;
+      }
+
+      // Moving a line can change a live position, so it always asks first
+      const confirmed = await useChartStore.getState().askConfirm(
+        describeModify({
+          ticket: Number(tr.id),
+          symbol: tr.symbol,
+          isPending: tr.isPending,
+          entry: newEntry,
+          sl: newSl,
+          tp: newTp,
+        })
+      );
+      if (!confirmed) {
+        setEntryDraft(cur.origEntry.toFixed(digits));
+        setSlDraft(cur.origSl > 0 ? cur.origSl.toFixed(digits) : '');
+        setTpDraft(cur.origTp > 0 ? cur.origTp.toFixed(digits) : '');
         return;
       }
 

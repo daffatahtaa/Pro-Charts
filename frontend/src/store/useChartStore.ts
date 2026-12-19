@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
 import { pushRecent, toggleIn } from '../utils/lists';
+import { describeOrder, type ConfirmRequest } from '../utils/orderSummary';
 import { addToSection, nextFlag } from '../utils/watchlist';
 import {
   simulatePaperBarTick,
@@ -152,7 +153,10 @@ export interface ChartActionsBridge {
 
 const LS_SETTINGS_KEY = 'tv_chart_settings';
 const LS_FAV_TOOLS_KEY = 'tv_fav_tools';
-const LS_FAV_POS_KEY = 'tv_fav_pos';
+const LS_FAV_POS_KEY = 'tv_fav_pos_v2';
+
+/** Resolves the confirmation dialog that is open now, if any. */
+let confirmResolver: ((ok: boolean) => void) | null = null;
 const LS_FAV_INDICATORS_KEY = 'tv_fav_indicators';
 const LS_RECENT_SYMBOLS_KEY = 'tv_recent_symbols';
 const LS_LAYOUTS_KEY = 'tv_saved_layouts_v1';
@@ -294,7 +298,8 @@ interface ChartStore {
   // Favorites Toolbar state
   favoriteTools: string[];
   floatingFavVisible: boolean;
-  floatingFavPos: { x: number; y: number };
+  /** Where the user dragged the favorites bar to; null keeps it centred at the top of the chart. */
+  floatingFavPos: { x: number; y: number } | null;
 
   // Chart Theme Settings
   chartSettings: ChartThemeSettings;
@@ -412,7 +417,7 @@ interface ChartStore {
   toggleFavoriteTool: (toolId: string) => void;
   reorderFavoriteTools: (fromIndex: number, toIndex: number) => void;
   toggleFloatingFavVisible: () => void;
-  setFloatingFavPos: (pos: { x: number; y: number }) => void;
+  setFloatingFavPos: (pos: { x: number; y: number } | null) => void;
 
   setChartSettingsModalOpen: (open: boolean) => void;
   updateChartSettings: (patch: Partial<ChartThemeSettings>) => void;
@@ -496,6 +501,11 @@ interface ChartStore {
   showToast: (type: 'success' | 'error' | 'info', message: string) => void;
   clearToast: () => void;
   executeOrder: (payload: PlaceOrderPayload) => Promise<boolean>;
+  /** The question the confirmation dialog is showing, or null. */
+  confirmRequest: ConfirmRequest | null;
+  /** Opens the confirmation dialog; resolves true on Confirm, false on Cancel, Esc or a newer question. */
+  askConfirm: (req: ConfirmRequest) => Promise<boolean>;
+  answerConfirm: (ok: boolean) => void;
   refreshTradeState: () => Promise<void>;
 
   // Account Switcher & Replay Paper Backtest actions
@@ -648,7 +658,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   favoriteTools: loadLSArray(LS_FAV_TOOLS_KEY, DEFAULT_FAV_TOOLS),
   floatingFavVisible: true,
-  floatingFavPos: loadLS(LS_FAV_POS_KEY, { x: 64, y: 100 }),
+  floatingFavPos: loadLS<{ x: number; y: number } | null>(LS_FAV_POS_KEY, null),
 
   chartSettings: loadLS(LS_SETTINGS_KEY, DEFAULT_CHART_SETTINGS),
   chartSettingsModalOpen: false,
@@ -717,6 +727,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   riskPct: 1.0,
   mt5WindowHidden: false,
   toastMessage: null,
+  confirmRequest: null,
 
   accountModalOpen: false,
   backtestModalOpen: false,
@@ -1278,7 +1289,8 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   setFloatingFavPos: (pos) => {
     try {
-      localStorage.setItem(LS_FAV_POS_KEY, JSON.stringify(pos));
+      if (pos) localStorage.setItem(LS_FAV_POS_KEY, JSON.stringify(pos));
+      else localStorage.removeItem(LS_FAV_POS_KEY);
     } catch {}
     set({ floatingFavPos: pos });
   },
@@ -2431,7 +2443,24 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     } catch {}
   },
 
+  askConfirm: (req) =>
+    new Promise<boolean>((resolve) => {
+      confirmResolver?.(false);
+      confirmResolver = resolve;
+      set({ confirmRequest: req });
+    }),
+
+  answerConfirm: (ok) => {
+    const resolve = confirmResolver;
+    confirmResolver = null;
+    set({ confirmRequest: null });
+    resolve?.(ok);
+  },
+
   executeOrder: async (payload) => {
+    if (get().chartSettings.confirmOrders && !(await get().askConfirm(describeOrder(payload)))) {
+      return false;
+    }
     try {
       const res = await api.placeOrder(payload);
       if (res.success) {

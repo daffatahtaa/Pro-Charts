@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GripVertical, ToolIcon } from './icons';
 import { useChartStore } from '../store/useChartStore';
 
@@ -106,32 +106,44 @@ export const FloatingFavoritesBar: React.FC = () => {
     setActiveTool,
   } = useChartStore();
 
+  const barRef = useRef<HTMLDivElement>(null);
   const barDragRef = useRef<{ mx: number; my: number; x: number; y: number } | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [draggingToolId, setDraggingToolId] = useState<string | null>(null);
 
-  if (!floatingFavVisible || favoriteTools.length === 0) return null;
+  // A saved position that no longer fits the chart area (panel resized, window shrunk) falls back to the centred default
+  const hidden = !floatingFavVisible || favoriteTools.length === 0;
+  useEffect(() => {
+    const el = barRef.current;
+    const parent = el?.offsetParent;
+    if (!el || !parent || !floatingFavPos) return;
+    const check = () => {
+      if (floatingFavPos.x + el.offsetWidth > parent.clientWidth || floatingFavPos.y + el.offsetHeight > parent.clientHeight) {
+        setFloatingFavPos(null);
+      }
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [hidden, floatingFavPos, setFloatingFavPos]);
+
+  if (hidden) return null;
 
   // Drag entire toolbar via left Grip handle
   const handleBarMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
-    barDragRef.current = {
-      mx: e.clientX,
-      my: e.clientY,
-      x: floatingFavPos.x,
-      y: floatingFavPos.y,
-    };
+    const bar = barRef.current;
+    const parent = bar?.offsetParent;
+    if (!bar || !parent) return;
+    const pr = parent.getBoundingClientRect();
+    const br = bar.getBoundingClientRect();
+    barDragRef.current = { mx: e.clientX, my: e.clientY, x: br.left - pr.left, y: br.top - pr.top };
 
     const onMove = (ev: MouseEvent) => {
       if (!barDragRef.current) return;
-      const nx = Math.max(
-        48,
-        Math.min(window.innerWidth - 200, barDragRef.current.x + (ev.clientX - barDragRef.current.mx))
-      );
-      const ny = Math.max(
-        42,
-        Math.min(window.innerHeight - 60, barDragRef.current.y + (ev.clientY - barDragRef.current.my))
-      );
+      const nx = Math.max(0, Math.min(pr.width - br.width, barDragRef.current.x + (ev.clientX - barDragRef.current.mx)));
+      const ny = Math.max(0, Math.min(pr.height - br.height, barDragRef.current.y + (ev.clientY - barDragRef.current.my)));
       setFloatingFavPos({ x: nx, y: ny });
     };
 
@@ -192,12 +204,18 @@ export const FloatingFavoritesBar: React.FC = () => {
 
   return (
     <div
-      style={{ left: `${floatingFavPos.x}px`, top: `${floatingFavPos.y}px` }}
-      className="fixed z-30 flex items-center gap-0.5 px-1 py-1 rounded bg-surface/95 border border-line shadow-tv backdrop-blur-sm select-none"
+      ref={barRef}
+      style={
+        floatingFavPos
+          ? { left: floatingFavPos.x, top: floatingFavPos.y }
+          : { left: '50%', top: 8, transform: 'translateX(-50%)' }
+      }
+      className="absolute z-30 flex items-center gap-0.5 px-1 py-1 rounded bg-surface/95 border border-line shadow-tv backdrop-blur-sm select-none"
     >
       <div
         onMouseDown={handleBarMouseDown}
-        title="Drag Favorites Toolbar"
+        onDoubleClick={() => setFloatingFavPos(null)}
+        title="Drag to move, double-click to put back at the top"
         className="px-0.5 py-1 cursor-grab active:cursor-grabbing text-muted hover:text-fg"
       >
         <GripVertical size={20} />

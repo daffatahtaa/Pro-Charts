@@ -37,6 +37,7 @@ import { TradingAnalyticsModal } from './components/TradingAnalyticsModal';
 import { QuickIntervalModal } from './components/QuickIntervalModal';
 import { DrawingSettingsModal } from './components/DrawingSettingsModal';
 import { FloatingFavoritesBar } from './components/FloatingFavoritesBar';
+import { ConfirmDialog } from './components/ui/ConfirmDialog';
 
 export function App() {
   const {
@@ -259,8 +260,10 @@ export function App() {
 
         {/* Charts are never zoomed, so canvas pointer positions stay 1:1 */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden gap-1">
-          <div className="flex-1 flex min-h-0 min-w-0 rounded-md overflow-hidden bg-panel">
+          <div className="relative flex-1 flex min-h-0 min-w-0 rounded-md overflow-hidden bg-panel">
             <MultiChartGrid />
+            {/* Draggable favorites toolbar: it floats inside the chart area, centred at the top */}
+            {!isChartFullscreen && <FloatingFavoritesBar />}
           </div>
           {!isChartFullscreen && (
             <div className="ui-scaled shrink-0 rounded-md overflow-hidden">
@@ -319,13 +322,11 @@ export function App() {
         </div>
       )}
 
-      {/* Draggable Floating Favorites Toolbar */}
-      {!isChartFullscreen && <FloatingFavoritesBar />}
-
       {/* Modals (scaled consistently with UI scale) */}
       <div className="ui-scaled">
         <SymbolSearchModal />
         <QuickSearchModal />
+        <ConfirmDialog />
         <LayoutsModal />
         <IndicatorsModal />
         <ChartSettingsModal />

@@ -205,7 +205,14 @@ export interface ChartThemeSettings {
   showOhlcValues: boolean;
   showBarChange: boolean;
   showVolumeValue: boolean;
-  showQuickTradeButtons: boolean;
+  /** One-click SELL / BUY buttons in the chart legend. Off until the user turns them on. */
+  oneClickTrading: boolean;
+  /** Ask before sending an order from the chart. On unless the user turns it off. */
+  confirmOrders: boolean;
+  /** Draw the candle body. */
+  showBody: boolean;
+  /** Decimals shown on prices, or -1 to follow the symbol. */
+  pricePrecision: number;
   /** Master switch for the chime when a price alert triggers. */
   alertSoundEnabled: boolean;
   /** Loudness of that chime, 0 to 100. */
@@ -263,7 +270,10 @@ export const DEFAULT_CHART_SETTINGS: ChartThemeSettings = {
   showOhlcValues: true,
   showBarChange: true,
   showVolumeValue: true,
-  showQuickTradeButtons: true,
+  oneClickTrading: false,
+  confirmOrders: true,
+  showBody: true,
+  pricePrecision: -1,
   alertSoundEnabled: true,
   alertVolume: 100,
   alertToastEnabled: true,
