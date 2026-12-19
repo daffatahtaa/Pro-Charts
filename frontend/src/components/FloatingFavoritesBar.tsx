@@ -208,7 +208,7 @@ export const FloatingFavoritesBar: React.FC = () => {
       style={
         floatingFavPos
           ? { left: floatingFavPos.x, top: floatingFavPos.y }
-          : { left: '50%', top: 8, transform: 'translateX(-50%)' }
+          : { left: '50%', top: 36, transform: 'translateX(-50%)' }
       }
       className="absolute z-30 flex items-center gap-0.5 px-1 py-1 rounded bg-surface/95 border border-line shadow-tv backdrop-blur-sm select-none"
     >
