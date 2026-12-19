@@ -217,6 +217,13 @@ async def get_mt5_symbols(
     return result
 
 
+@app.get("/api/mt5/symbols/classes")
+async def get_symbol_classes():
+    """The asset classes this broker offers and how many symbols each has: the tabs of the symbol search."""
+    rows = await asyncio.to_thread(mt5_service.get_symbols)
+    return asset_symbols.count_classes(rows)
+
+
 @app.post("/api/watchlist/organize")
 async def organize_watchlist(req: WatchlistRequest):
     """The watchlist grouped by asset class: the default for an empty list, and the move away from

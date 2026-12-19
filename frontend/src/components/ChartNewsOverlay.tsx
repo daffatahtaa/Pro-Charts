@@ -1,7 +1,7 @@
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Chart } from 'klinecharts';
-import { Calendar, Clock, ExternalLink, Newspaper, Zap } from 'lucide-react';
+import { Calendar, Clock, ExternalLink, Newspaper, Zap } from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { Candle, EconomicEventItem, NewsImpactLevel } from '../types/chart';

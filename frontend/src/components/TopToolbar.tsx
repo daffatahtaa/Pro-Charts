@@ -21,13 +21,13 @@ import {
   Minimize,
   Camera,
   Trash2,
-} from 'lucide-react';
+} from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { feedLabel } from '../utils/feedStatus';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
-import { Search as SearchIcon, Settings as GearIcon } from 'lucide-react';
+import { Save as SaveIcon, Search as SearchIcon, Settings as GearIcon } from './icons';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
 const CHART_TYPES: Array<{ value: ChartType; label: string }> = [
@@ -219,7 +219,7 @@ export const TopToolbar: React.FC = () => {
         {/* Symbol Search Trigger */}
         <button
           onClick={() => setSymbolModalOpen(true)}
-          title="Search Symbol (Ctrl+K)"
+          title="Search symbol"
           className="flex items-center gap-1.5 px-2 h-[28px] rounded hover:bg-line text-fg font-semibold tracking-wide transition-colors shrink-0"
         >
           <Search className="w-3.5 h-3.5 text-muted" />
@@ -639,12 +639,21 @@ export const TopToolbar: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => useChartStore.getState().setSymbolModalOpen(true)}
+          onClick={() => useChartStore.getState().setQuickSearchOpen(true)}
           title="Quick search (Ctrl+K)"
           aria-label="Quick search"
           className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
         >
           <SearchIcon className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => useChartStore.getState().setLayoutsModal('layouts')}
+          title="Layouts and templates"
+          aria-label="Layouts and templates"
+          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
+        >
+          <SaveIcon className="w-4 h-4" />
         </button>
         <button
           type="button"

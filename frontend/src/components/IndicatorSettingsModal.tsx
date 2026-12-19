@@ -1,7 +1,7 @@
 import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, RotateCcw, Sliders } from 'lucide-react';
+import { X, RotateCcw, Sliders } from './icons';
 import { ActiveIndicator } from '../types/chart';
 import {
   getSavedPineIndicators,
@@ -122,7 +122,7 @@ export const IndicatorSettingsModal: React.FC<IndicatorSettingsModalProps> = ({
   return (
     <Dialog onClose={onClose} label="Indicator settings" data-no-marquee="true">
       <div
-        className="w-full max-w-[440px] max-h-[82vh] bg-surface border border-line rounded-lg shadow-2xl flex flex-col overflow-hidden text-fg"
+        className="w-[440px] max-w-[calc(100vw-2rem)] max-h-[82vh] bg-surface border border-line rounded-lg shadow-2xl flex flex-col overflow-hidden text-fg"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

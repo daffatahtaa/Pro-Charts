@@ -136,3 +136,8 @@ input[type='number'].no-spinner::-webkit-inner-spin-button {
 input[type='number'].no-spinner {
   -moz-appearance: textfield;
 }
+
+/* Icons keep a 1px line at every size (see components/icons). */
+.pc-icon path {
+  vector-effect: non-scaling-stroke;
+}

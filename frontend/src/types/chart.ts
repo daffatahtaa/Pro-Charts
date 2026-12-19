@@ -206,6 +206,12 @@ export interface ChartThemeSettings {
   showBarChange: boolean;
   showVolumeValue: boolean;
   showQuickTradeButtons: boolean;
+  /** Master switch for the chime when a price alert triggers. */
+  alertSoundEnabled: boolean;
+  /** Loudness of that chime, 0 to 100. */
+  alertVolume: number;
+  /** Show a message on screen when a price alert triggers. */
+  alertToastEnabled: boolean;
 }
 
 export const DEFAULT_CHART_SETTINGS: ChartThemeSettings = {
@@ -258,6 +264,9 @@ export const DEFAULT_CHART_SETTINGS: ChartThemeSettings = {
   showBarChange: true,
   showVolumeValue: true,
   showQuickTradeButtons: true,
+  alertSoundEnabled: true,
+  alertVolume: 100,
+  alertToastEnabled: true,
 };
 
 export function getContrastTextColor(hexBg: string): string {
@@ -469,6 +478,26 @@ export interface WorkspaceTab {
   activePaneId: PaneId;
   secondaryPanes: Record<SecondaryPaneId, PaneConfig>;
   activeIndicators: ActiveIndicator[];
+}
+
+/** What a saved layout brings back of a workspace tab. */
+export type LayoutSnapshot = Omit<WorkspaceTab, 'id' | 'isNewTab'>;
+
+export interface NamedLayout {
+  id: string;
+  name: string;
+  savedAt: number;
+  layout: LayoutSnapshot;
+}
+
+export interface SavedChartTemplate {
+  id: string;
+  name: string;
+  /** Templates saved before layouts existed have no date. */
+  savedAt?: number;
+  chartType: ChartType;
+  chartSettings: ChartThemeSettings;
+  indicators: ActiveIndicator[];
 }
 
 export interface TradeResultResponse {

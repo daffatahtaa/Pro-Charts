@@ -38,7 +38,10 @@ export function installAudioUnlock() {
   window.addEventListener('keydown', onGesture, { passive: true });
 }
 
-export function playAlertSound() {
+/** The alert chime; `volume` is 0 to 100 (the chime is quiet enough already at 100). */
+export function playAlertSound(volume = 100) {
+  const level = Math.max(0, Math.min(100, volume)) / 100;
+  if (level === 0) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -61,7 +64,7 @@ export function playAlertSound() {
         osc.frequency.setValueAtTime(n.freq, now + n.start);
 
         gain.gain.setValueAtTime(0.0001, now + n.start);
-        gain.gain.linearRampToValueAtTime(n.vol, now + n.start + 0.015);
+        gain.gain.linearRampToValueAtTime(n.vol * level, now + n.start + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
 
         osc.connect(gain);

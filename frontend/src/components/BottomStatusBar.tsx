@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, Check, History, Calendar, Newspaper } from 'lucide-react';
+import { Clock, Check, History, Calendar, Newspaper } from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { getTimeframeSeconds, TIMEZONE_OPTIONS } from '../types/chart';
 

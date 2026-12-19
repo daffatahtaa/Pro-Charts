@@ -13,7 +13,7 @@ import {
   FolderMinus,
   Folder,
   EyeOff,
-} from 'lucide-react';
+} from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { resolveRiskRewardPrices } from '../overlays/riskRewardOverlay';
 import { resetToolDefaultConfig, saveToolDefaultConfig } from '../utils/drawingDefaults';

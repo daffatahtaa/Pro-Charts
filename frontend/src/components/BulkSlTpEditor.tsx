@@ -1,6 +1,6 @@
 import { Dialog } from './ui/Dialog';
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, X } from './icons';
 import { formatTradePrice } from '../utils/formatPrice';
 
 export interface BulkSymbolMeta {

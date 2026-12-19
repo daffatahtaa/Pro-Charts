@@ -2,7 +2,20 @@ import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import { THEME_PRESETS } from '../utils/chartPresets';
 import React, { useState } from 'react';
-import { X, RotateCcw, Palette, Layers, Sliders, Newspaper } from 'lucide-react';
+import {
+  X,
+  RotateCcw,
+  Palette,
+  Newspaper,
+  Bell,
+  CandlestickChart,
+  List,
+  Ruler,
+  TrendingUp,
+  Volume2,
+} from './icons';
+import { Tabs, type TabItem } from './ui/Tabs';
+import { playAlertSound } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
 import {
   ChartThemeSettings,
@@ -11,6 +24,19 @@ import {
 } from '../types/chart';
 
 const NEWS_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD'];
+
+type SettingsTab = 'symbol' | 'status' | 'scales' | 'canvas' | 'trading' | 'alerts' | 'events';
+
+const icon = 'w-3.5 h-3.5';
+const TABS: Array<TabItem<SettingsTab>> = [
+  { id: 'symbol', label: 'Symbol', icon: <CandlestickChart className={icon} /> },
+  { id: 'status', label: 'Status line', icon: <List className={icon} /> },
+  { id: 'scales', label: 'Scales and lines', icon: <Ruler className={icon} /> },
+  { id: 'canvas', label: 'Canvas', icon: <Palette className={icon} /> },
+  { id: 'trading', label: 'Trading', icon: <TrendingUp className={icon} /> },
+  { id: 'alerts', label: 'Alerts', icon: <Bell className={icon} /> },
+  { id: 'events', label: 'Events', icon: <Newspaper className={icon} /> },
+];
 
 
 export const ChartSettingsModal: React.FC = () => {
@@ -24,14 +50,14 @@ export const ChartSettingsModal: React.FC = () => {
     chartNewsLabel,
   } = useChartStore();
 
-  const [tab, setTab] = useState<'symbol' | 'canvas' | 'events' | 'presets'>('symbol');
+  const [tab, setTab] = useState<SettingsTab>('symbol');
 
   if (!chartSettingsModalOpen) return null;
 
   return (
     <Dialog onClose={() => setChartSettingsModalOpen(false)} label="Chart settings">
       <div
-        className="w-full max-w-[600px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col"
+        className="w-[680px] max-w-[calc(100vw-2rem)] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -39,6 +65,7 @@ export const ChartSettingsModal: React.FC = () => {
           <h2 className="text-[15px] font-semibold text-fg">Chart Settings</h2>
           <button
             onClick={() => setChartSettingsModalOpen(false)}
+            aria-label="Close"
             className="p-1 rounded text-muted hover:bg-line hover:text-fg"
           >
             <X className="w-4 h-4" />
@@ -46,55 +73,16 @@ export const ChartSettingsModal: React.FC = () => {
         </div>
 
         {/* Body with Left Sidebar Tabs */}
-        <div className="flex min-h-[340px]">
-          <div className="w-40 border-r border-line bg-panel/40 p-2 flex flex-col gap-1">
-            <button
-              onClick={() => setTab('symbol')}
-              className={`flex items-center gap-2 px-3 py-2 rounded text-[12px] font-medium transition-colors ${
-                tab === 'symbol'
-                  ? 'bg-accent/15 text-accent'
-                  : 'text-fg hover:bg-line'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Symbol</span>
-            </button>
-            <button
-              onClick={() => setTab('canvas')}
-              className={`flex items-center gap-2 px-3 py-2 rounded text-[12px] font-medium transition-colors ${
-                tab === 'canvas'
-                  ? 'bg-accent/15 text-accent'
-                  : 'text-fg hover:bg-line'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Canvas</span>
-            </button>
-            <button
-              onClick={() => setTab('events')}
-              className={`flex items-center gap-2 px-3 py-2 rounded text-[12px] font-medium transition-colors ${
-                tab === 'events'
-                  ? 'bg-accent/15 text-accent'
-                  : 'text-fg hover:bg-line'
-              }`}
-            >
-              <Newspaper className="w-3.5 h-3.5" />
-              <span>Events / News</span>
-            </button>
-            <button
-              onClick={() => setTab('presets')}
-              className={`flex items-center gap-2 px-3 py-2 rounded text-[12px] font-medium transition-colors ${
-                tab === 'presets'
-                  ? 'bg-accent/15 text-accent'
-                  : 'text-fg hover:bg-line'
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>Scales & Presets</span>
-            </button>
-          </div>
+        <div className="flex h-[480px] max-h-[calc(100vh-10rem)]">
+          <Tabs
+            label="Settings sections"
+            value={tab}
+            onChange={setTab}
+            items={TABS}
+            className="w-44 shrink-0 border-r border-line bg-panel/40 p-2 flex flex-col gap-1 overflow-y-auto"
+          />
 
-          <div className="flex-1 p-4 space-y-4 overflow-y-auto max-h-[380px]">
+          <div role="tabpanel" className="flex-1 min-w-0 p-4 space-y-4 overflow-y-auto">
             {tab === 'symbol' && (
               <>
                 <div className="text-[11px] uppercase tracking-wider text-muted">
@@ -200,7 +188,58 @@ export const ChartSettingsModal: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="h-[1px] bg-line" />
+              </>
+            )}
+
+            {tab === 'status' && (
+              <>
+                <div className="text-[11px] uppercase tracking-wider text-muted">
+                  Status Line (Top-Left Legend)
+                </div>
+
+                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={chartSettings.showOhlcValues}
+                    onChange={(e) =>
+                      updateChartSettings({ showOhlcValues: e.target.checked })
+                    }
+                    className="accent-accent"
+                  />
+                  OHLC Values (O H L C)
+                </label>
+
+                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={chartSettings.showBarChange}
+                    onChange={(e) =>
+                      updateChartSettings({ showBarChange: e.target.checked })
+                    }
+                    className="accent-accent"
+                  />
+                  Bar Change Values (+Chg / +%)
+                </label>
+
+                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={chartSettings.showVolumeValue}
+                    onChange={(e) =>
+                      updateChartSettings({ showVolumeValue: e.target.checked })
+                    }
+                    className="accent-accent"
+                  />
+                  Volume Value (Vol)
+                </label>
+              </>
+            )}
+
+            {tab === 'scales' && (
+              <>
+                <div className="text-[11px] uppercase tracking-wider text-muted">
+                  Price Scale &amp; Lines
+                </div>
 
                 {/* Last Price Line */}
                 <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
@@ -325,6 +364,185 @@ export const ChartSettingsModal: React.FC = () => {
                     className="accent-accent"
                   />
                   High &amp; Low Price Lines (Visible Range)
+                </label>
+              </>
+            )}
+
+            {tab === 'canvas' && (
+              <>
+                <div className="text-[11px] uppercase tracking-wider text-muted">
+                  Canvas & Grid
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[12.5px] text-fg">Background Color</span>
+                  <input
+                    type="color"
+                    value={chartSettings.canvasBgColor}
+                    onChange={(e) =>
+                      updateChartSettings({ canvasBgColor: e.target.value })
+                    }
+                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={chartSettings.showGridVert}
+                      onChange={(e) =>
+                        updateChartSettings({ showGridVert: e.target.checked })
+                      }
+                      className="accent-accent"
+                    />
+                    Vertical Grid Lines
+                  </label>
+                  <input
+                    type="color"
+                    disabled={!chartSettings.showGridVert}
+                    value={chartSettings.gridVertColor}
+                    onChange={(e) =>
+                      updateChartSettings({ gridVertColor: e.target.value })
+                    }
+                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer disabled:opacity-40"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={chartSettings.showGridHoriz}
+                      onChange={(e) =>
+                        updateChartSettings({ showGridHoriz: e.target.checked })
+                      }
+                      className="accent-accent"
+                    />
+                    Horizontal Grid Lines
+                  </label>
+                  <input
+                    type="color"
+                    disabled={!chartSettings.showGridHoriz}
+                    value={chartSettings.gridHorizColor}
+                    onChange={(e) =>
+                      updateChartSettings({ gridHorizColor: e.target.value })
+                    }
+                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer disabled:opacity-40"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[12.5px] text-fg">Crosshair Color</span>
+                  <input
+                    type="color"
+                    value={chartSettings.crosshairColor}
+                    onChange={(e) =>
+                      updateChartSettings({ crosshairColor: e.target.value })
+                    }
+                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer"
+                  />
+                </div>
+
+                <div className="h-[1px] bg-line" />
+
+                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={chartSettings.showWatermark}
+                    onChange={(e) =>
+                      updateChartSettings({ showWatermark: e.target.checked })
+                    }
+                    className="accent-accent"
+                  />
+                  Show Symbol Watermark
+                </label>
+
+                <div className="h-[1px] bg-line" />
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] uppercase tracking-wider text-muted">
+                      Interface / UI Scale
+                    </span>
+                    <span className="text-[11px] font-mono-num text-accent font-semibold">
+                      {Math.round((chartSettings.uiScale || 1) * 100)}%
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {([0.8, 0.9, 1.0, 1.1, 1.25] as const).map((scaleVal) => {
+                      const active = Math.abs((chartSettings.uiScale || 1) - scaleVal) < 0.01;
+                      return (
+                        <button
+                          key={scaleVal}
+                          type="button"
+                          onClick={() => updateChartSettings({ uiScale: scaleVal })}
+                          className={`py-1.5 rounded text-[11.5px] font-mono-num font-semibold border transition-colors ${
+                            active
+                              ? 'bg-accent border-accent text-white'
+                              : 'bg-panel border-line text-fg hover:border-accent/60'
+                          }`}
+                        >
+                          {Math.round(scaleVal * 100)}%
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-muted">
+                    Scales toolbars, panels, modals, and chart axis labels while keeping chart
+                    canvas rendering 1:1 pixel crisp.
+                  </p>
+                </div>
+
+                <div className="h-[1px] bg-line" />
+
+                <div className="text-[11px] uppercase tracking-wider text-muted">
+                  1-Click Theme Presets
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  {THEME_PRESETS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      onClick={() => updateChartSettings(preset.settings)}
+                      className="flex items-center justify-between p-2.5 rounded bg-panel border border-line hover:border-accent text-left transition-colors"
+                    >
+                      <div>
+                        <div className="text-[12.5px] font-semibold text-fg">
+                          {preset.name}
+                        </div>
+                        <div className="text-[11px] text-muted">{preset.desc}</div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {preset.swatch.map((c, idx) => (
+                          <span
+                            key={idx}
+                            className="w-4 h-4 rounded-sm border border-line"
+                            style={{ backgroundColor: c }}
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {tab === 'trading' && (
+              <>
+                <div className="text-[11px] uppercase tracking-wider text-muted">
+                  Trading
+                </div>
+
+                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={chartSettings.showQuickTradeButtons}
+                    onChange={(e) =>
+                      updateChartSettings({ showQuickTradeButtons: e.target.checked })
+                    }
+                    className="accent-accent"
+                  />
+                  One-Click Buy / Sell Buttons
                 </label>
 
                 <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
@@ -538,149 +756,76 @@ export const ChartSettingsModal: React.FC = () => {
               </>
             )}
 
-            {tab === 'canvas' && (
+            {tab === 'alerts' && (
               <>
                 <div className="text-[11px] uppercase tracking-wider text-muted">
-                  Canvas & Grid
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-[12.5px] text-fg">Background Color</span>
-                  <input
-                    type="color"
-                    value={chartSettings.canvasBgColor}
-                    onChange={(e) =>
-                      updateChartSettings({ canvasBgColor: e.target.value })
-                    }
-                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={chartSettings.showGridVert}
-                      onChange={(e) =>
-                        updateChartSettings({ showGridVert: e.target.checked })
-                      }
-                      className="accent-accent"
-                    />
-                    Vertical Grid Lines
-                  </label>
-                  <input
-                    type="color"
-                    disabled={!chartSettings.showGridVert}
-                    value={chartSettings.gridVertColor}
-                    onChange={(e) =>
-                      updateChartSettings({ gridVertColor: e.target.value })
-                    }
-                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer disabled:opacity-40"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={chartSettings.showGridHoriz}
-                      onChange={(e) =>
-                        updateChartSettings({ showGridHoriz: e.target.checked })
-                      }
-                      className="accent-accent"
-                    />
-                    Horizontal Grid Lines
-                  </label>
-                  <input
-                    type="color"
-                    disabled={!chartSettings.showGridHoriz}
-                    value={chartSettings.gridHorizColor}
-                    onChange={(e) =>
-                      updateChartSettings({ gridHorizColor: e.target.value })
-                    }
-                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer disabled:opacity-40"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-[12.5px] text-fg">Crosshair Color</span>
-                  <input
-                    type="color"
-                    value={chartSettings.crosshairColor}
-                    onChange={(e) =>
-                      updateChartSettings({ crosshairColor: e.target.value })
-                    }
-                    className="w-8 h-6 rounded border border-line bg-transparent cursor-pointer"
-                  />
-                </div>
-
-                <div className="h-[1px] bg-line" />
-
-                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={chartSettings.showWatermark}
-                    onChange={(e) =>
-                      updateChartSettings({ showWatermark: e.target.checked })
-                    }
-                    className="accent-accent"
-                  />
-                  Show Symbol Watermark
-                </label>
-
-                <div className="h-[1px] bg-line" />
-
-                <div className="text-[11px] uppercase tracking-wider text-muted">
-                  Status Line (Top-Left Legend)
+                  Price Alerts
                 </div>
 
                 <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={chartSettings.showOhlcValues}
+                    checked={chartSettings.alertSoundEnabled}
                     onChange={(e) =>
-                      updateChartSettings({ showOhlcValues: e.target.checked })
+                      updateChartSettings({ alertSoundEnabled: e.target.checked })
                     }
                     className="accent-accent"
                   />
-                  OHLC Values (O H L C)
+                  Play a sound when an alert triggers
                 </label>
+
+                <div
+                  className={`ml-5 pl-3 border-l border-line space-y-2.5 transition-opacity ${
+                    chartSettings.alertSoundEnabled ? 'opacity-100' : 'opacity-45'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="alert-volume" className="text-[12.5px] text-fg">
+                      Volume
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="alert-volume"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        disabled={!chartSettings.alertSoundEnabled}
+                        value={chartSettings.alertVolume}
+                        onChange={(e) => updateChartSettings({ alertVolume: Number(e.target.value) })}
+                        className="w-40 accent-accent"
+                      />
+                      <span className="w-9 text-right text-[11px] font-mono-num text-muted">
+                        {chartSettings.alertVolume}%
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!chartSettings.alertSoundEnabled}
+                    onClick={() => playAlertSound(chartSettings.alertVolume)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-line hover:bg-line text-fg text-[12px] transition-colors"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>Test sound</span>
+                  </button>
+                </div>
 
                 <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={chartSettings.showBarChange}
+                    checked={chartSettings.alertToastEnabled}
                     onChange={(e) =>
-                      updateChartSettings({ showBarChange: e.target.checked })
+                      updateChartSettings({ alertToastEnabled: e.target.checked })
                     }
                     className="accent-accent"
                   />
-                  Bar Change Values (+Chg / +%)
+                  Show a message on screen when an alert triggers
                 </label>
 
-                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={chartSettings.showVolumeValue}
-                    onChange={(e) =>
-                      updateChartSettings({ showVolumeValue: e.target.checked })
-                    }
-                    className="accent-accent"
-                  />
-                  Volume Value (Vol)
-                </label>
-
-                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={chartSettings.showQuickTradeButtons}
-                    onChange={(e) =>
-                      updateChartSettings({ showQuickTradeButtons: e.target.checked })
-                    }
-                    className="accent-accent"
-                  />
-                  One-Click Buy / Sell Buttons
-                </label>
+                <p className="text-[11px] text-muted">
+                  Each alert can also be muted on its own from the alert list.
+                </p>
               </>
             )}
 
@@ -881,89 +1026,6 @@ export const ChartSettingsModal: React.FC = () => {
                     />
                     Show vertical candle guideline on hover/click
                   </label>
-                </div>
-              </>
-            )}
-
-            {tab === 'presets' && (
-              <>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] uppercase tracking-wider text-muted">
-                      Interface / UI Scale
-                    </span>
-                    <span className="text-[11px] font-mono-num text-accent font-semibold">
-                      {Math.round((chartSettings.uiScale || 1) * 100)}%
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {([0.8, 0.9, 1.0, 1.1, 1.25] as const).map((scaleVal) => {
-                      const active = Math.abs((chartSettings.uiScale || 1) - scaleVal) < 0.01;
-                      return (
-                        <button
-                          key={scaleVal}
-                          type="button"
-                          onClick={() => updateChartSettings({ uiScale: scaleVal })}
-                          className={`py-1.5 rounded text-[11.5px] font-mono-num font-semibold border transition-colors ${
-                            active
-                              ? 'bg-accent border-accent text-white'
-                              : 'bg-panel border-line text-fg hover:border-accent/60'
-                          }`}
-                        >
-                          {Math.round(scaleVal * 100)}%
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-muted">
-                    Scales toolbars, panels, modals, and chart axis labels while keeping chart
-                    canvas rendering 1:1 pixel crisp.
-                  </p>
-                </div>
-
-                <div className="h-[1px] bg-line" />
-
-                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={chartSettings.showHighLowMarks}
-                    onChange={(e) =>
-                      updateChartSettings({ showHighLowMarks: e.target.checked })
-                    }
-                    className="accent-accent"
-                  />
-                  Show High / Low Price Marks
-                </label>
-
-                <div className="h-[1px] bg-line" />
-
-                <div className="text-[11px] uppercase tracking-wider text-muted">
-                  1-Click Theme Presets
-                </div>
-                <div className="grid grid-cols-1 gap-2">
-                  {THEME_PRESETS.map((preset) => (
-                    <button
-                      key={preset.name}
-                      onClick={() => updateChartSettings(preset.settings)}
-                      className="flex items-center justify-between p-2.5 rounded bg-panel border border-line hover:border-accent text-left transition-colors"
-                    >
-                      <div>
-                        <div className="text-[12.5px] font-semibold text-fg">
-                          {preset.name}
-                        </div>
-                        <div className="text-[11px] text-muted">{preset.desc}</div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        {preset.swatch.map((c, idx) => (
-                          <span
-                            key={idx}
-                            className="w-4 h-4 rounded-sm border border-line"
-                            style={{ backgroundColor: c }}
-                          />
-                        ))}
-                      </div>
-                    </button>
-                  ))}
                 </div>
               </>
             )}

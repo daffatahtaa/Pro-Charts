@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Code2, FlaskConical, Layers, List } from 'lucide-react';
+import { Bell, Code2, FlaskConical, Layers, List } from './icons';
 import { useChartStore } from '../store/useChartStore';
 
 type RailItem = {

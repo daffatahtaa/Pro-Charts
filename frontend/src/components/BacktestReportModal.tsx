@@ -1,6 +1,6 @@
 import { Dialog } from './ui/Dialog';
 import React, { useEffect, useState } from 'react';
-import { X, BarChart3, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { X, BarChart3, RefreshCw, RotateCcw, Sparkles } from './icons';
 import { useChartStore } from '../store/useChartStore';
 
 export const BacktestReportModal: React.FC = () => {
@@ -59,7 +59,7 @@ export const BacktestReportModal: React.FC = () => {
   return (
     <Dialog onClose={() => setBacktestModalOpen(false)} label="Backtest report">
       <div
-        className="w-full max-w-[820px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[88vh]"
+        className="w-[820px] max-w-[calc(100vw-2rem)] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[88vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

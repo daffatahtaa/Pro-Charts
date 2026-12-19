@@ -12,7 +12,7 @@ import {
   Flag,
   Dices,
   Loader2,
-} from 'lucide-react';
+} from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { getAllowedStepTimeframes } from '../services/replayEngine';
 

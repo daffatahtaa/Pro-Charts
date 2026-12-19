@@ -1,7 +1,7 @@
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useRef, useState } from 'react';
 import { Chart } from 'klinecharts';
-import { Plus, X, ArrowUpDown, AlertTriangle, Bell, RotateCcw } from 'lucide-react';
+import { Plus, X, ArrowUpDown, AlertTriangle, Bell, RotateCcw } from './icons';
 import { api } from '../services/api';
 import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
