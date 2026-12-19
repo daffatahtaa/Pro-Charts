@@ -1,4 +1,5 @@
 import type { ActiveIndicator } from '../types/chart';
+import { rankBy } from './matchText';
 
 export type IndicatorCategory = 'trend' | 'momentum' | 'volatility' | 'volume';
 
@@ -52,4 +53,45 @@ export function newIndicator(tpl: IndicatorTemplate, params?: number[], now = Da
     calcParams: params ?? tpl.defaultParams,
     visible: true,
   };
+}
+
+/** What the Indicators dialog's sidebar can show. */
+export type IndicatorView = 'all' | 'favorites' | 'scripts' | IndicatorCategory;
+
+export const INDICATOR_VIEWS: Array<{ id: IndicatorView; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'favorites', label: 'Favorites' },
+  { id: 'scripts', label: 'My scripts' },
+  ...INDICATOR_CATEGORIES,
+];
+
+/** The part of a saved script the lists look at. */
+export interface ScriptLike {
+  name: string;
+  title: string;
+  shortTitle: string;
+}
+
+/** Built-in indicators in a sidebar view that match the search text, best match first. */
+export function builtInsFor(view: IndicatorView, favorites: readonly string[], query: string): IndicatorTemplate[] {
+  const inView = INDICATOR_CATALOG.filter((t) =>
+    view === 'all' ? true : view === 'favorites' ? favorites.includes(t.name) : view === 'scripts' ? false : t.category === view
+  );
+  return query.trim() ? rankBy(inView, query, (t) => `${t.label} ${t.name}`) : inView;
+}
+
+/** Saved scripts in a sidebar view that match the search text, best match first. */
+export function scriptsFor<T extends ScriptLike>(
+  scripts: readonly T[],
+  view: IndicatorView,
+  favorites: readonly string[],
+  query: string
+): T[] {
+  const inView =
+    view === 'all' || view === 'scripts'
+      ? [...scripts]
+      : view === 'favorites'
+        ? scripts.filter((s) => favorites.includes(s.name))
+        : [];
+  return query.trim() ? rankBy(inView, query, (s) => `${s.title} ${s.shortTitle} ${s.name}`) : inView;
 }
