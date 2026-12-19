@@ -63,6 +63,11 @@ export const api = {
     return fetchJson<SymbolInfo[]>(`${API_BASE}/mt5/symbols?${params.toString()}`);
   },
 
+  /** The asset classes the broker offers with their symbol counts: the tabs of the symbol search. */
+  getSymbolClasses(): Promise<Array<{ name: string; count: number }>> {
+    return fetchJson<Array<{ name: string; count: number }>>(`${API_BASE}/mt5/symbols/classes`);
+  },
+
   getTicks(symbols: string[]): Promise<TickSnapshot[]> {
     if (symbols.length === 0) return Promise.resolve([]);
     const params = new URLSearchParams({ symbols: symbols.join(',') });

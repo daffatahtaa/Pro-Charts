@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
+import { pushRecent, toggleIn } from '../utils/lists';
 import { addToSection, nextFlag } from '../utils/watchlist';
 import {
   simulatePaperBarTick,
@@ -140,6 +141,8 @@ export interface ChartActionsBridge {
 const LS_SETTINGS_KEY = 'tv_chart_settings';
 const LS_FAV_TOOLS_KEY = 'tv_fav_tools';
 const LS_FAV_POS_KEY = 'tv_fav_pos';
+const LS_FAV_INDICATORS_KEY = 'tv_fav_indicators';
+const LS_RECENT_SYMBOLS_KEY = 'tv_recent_symbols';
 const LS_TZ_KEY = 'tv_timezone';
 const LS_PINNED_TFS_KEY = 'tv_pinned_tfs';
 const LS_CUSTOM_TFS_KEY = 'tv_custom_tfs';
@@ -300,6 +303,11 @@ interface ChartStore {
   isChartFullscreen: boolean;
   watchlistTicks: Record<string, TickSnapshot>;
   symbolModalOpen: boolean;
+  quickSearchOpen: boolean;
+  /** Names of the indicators starred in the Indicators dialog. */
+  favoriteIndicators: string[];
+  /** Symbols picked in the searches, newest first. */
+  recentSymbols: string[];
   indicatorsModalOpen: boolean;
   indicatorsModalTab: 'catalog' | 'pine';
   openPineEditor: () => void;
@@ -410,6 +418,9 @@ interface ChartStore {
   removeWatchlistSymbol: (symbol: string) => void;
   setWatchlistTicks: (ticks: TickSnapshot[]) => void;
   setSymbolModalOpen: (open: boolean) => void;
+  setQuickSearchOpen: (open: boolean) => void;
+  toggleFavoriteIndicator: (name: string) => void;
+  pushRecentSymbol: (symbol: string) => void;
   openSymbolSearch: (category?: string, sectionEntry?: string) => void;
   cycleWatchlistFlag: (symbol: string) => void;
   organizeWatchlist: () => Promise<void>;
@@ -630,6 +641,9 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   isChartFullscreen: false,
   watchlistTicks: {},
   symbolModalOpen: false,
+  quickSearchOpen: false,
+  favoriteIndicators: loadLSArray(LS_FAV_INDICATORS_KEY, []),
+  recentSymbols: loadLSArray(LS_RECENT_SYMBOLS_KEY, []),
   indicatorsModalOpen: false,
   indicatorsModalTab: 'catalog',
   logScale: false,
@@ -1503,6 +1517,26 @@ export const useChartStore = create<ChartStore>((set, get) => ({
         next[t.symbol] = t;
       }
       return { watchlistTicks: next };
+    }),
+
+  setQuickSearchOpen: (quickSearchOpen) => set({ quickSearchOpen }),
+
+  toggleFavoriteIndicator: (name) =>
+    set((state) => {
+      const next = toggleIn(state.favoriteIndicators, name);
+      try {
+        localStorage.setItem(LS_FAV_INDICATORS_KEY, JSON.stringify(next));
+      } catch {}
+      return { favoriteIndicators: next };
+    }),
+
+  pushRecentSymbol: (symbol) =>
+    set((state) => {
+      const next = pushRecent(state.recentSymbols, symbol);
+      try {
+        localStorage.setItem(LS_RECENT_SYMBOLS_KEY, JSON.stringify(next));
+      } catch {}
+      return { recentSymbols: next };
     }),
 
   setSymbolModalOpen: (symbolModalOpen) =>

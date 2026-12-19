@@ -1053,7 +1053,7 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[360px] bg-surface border border-line-strong rounded-lg shadow-2xl overflow-hidden text-[12px] text-fg"
+        className="w-[360px] max-w-[calc(100vw-2rem)] bg-surface border border-line-strong rounded-lg shadow-2xl overflow-hidden text-[12px] text-fg"
       >
         <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div>
@@ -1317,7 +1317,7 @@ export const ChartTableViewModal: React.FC<ChartTableViewModalProps> = ({ open, 
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[820px] max-h-[82vh] bg-surface border border-line-strong rounded-lg shadow-2xl flex flex-col overflow-hidden text-fg"
+        className="w-[820px] max-w-[calc(100vw-2rem)] max-h-[82vh] bg-surface border border-line-strong rounded-lg shadow-2xl flex flex-col overflow-hidden text-fg"
       >
         <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div>

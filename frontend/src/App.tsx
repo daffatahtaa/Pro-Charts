@@ -27,6 +27,7 @@ import { RightPanel } from './components/RightPanel';
 import { BottomTradingDock } from './components/BottomTradingDock';
 import { BottomStatusBar } from './components/BottomStatusBar';
 import { SymbolSearchModal } from './components/SymbolSearchModal';
+import { QuickSearchModal } from './components/QuickSearchModal';
 import { IndicatorsModal } from './components/IndicatorsModal';
 import { ChartSettingsModal } from './components/ChartSettingsModal';
 import { AccountLoginModal } from './components/AccountLoginModal';
@@ -42,7 +43,6 @@ export function App() {
     setTradeState,
     setAlerts,
     symbol,
-    setSymbolModalOpen,
     toastMessage,
     clearToast,
     triggeredAlertNotice,
@@ -191,7 +191,8 @@ export function App() {
 
       if ((e.ctrlKey || e.metaKey) && key === 'k') {
         e.preventDefault();
-        setSymbolModalOpen(true);
+        const st = useChartStore.getState();
+        st.setQuickSearchOpen(!st.quickSearchOpen);
       } else if (!isInput && (e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && key === 's') {
         e.preventDefault();
         void downloadSnapshot();
@@ -231,7 +232,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setSymbolModalOpen, toggleChartFullscreen, setChartFullscreen]);
+  }, [toggleChartFullscreen, setChartFullscreen]);
 
   return (
     <div
@@ -323,6 +324,7 @@ export function App() {
       {/* Modals (scaled consistently with UI scale) */}
       <div className="ui-scaled">
         <SymbolSearchModal />
+        <QuickSearchModal />
         <IndicatorsModal />
         <ChartSettingsModal />
         <AccountLoginModal />

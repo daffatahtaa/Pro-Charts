@@ -276,6 +276,17 @@ def _as_info(row: Dict[str, Any]) -> Any:
     )
 
 
+def count_classes(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The asset classes a broker offers with their symbol counts, in the order the search tabs show them."""
+    counts: Dict[str, int] = {}
+    for row in rows:
+        name = row.get("category") or OTHER
+        counts[name] = counts.get(name, 0) + 1
+    order = [*CLASSES, OTHER]
+    names = [c for c in order if c in counts] + sorted(c for c in counts if c not in order)
+    return [{"name": c, "count": counts[c]} for c in names]
+
+
 def default_watchlist(rows: Sequence[Dict[str, Any]]) -> List[str]:
     """One section per asset class with the popular symbols this broker offers, named the usual way."""
     infos = [_as_info(r) for r in rows]

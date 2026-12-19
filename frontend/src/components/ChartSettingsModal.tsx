@@ -31,7 +31,7 @@ export const ChartSettingsModal: React.FC = () => {
   return (
     <Dialog onClose={() => setChartSettingsModalOpen(false)} label="Chart settings">
       <div
-        className="w-full max-w-[600px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col"
+        className="w-[600px] max-w-[calc(100vw-2rem)] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -219,7 +219,7 @@ export const TopToolbar: React.FC = () => {
         {/* Symbol Search Trigger */}
         <button
           onClick={() => setSymbolModalOpen(true)}
-          title="Search Symbol (Ctrl+K)"
+          title="Search symbol"
           className="flex items-center gap-1.5 px-2 h-[28px] rounded hover:bg-line text-fg font-semibold tracking-wide transition-colors shrink-0"
         >
           <Search className="w-3.5 h-3.5 text-muted" />
@@ -639,7 +639,7 @@ export const TopToolbar: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => useChartStore.getState().setSymbolModalOpen(true)}
+          onClick={() => useChartStore.getState().setQuickSearchOpen(true)}
           title="Quick search (Ctrl+K)"
           aria-label="Quick search"
           className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"

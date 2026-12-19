@@ -228,7 +228,7 @@ export const AccountLoginModal: React.FC = () => {
   return (
     <Dialog onClose={() => setAccountModalOpen(false)} label="Account">
       <div
-        className="w-full max-w-[660px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-[660px] max-w-[calc(100vw-2rem)] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

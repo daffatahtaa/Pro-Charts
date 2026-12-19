@@ -268,7 +268,7 @@ export const RightWatchlist: React.FC = () => {
             </button>
             <button
               onClick={() => openSymbolSearch()}
-              title="Add symbol (Ctrl+K)"
+              title="Add symbol"
               className="p-0.5 rounded hover:bg-line text-muted hover:text-fg"
             >
               <Plus className="w-3.5 h-3.5" />

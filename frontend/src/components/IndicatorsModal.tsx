@@ -278,7 +278,7 @@ export const IndicatorsModal: React.FC = () => {
   return (
     <Dialog onClose={() => setIndicatorsModalOpen(false)} label="Indicators" className="mt-12 mb-auto">
       <div
-        className="w-full max-w-[700px] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[82vh]"
+        className="w-[700px] max-w-[calc(100vw-2rem)] bg-surface border border-line rounded-lg shadow-tv overflow-hidden flex flex-col max-h-[82vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header + Tabs */}
