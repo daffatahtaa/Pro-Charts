@@ -1,7 +1,7 @@
 import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Pencil, ChevronDown, Check, Trash2, BookmarkPlus, RotateCcw } from 'lucide-react';
+import { X, Pencil, ChevronDown, Check, Trash2, BookmarkPlus, RotateCcw } from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { DEFAULT_FIB_LEVELS } from '../overlays';
 import {

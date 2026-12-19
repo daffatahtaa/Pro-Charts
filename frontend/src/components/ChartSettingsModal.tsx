@@ -2,7 +2,7 @@ import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import { THEME_PRESETS } from '../utils/chartPresets';
 import React, { useState } from 'react';
-import { X, RotateCcw, Palette, Layers, Sliders, Newspaper } from 'lucide-react';
+import { X, RotateCcw, Palette, Layers, Sliders, Newspaper } from './icons';
 import { useChartStore } from '../store/useChartStore';
 import {
   ChartThemeSettings,

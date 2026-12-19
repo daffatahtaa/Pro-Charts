@@ -24,7 +24,7 @@ import {
   VolumeX,
   RotateCcw,
   Flag as FlagIcon,
-} from 'lucide-react';
+} from './icons';
 import { api } from '../services/api';
 import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';

@@ -1,6 +1,6 @@
 import { Dialog } from './ui/Dialog';
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, X, Plus, Check, Database, Clock } from 'lucide-react';
+import { Search, X, Plus, Check, Database, Clock } from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { parseInterval, SymbolInfo } from '../types/chart';

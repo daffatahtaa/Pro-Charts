@@ -1,6 +1,6 @@
 import { Dialog } from './ui/Dialog';
 import React, { useEffect, useState } from 'react';
-import { X, BarChart3, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { X, BarChart3, RefreshCw, RotateCcw, Sparkles } from './icons';
 import { useChartStore } from '../store/useChartStore';
 
 export const BacktestReportModal: React.FC = () => {

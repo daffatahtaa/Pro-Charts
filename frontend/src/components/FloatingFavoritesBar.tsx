@@ -1,116 +1,98 @@
 import React, { useRef, useState } from 'react';
-import {
-  GripVertical,
-  TrendingUp,
-  Minus,
-  SlidersHorizontal,
-  Square,
-  ArrowUpRight,
-  ArrowDownRight,
-  Ruler,
-  Type,
-  MoveUpRight,
-  SeparatorVertical,
-  GitCommitHorizontal,
-} from 'lucide-react';
+import { GripVertical, ToolIcon } from './icons';
 import { useChartStore } from '../store/useChartStore';
 
-const TOOL_META: Record<string, { label: string; icon: React.ReactNode }> = {
-  segment: { label: 'Trendline (Alt+T)', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  rayLine: { label: 'Ray', icon: <MoveUpRight className="w-3.5 h-3.5" /> },
-  infoLine: { label: 'Info line', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  straightLine: { label: 'Extended line', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  trendAngle: { label: 'Trend angle', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  horizontalStraightLine: { label: 'Horizontal line (Alt+H)', icon: <Minus className="w-3.5 h-3.5" /> },
-  horizontalRayLine: { label: 'Horizontal ray (Alt+J)', icon: <Minus className="w-3.5 h-3.5" /> },
-  verticalStraightLine: { label: 'Vertical line (Alt+V)', icon: <SeparatorVertical className="w-3.5 h-3.5" /> },
-  crossLine: { label: 'Crossline (Alt+C)', icon: <GitCommitHorizontal className="w-3.5 h-3.5" /> },
-  priceLine: { label: 'Price Line', icon: <GitCommitHorizontal className="w-3.5 h-3.5" /> },
-  parallelStraightLine: { label: 'Parallel channel', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  regressionTrend: { label: 'Regression trend', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  flatTopBottom: { label: 'Flat top/bottom', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  disjointChannel: { label: 'Disjoint channel', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  pitchfork: { label: 'Pitchfork', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  schiffPitchfork: { label: 'Schiff pitchfork', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  modifiedSchiffPitchfork: { label: 'Modified Schiff pitchfork', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  insidePitchfork: { label: 'Inside pitchfork', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  fibonacciLine: { label: 'Fib retracement (Alt+F)', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  fibExtension: { label: 'Trend-based fib extension', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  fibChannel: { label: 'Fib channel', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  fibTimeZone: { label: 'Fib time zone', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  fibSpeedResistanceFan: { label: 'Fib speed resistance fan', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  trendBasedFibTime: { label: 'Trend-based fib time', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  fibCircles: { label: 'Fib circles', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  fibSpiral: { label: 'Fib spiral', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  fibSpeedResistanceArcs: { label: 'Fib speed resistance arcs', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  fibWedge: { label: 'Fib wedge', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  pitchfan: { label: 'Pitchfan', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  gannBox: { label: 'Gann box', icon: <Square className="w-3.5 h-3.5" /> },
-  gannSquareFixed: { label: 'Gann square fixed', icon: <Square className="w-3.5 h-3.5" /> },
-  gannSquare: { label: 'Gann square', icon: <Square className="w-3.5 h-3.5" /> },
-  gannFan: { label: 'Gann fan', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  xabcdPattern: { label: 'XABCD pattern', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  cypherPattern: { label: 'Cypher pattern', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  headAndShoulders: { label: 'Head and shoulders', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  abcdPattern: { label: 'ABCD pattern', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  trianglePattern: { label: 'Triangle pattern', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  threeDrivesPattern: { label: 'Three drives pattern', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  elliottImpulse: { label: 'Elliott impulse wave (12345)', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  elliottCorrection: { label: 'Elliott correction wave (ABC)', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  elliottTriangle: { label: 'Elliott triangle wave (ABCDE)', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  elliottDoubleCombo: { label: 'Elliott double combo wave (WXY)', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  elliottTripleCombo: { label: 'Elliott triple combo wave (WXYXZ)', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  cyclicLines: { label: 'Cyclic lines', icon: <SeparatorVertical className="w-3.5 h-3.5" /> },
-  timeCycles: { label: 'Time cycles', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  sineLine: { label: 'Sine line', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  brushTool: { label: 'Brush', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  highlighterTool: { label: 'Highlighter', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  arrowMarker: { label: 'Arrow marker', icon: <MoveUpRight className="w-3.5 h-3.5" /> },
-  arrowLine: { label: 'Arrow', icon: <MoveUpRight className="w-3.5 h-3.5" /> },
-  arrowMarkUp: { label: 'Arrow mark up', icon: <ArrowUpRight className="w-3.5 h-3.5 text-up" /> },
-  arrowMarkDown: { label: 'Arrow mark down', icon: <ArrowDownRight className="w-3.5 h-3.5 text-down" /> },
-  rectBox: { label: 'Rectangle (Alt+Shift+R)', icon: <Square className="w-3.5 h-3.5" /> },
-  rotatedRectangle: { label: 'Rotated rectangle', icon: <Square className="w-3.5 h-3.5" /> },
-  pathTool: { label: 'Path', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  circleShape: { label: 'Circle', icon: <Square className="w-3.5 h-3.5" /> },
-  ellipseShape: { label: 'Ellipse', icon: <Square className="w-3.5 h-3.5" /> },
-  polylineShape: { label: 'Polyline', icon: <Square className="w-3.5 h-3.5" /> },
-  triangleShape: { label: 'Triangle', icon: <Square className="w-3.5 h-3.5" /> },
-  arcShape: { label: 'Arc', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  curveShape: { label: 'Curve', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  doubleCurveShape: { label: 'Double curve', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  iconStamp: { label: 'Icon / Emoji', icon: <Type className="w-3.5 h-3.5" /> },
-  riskRewardLong: {
-    label: 'Long position',
-    icon: <ArrowUpRight className="w-3.5 h-3.5 text-up" />,
-  },
-  riskRewardShort: {
-    label: 'Short position',
-    icon: <ArrowDownRight className="w-3.5 h-3.5 text-down" />,
-  },
-  forecastLine: { label: 'Position forecast', icon: <MoveUpRight className="w-3.5 h-3.5 text-up" /> },
-  barsPattern: { label: 'Bars pattern', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  ghostFeed: { label: 'Ghost feed', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  sectorTool: { label: 'Sector', icon: <Square className="w-3.5 h-3.5" /> },
-  anchoredVwap: { label: 'Anchored VWAP', icon: <TrendingUp className="w-3.5 h-3.5 text-accent" /> },
-  fixedRangeVolumeProfile: { label: 'Fixed range volume profile', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  anchoredVolumeProfile: { label: 'Anchored volume profile', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  priceRange: { label: 'Price range', icon: <Ruler className="w-3.5 h-3.5" /> },
-  dateRange: { label: 'Date range', icon: <Ruler className="w-3.5 h-3.5" /> },
-  rulerMeasure: { label: 'Date and price range', icon: <Ruler className="w-3.5 h-3.5" /> },
-  textNote: { label: 'Text', icon: <Type className="w-3.5 h-3.5" /> },
-  anchoredNote: { label: 'Note', icon: <Type className="w-3.5 h-3.5" /> },
-  priceNote: { label: 'Price note', icon: <Type className="w-3.5 h-3.5" /> },
-  pinMarker: { label: 'Pin', icon: <Type className="w-3.5 h-3.5" /> },
-  chartTable: { label: 'Table', icon: <Square className="w-3.5 h-3.5" /> },
-  simpleAnnotation: { label: 'Callout', icon: <Type className="w-3.5 h-3.5" /> },
-  commentBubble: { label: 'Comment', icon: <Type className="w-3.5 h-3.5" /> },
-  simpleTag: { label: 'Price label', icon: <Type className="w-3.5 h-3.5" /> },
-  signpostMarker: { label: 'Signpost', icon: <Type className="w-3.5 h-3.5" /> },
-  flagMarker: { label: 'Flag mark', icon: <Type className="w-3.5 h-3.5" /> },
-  chartImage: { label: 'Image', icon: <Square className="w-3.5 h-3.5" /> },
-  socialPostTag: { label: 'Post', icon: <Type className="w-3.5 h-3.5" /> },
-  tradingIdeaTag: { label: 'Idea', icon: <Type className="w-3.5 h-3.5 text-warn" /> },
+/** The names of the tools; their icons come from components/icons. */
+const TOOL_LABELS: Record<string, string> = {
+  segment: 'Trendline (Alt+T)',
+  rayLine: 'Ray',
+  infoLine: 'Info line',
+  straightLine: 'Extended line',
+  trendAngle: 'Trend angle',
+  horizontalStraightLine: 'Horizontal line (Alt+H)',
+  horizontalRayLine: 'Horizontal ray (Alt+J)',
+  verticalStraightLine: 'Vertical line (Alt+V)',
+  crossLine: 'Crossline (Alt+C)',
+  priceLine: 'Price Line',
+  parallelStraightLine: 'Parallel channel',
+  regressionTrend: 'Regression trend',
+  flatTopBottom: 'Flat top/bottom',
+  disjointChannel: 'Disjoint channel',
+  pitchfork: 'Pitchfork',
+  schiffPitchfork: 'Schiff pitchfork',
+  modifiedSchiffPitchfork: 'Modified Schiff pitchfork',
+  insidePitchfork: 'Inside pitchfork',
+  fibonacciLine: 'Fib retracement (Alt+F)',
+  fibExtension: 'Trend-based fib extension',
+  fibChannel: 'Fib channel',
+  fibTimeZone: 'Fib time zone',
+  fibSpeedResistanceFan: 'Fib speed resistance fan',
+  trendBasedFibTime: 'Trend-based fib time',
+  fibCircles: 'Fib circles',
+  fibSpiral: 'Fib spiral',
+  fibSpeedResistanceArcs: 'Fib speed resistance arcs',
+  fibWedge: 'Fib wedge',
+  pitchfan: 'Pitchfan',
+  gannBox: 'Gann box',
+  gannSquareFixed: 'Gann square fixed',
+  gannSquare: 'Gann square',
+  gannFan: 'Gann fan',
+  xabcdPattern: 'XABCD pattern',
+  cypherPattern: 'Cypher pattern',
+  headAndShoulders: 'Head and shoulders',
+  abcdPattern: 'ABCD pattern',
+  trianglePattern: 'Triangle pattern',
+  threeDrivesPattern: 'Three drives pattern',
+  elliottImpulse: 'Elliott impulse wave (12345)',
+  elliottCorrection: 'Elliott correction wave (ABC)',
+  elliottTriangle: 'Elliott triangle wave (ABCDE)',
+  elliottDoubleCombo: 'Elliott double combo wave (WXY)',
+  elliottTripleCombo: 'Elliott triple combo wave (WXYXZ)',
+  cyclicLines: 'Cyclic lines',
+  timeCycles: 'Time cycles',
+  sineLine: 'Sine line',
+  brushTool: 'Brush',
+  highlighterTool: 'Highlighter',
+  arrowMarker: 'Arrow marker',
+  arrowLine: 'Arrow',
+  arrowMarkUp: 'Arrow mark up',
+  arrowMarkDown: 'Arrow mark down',
+  rectBox: 'Rectangle (Alt+Shift+R)',
+  rotatedRectangle: 'Rotated rectangle',
+  pathTool: 'Path',
+  circleShape: 'Circle',
+  ellipseShape: 'Ellipse',
+  polylineShape: 'Polyline',
+  triangleShape: 'Triangle',
+  arcShape: 'Arc',
+  curveShape: 'Curve',
+  doubleCurveShape: 'Double curve',
+  iconStamp: 'Icon / Emoji',
+  riskRewardLong: 'Long position',
+  riskRewardShort: 'Short position',
+  forecastLine: 'Position forecast',
+  barsPattern: 'Bars pattern',
+  ghostFeed: 'Ghost feed',
+  sectorTool: 'Sector',
+  anchoredVwap: 'Anchored VWAP',
+  fixedRangeVolumeProfile: 'Fixed range volume profile',
+  anchoredVolumeProfile: 'Anchored volume profile',
+  priceRange: 'Price range',
+  dateRange: 'Date range',
+  rulerMeasure: 'Date and price range',
+  textNote: 'Text',
+  anchoredNote: 'Note',
+  priceNote: 'Price note',
+  pinMarker: 'Pin',
+  chartTable: 'Table',
+  simpleAnnotation: 'Callout',
+  commentBubble: 'Comment',
+  simpleTag: 'Price label',
+  signpostMarker: 'Signpost',
+  flagMarker: 'Flag mark',
+  chartImage: 'Image',
+  socialPostTag: 'Post',
+  tradingIdeaTag: 'Idea',
 };
 
 export const FloatingFavoritesBar: React.FC = () => {
@@ -218,14 +200,11 @@ export const FloatingFavoritesBar: React.FC = () => {
         title="Drag Favorites Toolbar"
         className="px-0.5 py-1 cursor-grab active:cursor-grabbing text-muted hover:text-fg"
       >
-        <GripVertical className="w-3.5 h-3.5" />
+        <GripVertical size={20} />
       </div>
 
       {favoriteTools.map((toolId, idx) => {
-        const meta = TOOL_META[toolId] || {
-          label: toolId,
-          icon: <TrendingUp className="w-3.5 h-3.5" />,
-        };
+        const label = TOOL_LABELS[toolId] ?? toolId;
         const isActive = activeTool === toolId;
         const isDragging = draggingToolId === toolId;
         return (
@@ -235,8 +214,8 @@ export const FloatingFavoritesBar: React.FC = () => {
               itemRefs.current[idx] = el;
             }}
             onMouseDown={(e) => handleItemMouseDown(e, toolId)}
-            title={`${meta.label} (Click to use · Drag left/right to reorder)`}
-            className={`w-7 h-7 rounded flex items-center justify-center transition-transform duration-150 ease-out ${
+            title={`${label} (Click to use · Drag left/right to reorder)`}
+            className={`w-8 h-8 rounded flex items-center justify-center transition-transform duration-150 ease-out ${
               isDragging
                 ? 'scale-110 bg-accent/30 ring-1 ring-accent z-10 shadow-lg cursor-grabbing text-white'
                 : isActive
@@ -244,7 +223,7 @@ export const FloatingFavoritesBar: React.FC = () => {
                 : 'text-fg hover:bg-line'
             }`}
           >
-            {meta.icon}
+            <ToolIcon id={toolId} size={24} />
           </button>
         );
       })}

@@ -22,7 +22,7 @@ import {
   FolderMinus,
   Folder,
   Layers,
-} from 'lucide-react';
+} from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
 import {

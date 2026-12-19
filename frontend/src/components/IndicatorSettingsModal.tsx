@@ -1,7 +1,7 @@
 import { Dialog } from './ui/Dialog';
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, RotateCcw, Sliders } from 'lucide-react';
+import { X, RotateCcw, Sliders } from './icons';
 import { ActiveIndicator } from '../types/chart';
 import {
   getSavedPineIndicators,

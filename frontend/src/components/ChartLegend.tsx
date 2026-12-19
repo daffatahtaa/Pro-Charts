@@ -1,6 +1,6 @@
 import { COLORS } from '../utils/palette';
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, Settings, X, AlertTriangle } from 'lucide-react';
+import { Eye, EyeOff, Settings, X, AlertTriangle } from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { ActiveIndicator, LiveTick, MT5Status } from '../types/chart';
 import {

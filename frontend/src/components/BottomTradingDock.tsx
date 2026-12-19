@@ -9,7 +9,7 @@ import {
   UserCheck,
   Calendar,
   BookOpen,
-} from 'lucide-react';
+} from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { PositionItem, BulkTradeResult } from '../types/chart';

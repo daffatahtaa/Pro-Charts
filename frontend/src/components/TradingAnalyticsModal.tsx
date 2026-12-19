@@ -14,7 +14,7 @@ import {
   Save,
   FileText,
   Search,
-} from 'lucide-react';
+} from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { JournalTrade, MyfxbookReportData } from '../types/chart';

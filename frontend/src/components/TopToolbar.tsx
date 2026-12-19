@@ -21,13 +21,13 @@ import {
   Minimize,
   Camera,
   Trash2,
-} from 'lucide-react';
+} from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { feedLabel } from '../utils/feedStatus';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
-import { Search as SearchIcon, Settings as GearIcon } from 'lucide-react';
+import { Search as SearchIcon, Settings as GearIcon } from './icons';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
 const CHART_TYPES: Array<{ value: ChartType; label: string }> = [

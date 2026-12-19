@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Camera,
   Minimize,
-} from 'lucide-react';
+} from './components/icons';
 import { api } from './services/api';
 import { installAudioUnlock, playAlertSound } from './services/sound';
 import {
@@ -250,7 +250,7 @@ export function App() {
       {/* Workspace: drawing toolbar, charts with the bars below, right panel and rail */}
       <div className="flex-1 flex min-h-0 overflow-hidden gap-1">
         {!isChartFullscreen && (
-          <div className="ui-scaled flex shrink-0 rounded-md overflow-hidden">
+          <div className="ui-scaled flex shrink-0">
             <LeftDrawingBar />
           </div>
         )}

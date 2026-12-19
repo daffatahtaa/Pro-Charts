@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Moon, Sun, Waves } from 'lucide-react';
+import { Moon, Sun, Waves } from './icons';
 import { useChartStore } from '../store/useChartStore';
 import {
   applyTheme,

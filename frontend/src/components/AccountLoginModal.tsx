@@ -16,7 +16,7 @@ import {
   Check,
   Laptop,
   Trophy,
-} from 'lucide-react';
+} from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { MT5BrokerInfo, SavedMT5Account } from '../types/chart';

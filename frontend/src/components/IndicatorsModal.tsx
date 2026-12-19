@@ -11,7 +11,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Sparkles,
-} from 'lucide-react';
+} from './icons';
 import { useChartStore } from '../store/useChartStore';
 import {
   compileAndRegisterPineScript,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, Copy, Link2, ExternalLink } from 'lucide-react';
+import { Download, Copy, Link2, ExternalLink } from './icons';
 import {
   copySnapshotImage,
   copySnapshotLink,

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { init, dispose, Chart, ActionType, OverlayEvent } from 'klinecharts';
-import { Scissors, Loader2, Settings, X, Crosshair, GripHorizontal, ChevronsRight } from 'lucide-react';
+import { Scissors, Loader2, Settings, X, Crosshair, GripHorizontal, ChevronsRight } from './icons';
 import { api } from '../services/api';
 import { tokenHex } from '../services/theme';
 import { COLORS } from '../utils/palette';
