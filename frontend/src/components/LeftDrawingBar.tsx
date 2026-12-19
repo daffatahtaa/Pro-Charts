@@ -100,8 +100,13 @@ export const LeftDrawingBar: React.FC = () => {
         setOpenGroup(null);
       }
     };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpenGroup(null);
     document.addEventListener('mousedown', onDocMouseDown);
-    return () => document.removeEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [openGroup]);
 
   const handleSelectTool = (groupId: string, toolId: string) => {
