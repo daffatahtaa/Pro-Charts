@@ -27,7 +27,7 @@ import { useChartStore } from '../store/useChartStore';
 import { feedLabel } from '../utils/feedStatus';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
-import { Search as SearchIcon, Settings as GearIcon } from './icons';
+import { Save as SaveIcon, Search as SearchIcon, Settings as GearIcon } from './icons';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
 const CHART_TYPES: Array<{ value: ChartType; label: string }> = [
@@ -645,6 +645,15 @@ export const TopToolbar: React.FC = () => {
           className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
         >
           <SearchIcon className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => useChartStore.getState().setLayoutsModal('layouts')}
+          title="Layouts and templates"
+          aria-label="Layouts and templates"
+          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
+        >
+          <SaveIcon className="w-4 h-4" />
         </button>
         <button
           type="button"

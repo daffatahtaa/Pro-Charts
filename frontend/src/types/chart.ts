@@ -480,6 +480,26 @@ export interface WorkspaceTab {
   activeIndicators: ActiveIndicator[];
 }
 
+/** What a saved layout brings back of a workspace tab. */
+export type LayoutSnapshot = Omit<WorkspaceTab, 'id' | 'isNewTab'>;
+
+export interface NamedLayout {
+  id: string;
+  name: string;
+  savedAt: number;
+  layout: LayoutSnapshot;
+}
+
+export interface SavedChartTemplate {
+  id: string;
+  name: string;
+  /** Templates saved before layouts existed have no date. */
+  savedAt?: number;
+  chartType: ChartType;
+  chartSettings: ChartThemeSettings;
+  indicators: ActiveIndicator[];
+}
+
 export interface TradeResultResponse {
   success: boolean;
   retcode: number;

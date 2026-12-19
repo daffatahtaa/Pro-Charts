@@ -28,6 +28,7 @@ import { BottomTradingDock } from './components/BottomTradingDock';
 import { BottomStatusBar } from './components/BottomStatusBar';
 import { SymbolSearchModal } from './components/SymbolSearchModal';
 import { QuickSearchModal } from './components/QuickSearchModal';
+import { LayoutsModal } from './components/LayoutsModal';
 import { IndicatorsModal } from './components/IndicatorsModal';
 import { ChartSettingsModal } from './components/ChartSettingsModal';
 import { AccountLoginModal } from './components/AccountLoginModal';
@@ -325,6 +326,7 @@ export function App() {
       <div className="ui-scaled">
         <SymbolSearchModal />
         <QuickSearchModal />
+        <LayoutsModal />
         <IndicatorsModal />
         <ChartSettingsModal />
         <AccountLoginModal />

@@ -25,13 +25,7 @@ import {
 } from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
-import {
-  ActiveIndicator,
-  ChartThemeSettings,
-  ChartType,
-  DEFAULT_CHART_SETTINGS,
-  DrawingItem,
-} from '../types/chart';
+import { DrawingItem } from '../types/chart';
 
 export interface ContextMenuState {
   x: number;
@@ -46,34 +40,6 @@ export type CopiedClipboardState =
   | { type: 'price'; price: number }
   | { type: 'overlay'; item: DrawingItem }
   | null;
-
-interface SavedChartTemplate {
-  id: string;
-  name: string;
-  chartType: ChartType;
-  chartSettings: ChartThemeSettings;
-  indicators: ActiveIndicator[];
-}
-
-const LS_CHART_TEMPLATES_KEY = 'tv_chart_templates_v1';
-
-
-function loadChartTemplates(): SavedChartTemplate[] {
-  try {
-    const raw = localStorage.getItem(LS_CHART_TEMPLATES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveChartTemplates(list: SavedChartTemplate[]) {
-  try {
-    localStorage.setItem(LS_CHART_TEMPLATES_KEY, JSON.stringify(list));
-  } catch {}
-}
 
 interface ChartContextMenuProps {
   menu: ContextMenuState | null;
@@ -101,9 +67,11 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const [tplSubOpen, setTplSubOpen] = useState(false);
   const [groupSubOpen, setGroupSubOpen] = useState(false);
-  const [savedTemplates, setSavedTemplates] = useState<SavedChartTemplate[]>(() =>
-    loadChartTemplates()
-  );
+  const chartTemplates = useChartStore((st) => st.chartTemplates);
+  const saveChartTemplate = useChartStore((st) => st.saveChartTemplate);
+  const applyChartTemplate = useChartStore((st) => st.applyChartTemplate);
+  const deleteChartTemplate = useChartStore((st) => st.deleteChartTemplate);
+  const setLayoutsModal = useChartStore((st) => st.setLayoutsModal);
   const [savingTpl, setSavingTpl] = useState(false);
   const [tplNameDraft, setTplNameDraft] = useState('');
 
@@ -145,7 +113,6 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
       setSavingTpl(false);
       return;
     }
-    setSavedTemplates(loadChartTemplates());
     const onMouseDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
@@ -224,44 +191,15 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
 
   const handleSaveTemplate = (e: React.FormEvent) => {
     e.preventDefault();
-    const name = tplNameDraft.trim();
-    if (!name) return;
-    const item: SavedChartTemplate = {
-      id: `ctpl_${Date.now()}`,
-      name,
-      chartType,
-      chartSettings: { ...chartSettings },
-      indicators: activeIndicators.map((i) => ({ ...i })),
-    };
-    const next = [item, ...savedTemplates];
-    setSavedTemplates(next);
-    saveChartTemplates(next);
+    if (!tplNameDraft.trim()) return;
+    saveChartTemplate(tplNameDraft);
     setTplNameDraft('');
     setSavingTpl(false);
-    showToast('success', `Saved chart template "${name}"`);
   };
 
-  const handleApplySavedTemplate = (tpl: SavedChartTemplate) => {
-    setChartType(tpl.chartType);
-    updateChartSettings(tpl.chartSettings);
-    if (Array.isArray(tpl.indicators)) {
-      const store = useChartStore.getState();
-      store.activeIndicators.forEach((ind) => store.removeIndicator(ind.id));
-      tpl.indicators.forEach((ind, idx) => {
-        store.addIndicator({
-          ...ind,
-          id: ind.id || `tpl_ind_${Date.now()}_${idx}`,
-        });
-      });
-    }
-    showToast('info', `Applied template "${tpl.name}"`);
+  const handleApplySavedTemplate = (id: string) => {
+    applyChartTemplate(id);
     onClose();
-  };
-
-  const handleDeleteSavedTemplate = (id: string) => {
-    const next = savedTemplates.filter((t) => t.id !== id);
-    setSavedTemplates(next);
-    saveChartTemplates(next);
   };
 
   const drawingsCount = drawingsList.length;
@@ -816,24 +754,24 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
               </button>
             ))}
 
-            {savedTemplates.length > 0 && (
+            {chartTemplates.length > 0 && (
               <>
                 <div className="my-1 border-t border-line" />
                 <div className="px-3 py-0.5 text-[10px] uppercase tracking-wider text-muted">
                   Saved Templates
                 </div>
-                {savedTemplates.map((tpl) => (
+                {chartTemplates.map((tpl) => (
                   <div
                     key={tpl.id}
                     className="group px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-line cursor-pointer"
-                    onClick={() => handleApplySavedTemplate(tpl)}
+                    onClick={() => handleApplySavedTemplate(tpl.id)}
                   >
                     <span className="truncate flex-1">{tpl.name}</span>
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDeleteSavedTemplate(tpl.id);
+                        deleteChartTemplate(tpl.id);
                       }}
                       title="Delete template"
                       className="opacity-0 group-hover:opacity-100 text-muted hover:text-down cursor-pointer"
@@ -844,6 +782,17 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 ))}
               </>
             )}
+
+            <div className="my-1 border-t border-line" />
+            <button
+              onClick={() => {
+                setLayoutsModal('templates');
+                onClose();
+              }}
+              className="w-full px-3 py-1.5 hover:bg-line text-left cursor-pointer"
+            >
+              Manage templates...
+            </button>
           </div>
         )}
       </div>

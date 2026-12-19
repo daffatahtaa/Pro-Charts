@@ -40,7 +40,19 @@ import {
   TradeStatePayload,
   TradingSessionName,
   WorkspaceTab,
+  NamedLayout,
+  SavedChartTemplate,
 } from '../types/chart';
+import {
+  cleanName,
+  loadList,
+  removeNamed,
+  renameNamed,
+  sameName,
+  saveNamed,
+  snapshotLayout,
+  storeList,
+} from '../utils/namedItems';
 
 function detectTradingSession(tsMs: number): TradingSessionName {
   const h = new Date(tsMs).getUTCHours();
@@ -143,6 +155,8 @@ const LS_FAV_TOOLS_KEY = 'tv_fav_tools';
 const LS_FAV_POS_KEY = 'tv_fav_pos';
 const LS_FAV_INDICATORS_KEY = 'tv_fav_indicators';
 const LS_RECENT_SYMBOLS_KEY = 'tv_recent_symbols';
+const LS_LAYOUTS_KEY = 'tv_saved_layouts_v1';
+const LS_TEMPLATES_KEY = 'tv_chart_templates_v1';
 const LS_TZ_KEY = 'tv_timezone';
 const LS_PINNED_TFS_KEY = 'tv_pinned_tfs';
 const LS_CUSTOM_TFS_KEY = 'tv_custom_tfs';
@@ -304,6 +318,12 @@ interface ChartStore {
   watchlistTicks: Record<string, TickSnapshot>;
   symbolModalOpen: boolean;
   quickSearchOpen: boolean;
+  /** Layouts the user named (workspace snapshots), newest first. */
+  savedLayouts: NamedLayout[];
+  /** Chart templates the user named (look and indicators), newest first. */
+  chartTemplates: SavedChartTemplate[];
+  /** Which tab of the layouts and templates dialog is open; null when it is closed. */
+  layoutsModal: 'layouts' | 'templates' | null;
   /** Names of the indicators starred in the Indicators dialog. */
   favoriteIndicators: string[];
   /** Symbols picked in the searches, newest first. */
@@ -419,6 +439,15 @@ interface ChartStore {
   setWatchlistTicks: (ticks: TickSnapshot[]) => void;
   setSymbolModalOpen: (open: boolean) => void;
   setQuickSearchOpen: (open: boolean) => void;
+  setLayoutsModal: (tab: 'layouts' | 'templates' | null) => void;
+  saveLayout: (name: string) => void;
+  loadLayout: (id: string) => void;
+  renameLayout: (id: string, name: string) => void;
+  deleteLayout: (id: string) => void;
+  saveChartTemplate: (name: string) => void;
+  applyChartTemplate: (id: string) => void;
+  renameChartTemplate: (id: string, name: string) => void;
+  deleteChartTemplate: (id: string) => void;
   toggleFavoriteIndicator: (name: string) => void;
   pushRecentSymbol: (symbol: string) => void;
   openSymbolSearch: (category?: string, sectionEntry?: string) => void;
@@ -642,6 +671,9 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   watchlistTicks: {},
   symbolModalOpen: false,
   quickSearchOpen: false,
+  savedLayouts: loadList<NamedLayout>(LS_LAYOUTS_KEY),
+  chartTemplates: loadList<SavedChartTemplate>(LS_TEMPLATES_KEY),
+  layoutsModal: null,
   favoriteIndicators: loadLSArray(LS_FAV_INDICATORS_KEY, []),
   recentSymbols: loadLSArray(LS_RECENT_SYMBOLS_KEY, []),
   indicatorsModalOpen: false,
@@ -1520,6 +1552,103 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     }),
 
   setQuickSearchOpen: (quickSearchOpen) => set({ quickSearchOpen }),
+
+  setLayoutsModal: (layoutsModal) => set({ layoutsModal }),
+
+  saveLayout: (name) => {
+    const clean = cleanName(name);
+    if (!clean) return;
+    const state = get();
+    const now = Date.now();
+    const next = saveNamed(state.savedLayouts, {
+      id: `layout_${now}`,
+      name: clean,
+      savedAt: now,
+      layout: snapshotLayout(state),
+    });
+    storeList(LS_LAYOUTS_KEY, next);
+    set({ savedLayouts: next });
+    const replaced = state.savedLayouts.some((l) => sameName(l.name, clean));
+    state.showToast('success', `${replaced ? 'Replaced' : 'Saved'} layout "${clean}"`);
+  },
+
+  loadLayout: (id) => {
+    const state = get();
+    const item = state.savedLayouts.find((l) => l.id === id);
+    if (!item) return;
+    const L = snapshotLayout(item.layout);
+    const tabs = state.workspaceTabs.map((t) =>
+      t.id === state.activeTabId ? { ...t, ...L, isNewTab: false } : t
+    );
+    saveWorkspaceTabs(tabs, state.activeTabId);
+    set({
+      ...L,
+      workspaceTabs: tabs,
+      symbolReloadNonce: state.symbolReloadNonce + 1,
+      selectedOverlay: null,
+      liveTick: null,
+      crosshairData: null,
+    });
+    state.showToast('success', `Loaded layout "${item.name}"`);
+  },
+
+  renameLayout: (id, name) => {
+    const next = renameNamed(get().savedLayouts, id, name);
+    storeList(LS_LAYOUTS_KEY, next);
+    set({ savedLayouts: next });
+  },
+
+  deleteLayout: (id) => {
+    const next = removeNamed(get().savedLayouts, id);
+    storeList(LS_LAYOUTS_KEY, next);
+    set({ savedLayouts: next });
+  },
+
+  saveChartTemplate: (name) => {
+    const clean = cleanName(name);
+    if (!clean) return;
+    const state = get();
+    const now = Date.now();
+    const next = saveNamed(state.chartTemplates, {
+      id: `ctpl_${now}`,
+      name: clean,
+      savedAt: now,
+      chartType: state.chartType,
+      chartSettings: { ...state.chartSettings },
+      indicators: state.activeIndicators.map((i) => ({ ...i })),
+    });
+    storeList(LS_TEMPLATES_KEY, next);
+    set({ chartTemplates: next });
+    const replaced = state.chartTemplates.some((t) => sameName(t.name, clean));
+    state.showToast('success', `${replaced ? 'Replaced' : 'Saved'} chart template "${clean}"`);
+  },
+
+  applyChartTemplate: (id) => {
+    const state = get();
+    const tpl = state.chartTemplates.find((t) => t.id === id);
+    if (!tpl) return;
+    state.setChartType(tpl.chartType);
+    state.updateChartSettings(tpl.chartSettings);
+    if (Array.isArray(tpl.indicators)) {
+      get().activeIndicators.forEach((ind) => get().removeIndicator(ind.id));
+      tpl.indicators.forEach((ind, idx) => {
+        get().addIndicator({ ...ind, id: ind.id || `tpl_ind_${Date.now()}_${idx}` });
+      });
+    }
+    state.showToast('info', `Applied template "${tpl.name}"`);
+  },
+
+  renameChartTemplate: (id, name) => {
+    const next = renameNamed(get().chartTemplates, id, name);
+    storeList(LS_TEMPLATES_KEY, next);
+    set({ chartTemplates: next });
+  },
+
+  deleteChartTemplate: (id) => {
+    const next = removeNamed(get().chartTemplates, id);
+    storeList(LS_TEMPLATES_KEY, next);
+    set({ chartTemplates: next });
+  },
 
   toggleFavoriteIndicator: (name) =>
     set((state) => {

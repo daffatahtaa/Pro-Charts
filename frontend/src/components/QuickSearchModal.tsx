@@ -5,9 +5,12 @@ import {
   Code2,
   FlaskConical,
   Layers,
+  LayoutGrid,
   List,
   Maximize,
   Moon,
+  Palette,
+  Save,
   Search,
   Settings,
   Sun,
@@ -48,6 +51,8 @@ const ACTIONS: Entry[] = [
   { id: 'a-pine', section: 'Actions', label: 'Pine editor', keywords: 'script code', icon: icon(<Code2 size={20} />), run: () => state().openPineEditor() },
   { id: 'a-tester', section: 'Actions', label: 'Strategy tester', keywords: 'backtest', icon: icon(<FlaskConical size={20} />), run: () => state().setBacktestModalOpen(true) },
   { id: 'a-settings', section: 'Actions', label: 'Chart settings', hint: 'colors, status line, scales', keywords: 'preferences options', icon: icon(<Settings size={20} />), run: () => state().setChartSettingsModalOpen(true) },
+  { id: 'a-layouts', section: 'Actions', label: 'Save layout...', hint: 'named layouts', keywords: 'workspace layouts manage', icon: icon(<LayoutGrid size={20} />), run: () => state().setLayoutsModal('layouts') },
+  { id: 'a-templates', section: 'Actions', label: 'Chart templates', hint: 'look and indicators', keywords: 'save apply appearance', icon: icon(<Save size={20} />), run: () => state().setLayoutsModal('templates') },
   { id: 'a-watchlist', section: 'Actions', label: 'Show watchlist', icon: icon(<List size={20} />), run: () => state().setRightSidebarTab('watchlist') },
   { id: 'a-alerts', section: 'Actions', label: 'Show alerts', icon: icon(<Bell size={20} />), run: () => state().setRightSidebarTab('alerts') },
   { id: 'a-objects', section: 'Actions', label: 'Show object tree', keywords: 'drawings', icon: icon(<Layers size={20} />), run: () => state().setRightSidebarTab('objects') },
@@ -81,6 +86,8 @@ const chooseSymbol = (symbol: string, info?: Partial<SymbolInfo>) => {
 export const QuickSearchModal: React.FC = () => {
   const open = useChartStore((s) => s.quickSearchOpen);
   const recentSymbols = useChartStore((s) => s.recentSymbols);
+  const savedLayouts = useChartStore((s) => s.savedLayouts);
+  const chartTemplates = useChartStore((s) => s.chartTemplates);
   const [query, setQuery] = useState('');
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const q = query.trim();
@@ -150,15 +157,33 @@ export const QuickSearchModal: React.FC = () => {
       icon: icon(<BarChart3 size={20} />),
       run: () => state().addIndicator(newIndicator(t)),
     }));
+    const layouts: Entry[] = savedLayouts.map((l) => ({
+      id: `l-${l.id}`,
+      section: 'Layouts',
+      label: l.name,
+      hint: 'Load layout',
+      icon: icon(<LayoutGrid size={20} />),
+      run: () => state().loadLayout(l.id),
+    }));
+    const templates: Entry[] = chartTemplates.map((t) => ({
+      id: `c-${t.id}`,
+      section: 'Templates',
+      label: t.name,
+      hint: 'Apply template',
+      icon: icon(<Palette size={20} />),
+      run: () => state().applyChartTemplate(t.id),
+    }));
     const find = (items: Entry[]) =>
       rankBy(items, q, (e) => `${e.label} ${e.keywords ?? ''}`, PER_SECTION);
     return [
       ...symbols.map((s) => symbolEntry(s.symbol, s)),
       ...find([...scripts, ...builtIn]),
+      ...find(layouts),
+      ...find(templates),
       ...find(TOOLS),
       ...find(ACTIONS),
     ];
-  }, [open, q, symbols, recentSymbols]);
+  }, [open, q, symbols, recentSymbols, savedLayouts, chartTemplates]);
 
   const close = () => state().setQuickSearchOpen(false);
   const pick = (i: number) => {
