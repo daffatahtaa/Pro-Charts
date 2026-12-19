@@ -2118,12 +2118,15 @@ export const ChartContainer: React.FC = () => {
               (alert.condition === 'CROSSING_DOWN' && crossedDown);
 
             if (hit) {
-              if (alert.sound_enabled !== false) playAlertSound();
+              const { alertSoundEnabled, alertVolume, alertToastEnabled } = state.chartSettings;
+              if (alertSoundEnabled && alert.sound_enabled !== false) playAlertSound(alertVolume);
               markAlertTriggered(alert.id);
-              showToast(
-                'info',
-                `🔔 ALERT ${alert.symbol} @ ${alert.price}${alert.note ? ` — ${alert.note}` : ''}`
-              );
+              if (alertToastEnabled) {
+                showToast(
+                  'info',
+                  `🔔 ALERT ${alert.symbol} @ ${alert.price}${alert.note ? ` — ${alert.note}` : ''}`
+                );
+              }
             }
           }
         }
