@@ -18,6 +18,9 @@ import {
 } from '../overlays';
 import { buildDefaultRRPoints } from '../overlays/riskRewardOverlay';
 import { useChartStore } from '../store/useChartStore';
+import { paneStoreFor } from '../store/paneScope';
+import { barAtOrBefore, crosshairBus, matchBarSpace, viewBus, viewSyncGuard } from '../utils/paneSync';
+import type { PaneId } from '../types/chart';
 import {
   Candle,
   computeHeikinAshi,
@@ -195,7 +198,19 @@ function doesSegmentIntersectBox(
   return t0 <= t1;
 }
 
-export const ChartContainer: React.FC = () => {
+interface ChartContainerProps {
+  /** Which chart pane this is. pane-1 is the main chart. */
+  paneId?: PaneId;
+}
+
+export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1' }) => {
+  // In here the store is this pane's view of it: its own symbol, interval and chart data
+  const useChartStore = paneStoreFor(paneId);
+  const isPrimary = paneId === 'pane-1';
+  const isActive = useChartStore((s) => s.activePaneId === paneId);
+  const bindPixelConvertersRef = useRef<() => void>(() => {});
+  const syncLineRef = useRef<HTMLDivElement>(null);
+  const syncFlagsRef = useRef({ crosshair: false, time: false });
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<Chart | null>(null);
   const isFetchingMoreRef = useRef(false);
@@ -373,8 +388,15 @@ export const ChartContainer: React.FC = () => {
     modifyPaperTrade,
     closePaperTrade,
     cancelPaperTrade,
+    layoutMode,
+    paneSync,
     registerBridge,
   } = useChartStore();
+  // What this pane shares with the others (read from the chart's event handlers, so kept in a ref)
+  syncFlagsRef.current = {
+    crosshair: layoutMode !== '1' && paneSync.crosshair,
+    time: layoutMode !== '1' && paneSync.time,
+  };
 
   const openPositionEditor = useCallback(
     (editor: ActivePositionEditor, entry: number, sl: number, tp: number) => {
@@ -1081,14 +1103,18 @@ export const ChartContainer: React.FC = () => {
     if (!chart) return;
     chartRef.current = chart;
 
-    setOverlayPixelConverter((pts) => {
-      const res: any = chart.convertToPixel(pts, { paneId: 'candle_pane' });
-      return Array.isArray(res) ? res : res ? [res] : [];
-    });
-    setOverlayFromPixelConverter((pts) => {
-      const res: any = chart.convertFromPixel(pts, { paneId: 'candle_pane' });
-      return Array.isArray(res) ? res : res ? [res] : [];
-    });
+    // The drawing tools convert pixels with one shared pair of functions: the active pane's chart
+    bindPixelConvertersRef.current = () => {
+      setOverlayPixelConverter((pts) => {
+        const res: any = chart.convertToPixel(pts, { paneId: 'candle_pane' });
+        return Array.isArray(res) ? res : res ? [res] : [];
+      });
+      setOverlayFromPixelConverter((pts) => {
+        const res: any = chart.convertFromPixel(pts, { paneId: 'candle_pane' });
+        return Array.isArray(res) ? res : res ? [res] : [];
+      });
+    };
+    if (useChartStore.getState().activePaneId === paneId) bindPixelConvertersRef.current();
 
     // Crosshair subscription -> Legend + Replay Scissor Hover
     chart.subscribeAction(ActionType.OnCrosshairChange, (data: any) => {
@@ -1109,8 +1135,10 @@ export const ChartContainer: React.FC = () => {
           scissorHoverRef.current = hover;
           setScissorHover(hover);
         }
+        if (syncFlagsRef.current.crosshair) crosshairBus.publish(paneId, (data.kLineData as Candle).timestamp);
       } else {
         state.setCrosshairData(null);
+        if (syncFlagsRef.current.crosshair) crosshairBus.publish(paneId, null);
       }
     });
 
@@ -1163,13 +1191,57 @@ export const ChartContainer: React.FC = () => {
         fetchMoreHistory(list[0].timestamp, 5000);
       }
     };
+    // The other panes follow this one's time window when "Time" sync is on
+    const publishView = () => {
+      if (!syncFlagsRef.current.time || viewSyncGuard.applying) return;
+      const list = chart.getDataList();
+      const range = chart.getVisibleRange();
+      if (list.length === 0 || !range) return;
+      const last = list[Math.min(list.length - 1, Math.max(0, Math.floor(range.realTo)))];
+      viewBus.publish(paneId, {
+        rightTs: last.timestamp,
+        barSpace: chart.getBarSpace(),
+        tfSec: getTimeframeSeconds(useChartStore.getState().timeframe),
+        width: el.clientWidth,
+      });
+    };
     chart.subscribeAction(ActionType.OnScroll, () => {
       checkNearLeftEdge();
       syncYAxisRef.current();
+      publishView();
     });
     chart.subscribeAction(ActionType.OnZoom, () => {
       checkNearLeftEdge();
       syncYAxisRef.current();
+      publishView();
+    });
+    const offCrosshairSync = crosshairBus.subscribe((from, ts) => {
+      const line = syncLineRef.current;
+      if (!line) return;
+      let x = -1;
+      if (from !== paneId && ts !== null && syncFlagsRef.current.crosshair) {
+        const list = chart.getDataList();
+        const i = barAtOrBefore(list, ts);
+        if (i >= 0) {
+          const pt: any = chart.convertToPixel({ timestamp: list[i].timestamp }, { paneId: 'candle_pane' });
+          const px = Array.isArray(pt) ? pt[0]?.x : pt?.x;
+          const plot = chart.getSize('candle_pane', 'main' as any);
+          if (typeof px === 'number' && (!plot || px <= plot.width)) x = px;
+        }
+      }
+      line.style.display = x >= 0 ? 'block' : 'none';
+      if (x >= 0) line.style.left = `${x}px`;
+    });
+    const offViewSync = viewBus.subscribe((from, v) => {
+      if (from === paneId || !syncFlagsRef.current.time) return;
+      viewSyncGuard.applying = true;
+      try {
+        const mine = { tfSec: getTimeframeSeconds(useChartStore.getState().timeframe), width: el.clientWidth };
+        chart.setBarSpace(matchBarSpace(v.barSpace, v, mine));
+        chart.scrollToTimestamp(v.rightTs);
+      } finally {
+        viewSyncGuard.applying = false;
+      }
     });
 
     // Register imperative bridge methods
@@ -1773,15 +1845,28 @@ export const ChartContainer: React.FC = () => {
     ro.observe(el);
 
     return () => {
-      setOverlayPixelConverter(null);
-      setOverlayFromPixelConverter(null);
+      if (useChartStore.getState().activePaneId === paneId) {
+        setOverlayPixelConverter(null);
+        setOverlayFromPixelConverter(null);
+      }
       setOverlayShiftPressed(false);
+      offCrosshairSync();
+      offViewSync();
       ro.disconnect();
       mountedIndicatorsRef.current.clear();
       dispose(el);
       chartRef.current = null;
     };
   }, [buildOverlayEvents, persistOverlay, registerBridge, transformForChartType]);
+
+  useEffect(() => {
+    if (isActive) bindPixelConvertersRef.current();
+  }, [isActive]);
+
+  // Turning crosshair sync off (or leaving the layout) clears the line the other panes drew
+  useEffect(() => {
+    if (!syncFlagsRef.current.crosshair && syncLineRef.current) syncLineRef.current.style.display = 'none';
+  }, [layoutMode, paneSync.crosshair]);
 
   // 2. Apply Chart Settings + Chart Type + Log Scale + Timezone
   useEffect(() => {
@@ -2034,7 +2119,7 @@ export const ChartContainer: React.FC = () => {
           res.candles,
           timeframe
         );
-        marketWs.subscribe(res.symbol || symbol, timeframe);
+        if (isPrimary) marketWs.subscribe(res.symbol || symbol, timeframe);
         window.requestAnimationFrame(() => syncYAxisRef.current());
       })
       .catch((err) => {
@@ -2092,8 +2177,9 @@ export const ChartContainer: React.FC = () => {
 
   // 5. WebSocket tick and trade state (price alerts are checked in services/alertWatcher.ts)
   useEffect(() => {
-    const offStatus = marketWs.onStatus((connected) => setWsConnected(connected));
-    const offTrade = marketWs.onTradeState((payload) => setTradeState(payload));
+    // The connection status and the account feed are global: the main chart reports them for every pane
+    const offStatus = isPrimary ? marketWs.onStatus((connected) => setWsConnected(connected)) : () => {};
+    const offTrade = isPrimary ? marketWs.onTradeState((payload) => setTradeState(payload)) : () => {};
     const offTick = marketWs.onTick((tick) => {
       const state = useChartStore.getState();
 
@@ -2133,7 +2219,7 @@ export const ChartContainer: React.FC = () => {
       offTrade();
       offTick();
     };
-  }, [setLiveTick, setTradeState, setWsConnected]);
+  }, [isPrimary, setLiveTick, setTradeState, setWsConnected]);
 
   // 6. Visualize Bid/Ask Lines on Canvas (Positions, Pending Orders & Draggable Price Alerts are rendered by InteractiveTradeLayer)
   useEffect(() => {
@@ -2193,10 +2279,9 @@ export const ChartContainer: React.FC = () => {
     window.requestAnimationFrame(() => syncYAxisRef.current());
   }, [candles.length, liveTick, chartSettings, replay.isActive, replay.cutIndex]);
 
-  // 7. Activate Drawing Tool when selected (ONLY when primary pane-1 is active in multi-chart mode!)
-  const layoutMode = useChartStore((s) => s.layoutMode);
+  // 7. Activate Drawing Tool when selected (only in the active pane of a multi-chart layout)
   const activePaneId = useChartStore((s) => s.activePaneId);
-  const isPrimaryPaneFocused = layoutMode === '1' || activePaneId === 'pane-1';
+  const isPaneFocused = layoutMode === '1' || activePaneId === paneId;
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -2207,7 +2292,7 @@ export const ChartContainer: React.FC = () => {
       } catch {}
       inProgressOverlayIdRef.current = null;
     }
-    if (!activeTool || !isPrimaryPaneFocused) return;
+    if (!activeTool || !isPaneFocused) return;
     // Issue #39: Long/Short position tools place a complete overlay on chart click —
     // no in-progress overlay is pre-created for them.
     if (activeTool === 'riskRewardLong' || activeTool === 'riskRewardShort') return;
@@ -2225,14 +2310,14 @@ export const ChartContainer: React.FC = () => {
       ...events,
     });
     inProgressOverlayIdRef.current = typeof createdId === 'string' ? createdId : null;
-  }, [activeTool, isPrimaryPaneFocused, buildOverlayEvents]);
+  }, [activeTool, isPaneFocused, buildOverlayEvents]);
 
-  // 7b. Cross-pane live drawing sync: if another pane modifies drawingsBySymbol[symbol], mirror changes onto pane-1!
+  // 7b. Cross-pane live drawing sync: if another pane modifies drawingsBySymbol[symbol], mirror the changes here
   const primarySymDrawings = useChartStore((s) => s.drawingsBySymbol[s.symbol]);
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !primarySymDrawings) return;
-    if (layoutMode === '1' || activePaneId === 'pane-1') return;
+    if (layoutMode === '1' || activePaneId === paneId) return;
     const st = useChartStore.getState();
     const events = buildOverlayEvents();
     const existingIds = new Set(primarySymDrawings.map((d) => d.id));
@@ -2416,7 +2501,7 @@ export const ChartContainer: React.FC = () => {
 
   // 10. Countdown to Bar Close Timer & Sync Active Timeframe for Overlay Visibility
   useEffect(() => {
-    setOverlayActiveTimeframe(timeframe);
+    if (isActive) setOverlayActiveTimeframe(timeframe);
     if (chartRef.current) {
       // Trigger KLineCharts to re-evaluate overlay createPointFigures for per-timeframe visibility
       for (const d of useChartStore.getState().drawingsList) {
@@ -2434,7 +2519,7 @@ export const ChartContainer: React.FC = () => {
     updateCountdown();
     const t = window.setInterval(updateCountdown, 1000);
     return () => window.clearInterval(t);
-  }, [timeframe]);
+  }, [timeframe, isActive]);
 
   // 10b. Sync Locked Vertical Cursor Line by Time
   useEffect(() => {
@@ -2531,6 +2616,8 @@ export const ChartContainer: React.FC = () => {
   // 11. Hold Ctrl for Temporary Strong Magnet + Context Menu & Drawing Shortcuts + Esc to Cancel
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Every pane listens, but only the active one acts on a key
+      if (useChartStore.getState().activePaneId !== paneId) return;
       if (e.key === 'Control' && !e.repeat) {
         setCtrlMagnetPressed(true);
       }
@@ -3480,6 +3567,12 @@ export const ChartContainer: React.FC = () => {
 
       {/* KLineCharts Canvas Mount */}
       <div ref={containerRef} className="w-full h-full relative z-[1]" />
+      {/* The cursor of another pane, at the same moment in time */}
+      <div
+        ref={syncLineRef}
+        className="absolute top-0 bottom-0 z-[2] pointer-events-none border-l border-dashed border-accent/70"
+        style={{ display: 'none' }}
+      />
 
       {/* Anchor handles of selected & live marquee-hovered drawings (stay lit on all selected items) */}
       {selectedOverlayIds.length > 0 &&
@@ -4409,7 +4502,7 @@ export const ChartContainer: React.FC = () => {
       )}
 
       {/* Floating Bar Replay Toolbar */}
-      <ReplayToolbar />
+      {isPrimary && <ReplayToolbar />}
 
       {/* Right-click chart context menu + order ticket + table view */}
       <ChartContextMenu

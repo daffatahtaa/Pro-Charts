@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
 import { pushRecent, toggleIn } from '../utils/lists';
+import { allPanesOn, defaultPanes, paneIdsFor } from '../utils/layouts';
 import { describeOrder, type ConfirmRequest } from '../utils/orderSummary';
 import { addToSection, nextFlag } from '../utils/watchlist';
 import {
@@ -175,11 +176,7 @@ export interface DrawingGroupFolder {
   symbol: string;
 }
 
-const DEFAULT_SECONDARY_PANES: Record<SecondaryPaneId, PaneConfig> = {
-  'pane-2': { id: 'pane-2', symbol: 'EURUSD', timeframe: '1h' },
-  'pane-3': { id: 'pane-3', symbol: 'GBPUSD', timeframe: '4h' },
-  'pane-4': { id: 'pane-4', symbol: 'USDJPY', timeframe: '1D' },
-};
+const DEFAULT_SECONDARY_PANES: Record<SecondaryPaneId, PaneConfig> = defaultPanes();
 
 function loadInitialTabs(): { tabs: WorkspaceTab[]; activeTabId: string } {
   try {
@@ -314,6 +311,9 @@ interface ChartStore {
   layoutMode: LayoutMode;
   activePaneId: PaneId;
   syncSymbolAcrossPanes: boolean;
+  /** Which of interval, crosshair and visible time the panes share. */
+  paneSync: { interval: boolean; crosshair: boolean; time: boolean };
+  /** Where the crosshair of the pane under the mouse is, as a bar time, for the other panes to follow. */
   secondaryPanes: Record<SecondaryPaneId, PaneConfig>;
   rightSidebarTab: 'watchlist' | 'objects' | 'alerts';
   watchlistSymbols: string[];
@@ -429,6 +429,7 @@ interface ChartStore {
   updateIndicatorParams: (id: string, params: Array<number | string | boolean>) => void;
 
   setLayoutMode: (mode: LayoutMode) => void;
+  togglePaneSync: (key: 'interval' | 'crosshair' | 'time') => void;
   setRightSidebarTab: (tab: 'watchlist' | 'objects' | 'alerts') => void;
   toggleWatchlist: () => void;
   toggleChartFullscreen: () => void;
@@ -670,9 +671,11 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   layoutMode: INITIAL_ACTIVE_TAB?.layoutMode || '1',
   activePaneId: INITIAL_ACTIVE_TAB?.activePaneId || 'pane-1',
   syncSymbolAcrossPanes: false,
-  secondaryPanes: loadLS<Record<SecondaryPaneId, PaneConfig>>('tv_secondary_panes', {
+  paneSync: loadLS('tv_pane_sync', { interval: false, crosshair: true, time: false }),
+  secondaryPanes: {
     ...DEFAULT_SECONDARY_PANES,
-  }),
+    ...loadLS<Record<SecondaryPaneId, PaneConfig>>('tv_secondary_panes', {}),
+  },
   rightSidebarTab: 'watchlist',
   watchlistSymbols: loadInitialWatchlist(),
   collapsedSections: {},
@@ -787,11 +790,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
     let nextSecondary = state.secondaryPanes;
     if (state.syncSymbolAcrossPanes) {
-      nextSecondary = {
-        'pane-2': { ...state.secondaryPanes['pane-2'], symbol },
-        'pane-3': { ...state.secondaryPanes['pane-3'], symbol },
-        'pane-4': { ...state.secondaryPanes['pane-4'], symbol },
-      };
+      nextSecondary = allPanesOn(state.secondaryPanes, { symbol });
       try {
         localStorage.setItem('tv_secondary_panes', JSON.stringify(nextSecondary));
       } catch {}
@@ -844,6 +843,14 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   setTimeframe: (tf) => {
     const state = get();
+    if (state.paneSync.interval && state.layoutMode !== '1' && !state.replay.isActive) {
+      const synced = allPanesOn(state.secondaryPanes, { timeframe: tf });
+      try {
+        localStorage.setItem('tv_secondary_panes', JSON.stringify(synced));
+      } catch {}
+      set({ timeframe: tf, secondaryPanes: synced, crosshairData: null });
+      return;
+    }
     if (state.layoutMode !== '1' && state.activePaneId !== 'pane-1') {
       const targetPane = state.activePaneId as SecondaryPaneId;
       const nextPanes: Record<SecondaryPaneId, PaneConfig> = {
@@ -921,11 +928,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     set((state) => {
       const next = !state.syncSymbolAcrossPanes;
       if (next) {
-        const synced: Record<SecondaryPaneId, PaneConfig> = {
-          'pane-2': { ...state.secondaryPanes['pane-2'], symbol: state.symbol },
-          'pane-3': { ...state.secondaryPanes['pane-3'], symbol: state.symbol },
-          'pane-4': { ...state.secondaryPanes['pane-4'], symbol: state.symbol },
-        };
+        const synced = allPanesOn(state.secondaryPanes, { symbol: state.symbol });
         try {
           localStorage.setItem('tv_secondary_panes', JSON.stringify(synced));
         } catch {}
@@ -1134,14 +1137,14 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   registerPaneBridge: (paneId, paneBridge) =>
     set((state) => {
-      const nextPaneBridges = {
+      const nextPaneBridges: Partial<Record<PaneId, ChartActionsBridge>> = {
         ...state.paneBridges,
         [paneId]: { ...(state.paneBridges[paneId] || {}), ...paneBridge },
       };
       return {
         paneBridges: nextPaneBridges,
         ...(state.activePaneId === paneId || (state.layoutMode === '1' && paneId === 'pane-1')
-          ? { bridge: { ...state.bridge, ...nextPaneBridges[paneId] } }
+          ? { bridge: { ...state.bridge, ...(nextPaneBridges[paneId] as ChartActionsBridge) } }
           : {}),
       };
     }),
@@ -1337,12 +1340,24 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   setLayoutMode: (layoutMode) =>
     set((state) => {
+      // A pane that the new layout no longer shows cannot stay the active one
+      const activePaneId = paneIdsFor(layoutMode).includes(state.activePaneId) ? state.activePaneId : 'pane-1';
       const updatedTabs = state.workspaceTabs.map((t) =>
-        t.id === state.activeTabId ? { ...t, layoutMode } : t
+        t.id === state.activeTabId ? { ...t, layoutMode, activePaneId } : t
       );
       saveWorkspaceTabs(updatedTabs, state.activeTabId);
-      return { layoutMode, workspaceTabs: updatedTabs };
+      return { layoutMode, activePaneId, workspaceTabs: updatedTabs };
     }),
+
+  togglePaneSync: (key) =>
+    set((state) => {
+      const paneSync = { ...state.paneSync, [key]: !state.paneSync[key] };
+      try {
+        localStorage.setItem('tv_pane_sync', JSON.stringify(paneSync));
+      } catch {}
+      return { paneSync };
+    }),
+
 
   addWorkspaceTab: () => {
     const state = get();

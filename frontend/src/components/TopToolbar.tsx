@@ -25,6 +25,7 @@ import {
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { feedLabel } from '../utils/feedStatus';
+import { LAYOUTS, paneIdsFor } from '../utils/layouts';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { Save as SaveIcon, Search as SearchIcon, Settings as GearIcon } from './icons';
@@ -39,13 +40,6 @@ const CHART_TYPES: Array<{ value: ChartType; label: string }> = [
   { value: 'line', label: 'Line' },
   { value: 'area', label: 'Area' },
   { value: 'baseline', label: 'Baseline' },
-];
-
-const LAYOUT_MODES: Array<{ value: LayoutMode; label: string; desc: string }> = [
-  { value: '1', label: '1 Chart', desc: 'Single full view' },
-  { value: '2v', label: '2 Vertical', desc: 'Left / Right split' },
-  { value: '2h', label: '2 Horizontal', desc: 'Top / Bottom split' },
-  { value: '4', label: '4 Grid', desc: '2x2 Multi-Timeframe' },
 ];
 
 export const TopToolbar: React.FC = () => {
@@ -68,6 +62,8 @@ export const TopToolbar: React.FC = () => {
     secondaryPanes,
     syncSymbolAcrossPanes,
     toggleSyncSymbolAcrossPanes,
+    paneSync,
+    togglePaneSync,
     setSymbolModalOpen,
     setIndicatorsModalOpen,
     openAnalyticsHub,
@@ -235,12 +231,9 @@ export const TopToolbar: React.FC = () => {
         </button>
 
         {/* Quick Pane Selector Pills in Multi-Chart Mode (Alt+1..4) */}
-        {layoutMode !== '1' && (
+        {layoutMode !== '1' && paneIdsFor(layoutMode).length <= 4 && (
           <div className="flex items-center gap-0.5 ml-1 px-1 py-0.5 rounded bg-panel border border-line shrink-0">
-            {(layoutMode === '4'
-              ? (['pane-1', 'pane-2', 'pane-3', 'pane-4'] as const)
-              : (['pane-1', 'pane-2'] as const)
-            ).map((pid, idx) => {
+            {paneIdsFor(layoutMode).map((pid, idx) => {
               const pSym = pid === 'pane-1' ? symbol : secondaryPanes[pid]?.symbol || 'EURUSD';
               const pTf = pid === 'pane-1' ? timeframe : secondaryPanes[pid]?.timeframe || '1h';
               const active = activePaneId === pid;
@@ -534,40 +527,58 @@ export const TopToolbar: React.FC = () => {
             <span className="text-[11px] font-mono-num uppercase">{layoutMode}</span>
           </button>
           {layoutMenuOpen && (
-            <div className="absolute right-0 top-[32px] w-48 bg-surface border border-line rounded shadow-tv py-1 z-50">
+            <div className="absolute right-0 top-[32px] w-56 bg-surface border border-line rounded shadow-tv py-1 z-50">
               <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-muted border-b border-line">
                 Split Screen Layout
               </div>
-              {LAYOUT_MODES.map((m) => (
-                <button
-                  key={m.value}
-                  onClick={() => {
-                    setLayoutMode(m.value);
-                    setLayoutMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-1.5 text-[12px] flex items-center justify-between hover:bg-line ${
-                    layoutMode === m.value ? 'text-accent font-medium' : 'text-fg'
-                  }`}
-                >
-                  <div>
-                    <div>{m.label}</div>
-                    <div className="text-[10px] text-muted">{m.desc}</div>
-                  </div>
-                  {layoutMode === m.value && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-accent" />
-                  )}
-                </button>
-              ))}
-              <div className="mt-1 pt-1 border-t border-line px-3 py-1.5">
-                <label className="flex items-center justify-between gap-2 text-[11px] text-fg cursor-pointer select-none">
-                  <span>Sync Symbol in Layout</span>
-                  <input
-                    type="checkbox"
-                    checked={syncSymbolAcrossPanes}
-                    onChange={toggleSyncSymbolAcrossPanes}
-                    className="accent-accent cursor-pointer"
-                  />
-                </label>
+              <div className="grid grid-cols-4 gap-1 p-2">
+                {LAYOUTS.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    title={l.label}
+                    aria-label={l.label}
+                    aria-pressed={layoutMode === l.id}
+                    onClick={() => {
+                      setLayoutMode(l.id);
+                      setLayoutMenuOpen(false);
+                    }}
+                    className={`h-9 rounded border p-1 ${
+                      layoutMode === l.id ? 'border-accent bg-accent/15' : 'border-line hover:bg-line'
+                    }`}
+                  >
+                    <span
+                      className="grid w-full h-full gap-[1px]"
+                      style={{
+                        gridTemplateColumns: `repeat(${l.cols}, 1fr)`,
+                        gridTemplateRows: `repeat(${l.rows}, 1fr)`,
+                      }}
+                    >
+                      {Array.from({ length: l.cols * l.rows }, (_, i) => (
+                        <span key={i} className={layoutMode === l.id ? 'bg-accent/70' : 'bg-muted/60'} />
+                      ))}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-1 pt-1 border-t border-line px-3 py-1.5 flex flex-col gap-1.5">
+                <div className="text-[10px] uppercase tracking-wider text-muted">Sync in layout</div>
+                {(
+                  [
+                    ['Symbol', syncSymbolAcrossPanes, toggleSyncSymbolAcrossPanes],
+                    ['Interval', paneSync.interval, () => togglePaneSync('interval')],
+                    ['Crosshair', paneSync.crosshair, () => togglePaneSync('crosshair')],
+                    ['Time', paneSync.time, () => togglePaneSync('time')],
+                  ] as Array<[string, boolean, () => void]>
+                ).map(([label, on, toggle]) => (
+                  <label
+                    key={label}
+                    className="flex items-center justify-between gap-2 text-[11px] text-fg cursor-pointer select-none"
+                  >
+                    <span>{label}</span>
+                    <input type="checkbox" checked={on} onChange={toggle} className="accent-accent cursor-pointer" />
+                  </label>
+                ))}
               </div>
             </div>
           )}

@@ -5,6 +5,7 @@ import { Plus, X, ArrowUpDown, AlertTriangle, Bell, RotateCcw } from './icons';
 import { api } from '../services/api';
 import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
+import { usePaneScope } from '../store/paneScope';
 import { describeModify } from '../utils/orderSummary';
 import { PriceAlertItem } from '../types/chart';
 import { formatTradePrice } from '../utils/formatPrice';
@@ -99,6 +100,8 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
   dragActiveRef,
   cancelDragRef,
 }) => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   void coordTick;
 
   const {

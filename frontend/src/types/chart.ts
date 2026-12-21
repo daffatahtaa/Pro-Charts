@@ -121,7 +121,7 @@ export type ChartType =
   | 'area'
   | 'baseline';
 
-export type LayoutMode = '1' | '2v' | '2h' | '4';
+export type LayoutMode = '1' | '2v' | '2h' | '3v' | '3h' | '4' | '6' | '8' | '9' | '12' | '16';
 
 export type MagnetMode = 'normal' | 'weak_magnet' | 'strong_magnet';
 
@@ -469,8 +469,9 @@ export interface BulkTradeResult {
   message: string;
 }
 
-export type PaneId = 'pane-1' | 'pane-2' | 'pane-3' | 'pane-4';
-export type SecondaryPaneId = 'pane-2' | 'pane-3' | 'pane-4';
+/** pane-1 is the main chart; a layout shows up to pane-16. */
+export type PaneId = `pane-${number}`;
+export type SecondaryPaneId = PaneId;
 
 export interface PaneConfig {
   id: SecondaryPaneId;

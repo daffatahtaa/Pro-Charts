@@ -2,6 +2,7 @@ import { COLORS } from '../utils/palette';
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Settings, X, AlertTriangle } from './icons';
 import { useChartStore } from '../store/useChartStore';
+import { usePaneScope } from '../store/paneScope';
 import { displayDigits } from '../utils/chartStyles';
 import { ActiveIndicator, LiveTick, MT5Status } from '../types/chart';
 import {
@@ -88,6 +89,8 @@ export function getMarketOpenStatus(
 }
 
 export const ChartLegend: React.FC = () => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   const {
     symbol,
     symbolInfo,

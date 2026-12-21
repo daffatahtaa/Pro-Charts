@@ -4,6 +4,7 @@ import { Chart } from 'klinecharts';
 import { Calendar, Clock, ExternalLink, Newspaper, Zap } from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
+import { usePaneScope } from '../store/paneScope';
 import { Candle, EconomicEventItem, NewsImpactLevel } from '../types/chart';
 
 interface ChartNewsOverlayProps {
@@ -78,6 +79,8 @@ export const ChartNewsOverlay: React.FC<ChartNewsOverlayProps> = ({
   symbol: symbolProp,
   candles: candlesProp,
 }) => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   const {
     symbol: storeSymbol,
     candles: storeCandles,

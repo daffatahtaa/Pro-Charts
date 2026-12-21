@@ -24,6 +24,7 @@ import {
   Layers,
 } from './icons';
 import { useChartStore } from '../store/useChartStore';
+import { usePaneScope } from '../store/paneScope';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
 import { DrawingItem } from '../types/chart';
 
@@ -64,6 +65,8 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
   onOpenOrderDialog,
   onOpenTableView,
 }) => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   const menuRef = useRef<HTMLDivElement>(null);
   const [tplSubOpen, setTplSubOpen] = useState(false);
   const [groupSubOpen, setGroupSubOpen] = useState(false);
@@ -106,13 +109,17 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
     showToast,
   } = useChartStore();
 
+  // Closing the menu folds its sub-menus. Kept apart from the listeners below, which re-run on every
+  // render of the chart (onClose is a new function each time) and would reset state over and over.
   useEffect(() => {
-    if (!menu) {
-      setTplSubOpen(false);
-      setGroupSubOpen(false);
-      setSavingTpl(false);
-      return;
-    }
+    if (menu) return;
+    setTplSubOpen(false);
+    setGroupSubOpen(false);
+    setSavingTpl(false);
+  }, [menu]);
+
+  useEffect(() => {
+    if (!menu) return;
     const onMouseDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
@@ -856,6 +863,8 @@ export const ChartOrderTicketModal: React.FC<ChartOrderTicketModalProps> = ({
   initialPrice,
   onClose,
 }) => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   const {
     symbol,
     symbolInfo,
@@ -1231,6 +1240,8 @@ interface ChartTableViewModalProps {
 }
 
 export const ChartTableViewModal: React.FC<ChartTableViewModalProps> = ({ open, onClose }) => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   const { symbol, timeframe, symbolInfo, candles } = useChartStore();
   const digits = symbolInfo.digits ?? 2;
 
