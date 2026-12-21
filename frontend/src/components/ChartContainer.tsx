@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { init, dispose, Chart, ActionType, OverlayEvent } from 'klinecharts';
+import { init, dispose, Chart, ActionType, OverlayEvent, registerYAxis } from 'klinecharts';
 import { Scissors, Loader2, Settings, X, Crosshair, GripHorizontal, ChevronsRight } from './icons';
 import { api } from '../services/api';
 import { tokenHex } from '../services/theme';
@@ -26,8 +26,16 @@ import { axisAt } from '../utils/chartAxes';
 import { CUSTOM_SERIES, REBUILT_TYPES, klineTypeFor, liveHeikinAshi, toDisplayCandles } from '../utils/chartTypes';
 import { COMPARE_INDICATORS, SERIES_INDICATOR, registerSeriesIndicators, seriesStyle } from '../utils/chartSeries';
 import { COMPARE_COLORS } from '../utils/compare';
+import { indexedLabel, indexedText, zoomRange } from '../utils/priceScale';
 
 registerSeriesIndicators();
+
+// The "indexed to 100" scale: a percent scale whose labels read 100 + the change
+const INDEXED_AXIS = 'indexed100';
+registerYAxis({
+  name: INDEXED_AXIS,
+  createTicks: ({ defaultTicks }) => defaultTicks.map((tick) => ({ ...tick, text: indexedText(tick.value) })),
+});
 import type { CopiedClipboardState, PaneId } from '../types/chart';
 import {
   Candle,
@@ -262,6 +270,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   const scissorHoverRef = useRef<{ x: number; dataIndex: number } | null>(null);
   const inProgressOverlayIdRef = useRef<string | null>(null);
   const syncYAxisRef = useRef<() => void>(() => {});
+  /** What the chart's own handlers need to know about the price scale (they outlive a render) */
+  const scaleRef = useRef({ indexed: false, lock: false, log: false });
   const pointerInsideRef = useRef(false);
   /** Shift picked the measure tool, so letting go of Shift without a click puts the pointer back */
   const quickMeasureRef = useRef(false);
@@ -438,6 +448,12 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   const scale = paneScale[paneId] ?? DEFAULT_PANE_SCALE;
   const compareList = compareByPane[paneId] ?? NO_SYMBOLS;
   const comparing = compareList.length > 0;
+  scaleRef.current = {
+    indexed: scale.mode === 'indexed',
+    // Percent scales (and compared symbols) shift as the chart scrolls, so a locked ratio only makes sense on the others
+    lock: Boolean(scale.lock) && !comparing && (scale.mode === 'normal' || scale.mode === 'log'),
+    log: scale.mode === 'log',
+  };
 
   // Feeds the forming candle to the chart in the shape the chart type needs
   feedLiveRef.current = (candle: Candle) => {
@@ -1291,7 +1307,26 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       publishView();
       rebaseCompareRef.current();
     });
-    chart.subscribeAction(ActionType.OnZoom, () => {
+    // Lock price to bar ratio: the price axis zooms with the time axis, around its middle
+    const keepPriceToBarRatio = (factor: number) => {
+      if (!scaleRef.current.lock) return;
+      const axis = (chart as any)._candlePane?.getAxisComponent?.();
+      const next = axis && zoomRange(axis.getRange(), factor, scaleRef.current.log);
+      if (!next) return;
+      axis.setRange(next);
+      (chart as any).adjustPaneViewport?.(false, true, true, true);
+    };
+    // On the indexed scale the crosshair label reads 102.45 where the library says 2.45%
+    const crosshairLabel = (chart as any)._candlePane?.getYAxisWidget?.()?._crosshairHorizontalLabelView;
+    if (typeof crosshairLabel?.getText === 'function') {
+      const libraryText = crosshairLabel.getText.bind(crosshairLabel);
+      crosshairLabel.getText = (...args: unknown[]) => {
+        const text = libraryText(...args);
+        return scaleRef.current.indexed ? indexedLabel(text) : text;
+      };
+    }
+    chart.subscribeAction(ActionType.OnZoom, (data: any) => {
+      keepPriceToBarRatio(data?.scale);
       checkNearLeftEdge();
       syncYAxisRef.current();
       publishView();
@@ -1363,6 +1398,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           yAxisComp?.setAutoCalcTickFlag?.(true);
           (chart as any).adjustPaneViewport?.(false, true, true, true);
           useChartStore.getState().setAutoScale(true);
+          useChartStore.getState().setPaneScale(paneId, { lock: false });
         } catch {}
         chart.setBarSpace(8);
         chart.scrollToRealTime();
@@ -1374,6 +1410,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           yAxisComp.setAutoCalcTickFlag(auto);
           (chart as any).adjustPaneViewport?.(false, true, true, true);
           useChartStore.getState().setAutoScale(auto);
+          // Fitting the data to the screen and keeping the price to bar ratio exclude each other
+          if (auto) useChartStore.getState().setPaneScale(paneId, { lock: false });
           syncYAxisRef.current();
         } catch {}
       },
@@ -2093,7 +2131,11 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         tickLine: { show: true, size: 1, length: 3, color: tokenHex('line') },
       },
       yAxis: {
-        type: (scale.mode === 'log' ? 'log' : scale.mode === 'percent' || comparing ? 'percentage' : 'normal') as any,
+        type: (scale.mode === 'log'
+          ? 'log'
+          : scale.mode === 'percent' || scale.mode === 'indexed' || comparing
+          ? 'percentage'
+          : 'normal') as any,
         reverse: scale.invert,
         axisLine: { show: true, color: tokenHex('line'), size: 1 },
         tickText: {
@@ -2174,6 +2216,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         },
       },
     } as any);
+    // The indexed scale writes its own tick labels; the others use the library's
+    chart.setPaneOptions({ id: 'candle_pane', axisOptions: { name: scale.mode === 'indexed' ? INDEXED_AXIS : 'default' } });
 
     if (freeMoveSnap?.isFreeMove) {
       restoreYAxisFreeMoveSnapshot(chart, freeMoveSnap);

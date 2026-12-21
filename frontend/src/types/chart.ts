@@ -141,13 +141,14 @@ export type CopiedClipboardState =
   | { type: 'overlay'; item: DrawingItem }
   | null;
 
-/** How a pane's price axis is drawn. `invert` turns it upside down. */
-export type ScaleMode = 'normal' | 'log' | 'percent';
+/** How a pane's price axis is drawn. `invert` turns it upside down; `lock` keeps the price to bar ratio when the time axis is zoomed. */
+export type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
 export interface PaneScale {
   mode: ScaleMode;
   invert: boolean;
+  lock?: boolean;
 }
-export const DEFAULT_PANE_SCALE: PaneScale = { mode: 'normal', invert: false };
+export const DEFAULT_PANE_SCALE: PaneScale = { mode: 'normal', invert: false, lock: false };
 
 export type MagnetMode = 'normal' | 'weak_magnet' | 'strong_magnet';
 
