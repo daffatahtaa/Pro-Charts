@@ -7,7 +7,6 @@ import { COLORS } from '../utils/palette';
 import { candleBarStyle, displayDigits } from '../utils/chartStyles';
 import { hasPineForceOverlay } from '../services/pineEngine';
 import { marketWs } from '../services/ws';
-import { playAlertSound } from '../services/sound';
 import {
   getHoveredOverlayId,
   setHoveredOverlayId,
@@ -200,7 +199,6 @@ export const ChartContainer: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<Chart | null>(null);
   const isFetchingMoreRef = useRef(false);
-  const prevTickBidRef = useRef<number | null>(null);
   const mountedIndicatorsRef = useRef<
     Map<
       string,
@@ -354,7 +352,6 @@ export const ChartContainer: React.FC = () => {
     paperAccount,
     positions,
     orders,
-    alerts,
     setCandles,
     prependCandles,
     setLoadingCandles,
@@ -370,7 +367,6 @@ export const ChartContainer: React.FC = () => {
     setDrawingsList,
     setChartSettingsModalOpen,
     pushUndoSnapshot,
-    markAlertTriggered,
     showToast,
     cutReplayAtIndex,
     refreshTradeState,
@@ -2000,7 +1996,6 @@ export const ChartContainer: React.FC = () => {
     // During active Bar Replay, timeframe switches are handled lookahead-free by reloadReplayForTimeframe
     if (useChartStore.getState().replay.isActive) return;
     let cancelled = false;
-    prevTickBidRef.current = null;
 
     setLoadingCandles(true);
     api
@@ -2095,43 +2090,12 @@ export const ChartContainer: React.FC = () => {
     };
   }, [symbol, buildOverlayEvents, setDrawingsList, setSelectedOverlay]);
 
-  // 5. WebSocket tick, trade state & real-time Price Alerts checker
+  // 5. WebSocket tick and trade state (price alerts are checked in services/alertWatcher.ts)
   useEffect(() => {
     const offStatus = marketWs.onStatus((connected) => setWsConnected(connected));
     const offTrade = marketWs.onTradeState((payload) => setTradeState(payload));
     const offTick = marketWs.onTick((tick) => {
       const state = useChartStore.getState();
-
-      // Check Price Alerts on live tick
-      if (tick.symbol === state.symbol && typeof tick.bid === 'number') {
-        const prevBid = prevTickBidRef.current;
-        const curBid = tick.bid;
-        prevTickBidRef.current = curBid;
-
-        if (prevBid !== null && !state.replay.isActive) {
-          for (const alert of state.alerts) {
-            if (!alert.active || alert.triggered || alert.symbol !== tick.symbol) continue;
-            const crossedUp = prevBid < alert.price && curBid >= alert.price;
-            const crossedDown = prevBid > alert.price && curBid <= alert.price;
-            const hit =
-              (alert.condition === 'CROSSING' && (crossedUp || crossedDown)) ||
-              (alert.condition === 'CROSSING_UP' && crossedUp) ||
-              (alert.condition === 'CROSSING_DOWN' && crossedDown);
-
-            if (hit) {
-              const { alertSoundEnabled, alertVolume, alertToastEnabled } = state.chartSettings;
-              if (alertSoundEnabled && alert.sound_enabled !== false) playAlertSound(alertVolume);
-              markAlertTriggered(alert.id);
-              if (alertToastEnabled) {
-                showToast(
-                  'info',
-                  `🔔 ALERT ${alert.symbol} @ ${alert.price}${alert.note ? ` — ${alert.note}` : ''}`
-                );
-              }
-            }
-          }
-        }
-      }
 
       if (state.replay.isActive) return;
       if (tick.symbol !== state.symbol || tick.tf !== state.timeframe) return;
@@ -2169,7 +2133,7 @@ export const ChartContainer: React.FC = () => {
       offTrade();
       offTick();
     };
-  }, [markAlertTriggered, setLiveTick, setTradeState, setWsConnected, showToast]);
+  }, [setLiveTick, setTradeState, setWsConnected]);
 
   // 6. Visualize Bid/Ask Lines on Canvas (Positions, Pending Orders & Draggable Price Alerts are rendered by InteractiveTradeLayer)
   useEffect(() => {
@@ -2589,30 +2553,9 @@ export const ChartContainer: React.FC = () => {
         return st.candles.length > 0 ? st.candles[st.candles.length - 1].close : 0;
       };
 
-      // Ctrl + Z (Undo), Ctrl + Y / Ctrl + Shift + Z (Redo), Ctrl + C / V / G
+      // Ctrl + C / V / G (undo and redo are handled once, in App.tsx)
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !isInputFocused) {
         const key = e.key.toLowerCase();
-        const stForShortcut = useChartStore.getState();
-        const anyModalOpen =
-          Boolean(stForShortcut.drawingSettingsOverlayId) ||
-          stForShortcut.symbolModalOpen ||
-          stForShortcut.indicatorsModalOpen ||
-          stForShortcut.chartSettingsModalOpen ||
-          stForShortcut.accountModalOpen ||
-          stForShortcut.backtestModalOpen ||
-          stForShortcut.analyticsHubOpen ||
-          orderDialogPrice !== null ||
-          tableViewOpen;
-        if (!anyModalOpen && key === 'z' && !e.shiftKey) {
-          e.preventDefault();
-          stForShortcut.undoDrawing();
-          return;
-        }
-        if (!anyModalOpen && ((key === 'y' && !e.shiftKey) || (key === 'z' && e.shiftKey))) {
-          e.preventDefault();
-          stForShortcut.redoDrawing();
-          return;
-        }
         if (key === 'g') {
           const st = useChartStore.getState();
           if (e.shiftKey) {

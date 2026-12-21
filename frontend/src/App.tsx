@@ -38,6 +38,7 @@ import { QuickIntervalModal } from './components/QuickIntervalModal';
 import { DrawingSettingsModal } from './components/DrawingSettingsModal';
 import { FloatingFavoritesBar } from './components/FloatingFavoritesBar';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
+import { startAlertWatcher } from './services/alertWatcher';
 
 export function App() {
   const {
@@ -178,6 +179,9 @@ export function App() {
     };
   }, [symbol, setAlerts]);
 
+  // Price alerts are checked for every symbol, not just the one on the chart
+  useEffect(() => startAlertWatcher(), []);
+
   // Global shortcuts: Ctrl+K, Ctrl+Z/Y, Snapshot (Ctrl+Alt+S, Ctrl+Shift+S, Alt+S), Fullscreen (Shift+F, Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -190,6 +194,10 @@ export function App() {
           target.isContentEditable);
 
       const key = e.key.toLowerCase();
+      // Undo and redo belong to the chart, so they wait while a dialog is open
+      const modalOpen =
+        !!document.querySelector('dialog[open]') ||
+        !!useChartStore.getState().drawingSettingsOverlayId;
 
       if ((e.ctrlKey || e.metaKey) && key === 'k') {
         e.preventDefault();
@@ -220,11 +228,12 @@ export function App() {
       } else if (!isInput && e.key === 'Escape' && useChartStore.getState().isChartFullscreen) {
         e.preventDefault();
         setChartFullscreen(false);
-      } else if (!isInput && (e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
+      } else if (!isInput && !modalOpen && (e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
         e.preventDefault();
         useChartStore.getState().undoDrawing();
       } else if (
         !isInput &&
+        !modalOpen &&
         (e.ctrlKey || e.metaKey) &&
         (key === 'y' || (e.shiftKey && key === 'z'))
       ) {
