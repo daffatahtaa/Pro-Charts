@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { api } from '../services/api';
 import { pushRecent, toggleIn } from '../utils/lists';
 import { MAX_COMPARE } from '../utils/compare';
+import { type AlertLine, followDrawing, lineFromDrawing, linePriceAt } from '../utils/lineAlerts';
+import { parseHistory, pushHistory } from '../utils/alerts';
 import { allPanesOn, defaultPanes, paneIdsFor } from '../utils/layouts';
 import { describeOrder, type ConfirmRequest } from '../utils/orderSummary';
 import { addToSection, nextFlag } from '../utils/watchlist';
@@ -48,6 +50,8 @@ import {
   DEFAULT_PANE_SCALE,
   PaneScale,
   CopiedClipboardState,
+  AlertHistoryEntry,
+  AlertCondition,
 } from '../types/chart';
 import {
   cleanName,
@@ -230,6 +234,22 @@ const DEFAULT_FAV_TOOLS = [
   'rulerMeasure',
 ];
 
+function readLS(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function saveLS(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // storage full or blocked: the value just is not kept
+  }
+}
+
 function loadLS<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -355,6 +375,10 @@ interface ChartStore {
 
   // Alerts state
   alerts: PriceAlertItem[];
+  /** The drawing each line alert follows, by alert id */
+  alertLines: Record<string, AlertLine>;
+  /** Alerts that fired, newest first */
+  alertHistory: AlertHistoryEntry[];
   triggeredAlertNotice: { alert: PriceAlertItem; triggeredAt: number } | null;
 
   // Economic Calendar & Pair-Correlated News (Issue #17)
@@ -493,7 +517,10 @@ interface ChartStore {
     condition?: 'CROSSING' | 'CROSSING_UP' | 'CROSSING_DOWN'
   ) => Promise<void>;
   removeAlert: (id: string) => Promise<void>;
-  markAlertTriggered: (id: string) => Promise<void>;
+  markAlertTriggered: (id: string, level?: number) => Promise<void>;
+  addLineAlert: (drawing: DrawingItem, condition: AlertCondition) => Promise<void>;
+  followAlertDrawing: (drawing: DrawingItem) => void;
+  clearAlertHistory: () => void;
   rearmAlert: (id: string) => Promise<void>;
   dismissTriggeredAlert: () => void;
 
@@ -726,6 +753,8 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   })(),
 
   alerts: [],
+  alertLines: loadLS('tv_alert_lines', {}),
+  alertHistory: parseHistory(readLS('tv_alert_history')),
   triggeredAlertNotice: null,
   chartNewsEvents: [],
   chartNewsCurrencies: ['USD'],
@@ -1854,11 +1883,55 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   removeAlert: async (id) => {
     try {
       await api.deleteAlert(id);
-      set((state) => ({ alerts: state.alerts.filter((a) => a.id !== id) }));
+      set((state) => {
+        const { [id]: _gone, ...alertLines } = state.alertLines;
+        saveLS('tv_alert_lines', alertLines);
+        return { alerts: state.alerts.filter((a) => a.id !== id), alertLines };
+      });
     } catch {}
   },
 
-  markAlertTriggered: async (id) => {
+  addLineAlert: async (drawing, condition) => {
+    const line = lineFromDrawing(drawing);
+    const price = line ? linePriceAt(line, Date.now()) : null;
+    if (!line || price === null) {
+      get().showToast('error', 'This drawing cannot carry an alert');
+      return;
+    }
+    const digits =
+      drawing.symbol === get().symbol
+        ? get().symbolInfo.digits
+        : get().watchlistTicks[drawing.symbol]?.digits;
+    const alert: PriceAlertItem = {
+      id: `alert_${Date.now()}`,
+      symbol: drawing.symbol,
+      price: Number(price.toFixed(digits ?? 5)),
+      condition,
+      note: `${line.label} alert`,
+      active: true,
+      triggered: false,
+    };
+    await get().addAlert(alert);
+    if (!get().alerts.some((a) => a.id === alert.id)) return;
+    const alertLines = { ...get().alertLines, [alert.id]: line };
+    saveLS('tv_alert_lines', alertLines);
+    set({ alertLines });
+  },
+
+  /** A drawing moved: the alerts that follow it follow it there. */
+  followAlertDrawing: (drawing) => {
+    const alertLines = followDrawing(get().alertLines, drawing);
+    if (!alertLines) return;
+    saveLS('tv_alert_lines', alertLines);
+    set({ alertLines });
+  },
+
+  clearAlertHistory: () => {
+    saveLS('tv_alert_history', []);
+    set({ alertHistory: [] });
+  },
+
+  markAlertTriggered: async (id, level) => {
     const existing = get().alerts.find((a) => a.id === id);
     if (!existing || !existing.active) return;
     const nextCount = (existing.trigger_count ?? 0) + 1;
@@ -1866,13 +1939,28 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     const exhausted = limit > 0 && nextCount >= limit;
     const updated: PriceAlertItem = {
       ...existing,
+      // A line alert fires at the level the line was at then
+      price: level ?? existing.price,
       trigger_count: nextCount,
       triggered: exhausted,
       active: !exhausted,
     };
+    const entry: AlertHistoryEntry = {
+      id: `${id}_${Date.now()}`,
+      alertId: id,
+      symbol: existing.symbol,
+      condition: existing.condition,
+      price: level ?? existing.price,
+      at: Date.now(),
+      note: existing.note,
+      line: get().alertLines[id]?.label,
+    };
+    const alertHistory = pushHistory(get().alertHistory, entry);
+    saveLS('tv_alert_history', alertHistory);
     set((state) => ({
       alerts: state.alerts.map((a) => (a.id === id ? updated : a)),
       triggeredAlertNotice: { alert: updated, triggeredAt: Date.now() },
+      alertHistory,
     }));
     api.saveAlert(updated).catch(() => {});
   },

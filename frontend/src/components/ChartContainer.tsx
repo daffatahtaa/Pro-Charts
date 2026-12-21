@@ -673,6 +673,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       }
       lastKnownPointsRef.current[nextItem.id] = (nextItem.points || []).map((p) => ({ ...p }));
       state.setDrawingsList(nextList);
+      // A line alert on this drawing follows it to its new place
+      state.followAlertDrawing(nextItem);
       api.saveDrawing(nextItem).catch(() => {});
     },
     [serializeOverlay]

@@ -348,6 +348,19 @@ export interface PriceAlertItem {
   created_at?: number;
 }
 
+/** One line of the alert history: an alert that fired. `price` is the level it was watching then. */
+export interface AlertHistoryEntry {
+  id: string;
+  alertId: string;
+  symbol: string;
+  condition: AlertCondition;
+  price: number;
+  at: number;
+  note: string;
+  /** What the alert followed, for one on a drawing: "Trend line" */
+  line?: string;
+}
+
 export interface Candle {
   timestamp: number; // Unix epoch milliseconds
   open: number;

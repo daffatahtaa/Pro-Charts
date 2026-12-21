@@ -114,6 +114,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
     positions,
     orders,
     alerts,
+    alertLines,
     paperAccount,
     addAlert,
     updateAlertPrice,
@@ -1227,7 +1228,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
       {/* Draggable Price Alert Lines (Active + Triggered so alerts never vanish silently) */}
       {!replay.isActive &&
         alerts
-          .filter((a) => a.symbol === symbol && (a.active || a.triggered))
+          .filter((a) => a.symbol === symbol && (a.active || a.triggered) && !alertLines[a.id])
           .map((alert) => {
             const isDraggingAlert = alertDrag?.alert.id === alert.id;
             const effPrice = isDraggingAlert ? alertDrag.curPrice : alert.price;
@@ -1326,7 +1327,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
             );
           }) ||
           alerts
-            .filter((a) => a.symbol === symbol && (a.active || a.triggered))
+            .filter((a) => a.symbol === symbol && (a.active || a.triggered) && !alertLines[a.id])
             .some((a) => {
               const ay = priceToY(a.price);
               return ay !== null && Math.abs(hoverCursor.y - ay) < 14;

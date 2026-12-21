@@ -30,6 +30,9 @@ import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
 import { AlertCondition, DrawingItem } from '../types/chart';
 import { SymbolDetail } from './SymbolDetail';
+import { AlertHistoryList } from './AlertHistoryList';
+import { CONDITION_LABEL } from '../utils/alerts';
+import { linePriceAt } from '../utils/lineAlerts';
 import { FLAG_COLORS, Quote, SECTION_PREFIX, SortKey, changeOf, classOfSection, sortRun } from '../utils/watchlist';
 
 const GRID = 'grid grid-cols-[82px_1fr_62px_52px] items-center gap-x-1 px-2';
@@ -72,6 +75,8 @@ export const RightWatchlist: React.FC = () => {
     setSelectedOverlayIds,
     toggleSelectedOverlayId,
     alerts,
+    alertLines,
+    alertHistory,
     addAlert,
     rearmAlert,
     removeAlert,
@@ -79,6 +84,7 @@ export const RightWatchlist: React.FC = () => {
   } = useChartStore();
 
   const [alertPrice, setAlertPrice] = useState('');
+  const [alertView, setAlertView] = useState<'active' | 'history'>('active');
   const [unavailable, setUnavailable] = useState<Set<string>>(new Set());
   const [alertCond, setAlertCond] = useState<AlertCondition>('CROSSING');
   const [alertNote, setAlertNote] = useState('');
@@ -1001,6 +1007,30 @@ export const RightWatchlist: React.FC = () => {
       {/* TAB 3: PRICE ALERTS */}
       {rightSidebarTab === 'alerts' && (
         <div className="flex-1 flex flex-col overflow-hidden">
+          <div role="tablist" aria-label="Alert views" className="flex border-b border-line text-[11.5px]">
+            {(
+              [
+                ['active', 'Alerts'],
+                ['history', `History (${alertHistory.length})`],
+              ] as const
+            ).map(([view, label]) => (
+              <button
+                key={view}
+                role="tab"
+                aria-selected={alertView === view}
+                onClick={() => setAlertView(view)}
+                className={`flex-1 py-1.5 cursor-pointer ${
+                  alertView === view ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-fg'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {alertView === 'history' ? (
+            <AlertHistoryList />
+          ) : (
+            <>
           <form
             onSubmit={handleCreateAlert}
             className="p-3 border-b border-line space-y-2 bg-panel/40"
@@ -1085,6 +1115,8 @@ export const RightWatchlist: React.FC = () => {
                 const limit = a.repeat_limit ?? 1;
                 const count = a.trigger_count ?? 0;
                 const isInactive = !a.active;
+                const line = alertLines[a.id];
+                const level = (line && linePriceAt(line, Date.now())) ?? a.price;
                 return (
                   <div
                     key={a.id}
@@ -1101,7 +1133,7 @@ export const RightWatchlist: React.FC = () => {
                           {a.symbol}
                         </span>
                         <span className="font-mono-num text-[11.5px] text-warn">
-                          @ {a.price}
+                          @ {Number(level.toFixed(5))}
                         </span>
                         <span
                           className={`px-1 py-0.5 rounded text-[9.5px] font-semibold ${
@@ -1123,7 +1155,9 @@ export const RightWatchlist: React.FC = () => {
                         )}
                       </div>
                       <div className="text-[10.5px] text-muted truncate">
-                        {a.condition} {a.note ? `· ${a.note}` : ''}
+                        {CONDITION_LABEL[a.condition]}
+                        {line ? ` · ${line.label}` : ''}
+                        {a.note && !line ? ` · ${a.note}` : ''}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -1157,6 +1191,8 @@ export const RightWatchlist: React.FC = () => {
               })
             )}
           </div>
+            </>
+          )}
         </div>
       )}
 

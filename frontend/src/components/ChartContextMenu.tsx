@@ -26,7 +26,14 @@ import {
 import { useChartStore } from '../store/useChartStore';
 import { usePaneScope } from '../store/paneScope';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
-import { CopiedClipboardState, DrawingItem } from '../types/chart';
+import { AlertCondition, CopiedClipboardState, DrawingItem } from '../types/chart';
+import { canAlertOn } from '../utils/lineAlerts';
+
+const LINE_ALERT_CHOICES: Array<[AlertCondition, string, string]> = [
+  ['CROSSING_UP', 'Up', 'Alert when the price crosses the line going up'],
+  ['CROSSING', 'Either', 'Alert when the price crosses the line, either way'],
+  ['CROSSING_DOWN', 'Down', 'Alert when the price crosses the line going down'],
+];
 
 export interface ContextMenuState {
   x: number;
@@ -100,6 +107,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
     resetChartSettings,
     activeIndicators,
     addAlert,
+    addLineAlert,
     executeOrder,
     placePaperOrder,
     bridge,
@@ -270,6 +278,33 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
             <Settings className="w-4 h-4 text-soft shrink-0" />
             <span className="flex-1">Settings...</span>
           </button>
+        )}
+
+        {/* Alert on a line drawing */}
+        {!isMulti && canAlertOn(targetDrawing.name) && (
+          <div className="px-3 py-1.5">
+            <div className="flex items-center gap-2.5 mb-1">
+              <AlarmClockPlus className="w-4 h-4 text-soft shrink-0" />
+              <span className="flex-1">Alert on this line</span>
+            </div>
+            <div className="flex gap-1 pl-[26px]">
+              {LINE_ALERT_CHOICES.map(([condition, label, hint]) => (
+                <button
+                  key={condition}
+                  title={hint}
+                  onClick={async () => {
+                    onClose();
+                    await addLineAlert(targetDrawing, condition);
+                    if (!watchlistVisible) toggleWatchlist();
+                    setRightSidebarTab('alerts');
+                  }}
+                  className="flex-1 px-1.5 py-0.5 rounded border border-line text-[11px] hover:bg-line cursor-pointer"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
         {/* Copy / Clone */}
