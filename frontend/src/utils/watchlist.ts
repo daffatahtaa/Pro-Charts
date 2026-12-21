@@ -66,3 +66,57 @@ export function addToSection(items: string[], sym: string, sectionEntry: string 
   while (end < items.length && !items[end].startsWith(SECTION_PREFIX)) end++;
   return [...items.slice(0, end), sym, ...items.slice(end)];
 }
+
+/** The symbols on screen, top to bottom. A section folded away hides its symbols. */
+export function visibleSymbols(rows: Array<{ entry: string }>, collapsed: Record<string, boolean>): string[] {
+  const out: string[] = [];
+  let hidden = false;
+  for (const { entry } of rows) {
+    if (entry.startsWith(SECTION_PREFIX)) hidden = !!collapsed[entry];
+    else if (!hidden) out.push(entry);
+  }
+  return out;
+}
+
+/** The symbol one step up or down the list, or null at an end. From a symbol not on the list, down gives the first. */
+export function stepSymbol(visible: string[], current: string, step: 1 | -1): string | null {
+  if (visible.length === 0) return null;
+  const at = visible.indexOf(current);
+  if (at < 0) return step > 0 ? visible[0] : visible[visible.length - 1];
+  return visible[at + step] ?? null;
+}
+
+/**
+ * What is selected after a click. Plain: just that symbol. Toggle (Ctrl or Cmd): adds it or takes it off.
+ * Range (Shift): everything from the anchor to the clicked symbol, in the order on screen.
+ */
+export function nextSelection(
+  selected: string[],
+  visible: string[],
+  clicked: string,
+  anchor: string | null,
+  mode: 'plain' | 'toggle' | 'range'
+): string[] {
+  if (mode === 'toggle') {
+    return selected.includes(clicked) ? selected.filter((s) => s !== clicked) : [...selected, clicked];
+  }
+  if (mode === 'range' && anchor) {
+    const a = visible.indexOf(anchor);
+    const b = visible.indexOf(clicked);
+    if (a >= 0 && b >= 0) return visible.slice(Math.min(a, b), Math.max(a, b) + 1);
+  }
+  return [clicked];
+}
+
+/** `symbols` taken out and put at the end of a section, or at the end of the list for null. */
+export function moveToSection(items: string[], symbols: string[], sectionEntry: string | null): string[] {
+  let next = items.filter((s) => !symbols.includes(s));
+  for (const sym of symbols) next = addToSection(next, sym, sectionEntry);
+  return next;
+}
+
+/** Which way a price moved, for the green or red flash. */
+export function flashDirection(prev: number | undefined, next: number | undefined): 'up' | 'down' | null {
+  if (prev === undefined || next === undefined || prev === next) return null;
+  return next > prev ? 'up' : 'down';
+}

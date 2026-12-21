@@ -33,7 +33,20 @@ import { SymbolDetail } from './SymbolDetail';
 import { AlertHistoryList } from './AlertHistoryList';
 import { CONDITION_LABEL } from '../utils/alerts';
 import { linePriceAt } from '../utils/lineAlerts';
-import { FLAG_COLORS, Quote, SECTION_PREFIX, SortKey, changeOf, classOfSection, sortRun } from '../utils/watchlist';
+import {
+  FLAG_COLORS,
+  Quote,
+  SECTION_PREFIX,
+  SortKey,
+  changeOf,
+  classOfSection,
+  nextSelection,
+  sortRun,
+  stepSymbol,
+  visibleSymbols,
+} from '../utils/watchlist';
+import { FlashPrice } from './FlashPrice';
+import { WatchlistRowMenu, type RowMenuState } from './WatchlistRowMenu';
 
 const GRID = 'grid grid-cols-[82px_1fr_62px_52px] items-center gap-x-1 px-2';
 const COLUMNS: [SortKey, string][] = [
@@ -101,6 +114,9 @@ export const RightWatchlist: React.FC = () => {
   const [sort, setSort] = useState<{ key: SortKey | null; dir: 1 | -1 }>({ key: null, dir: -1 });
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
   const suppressClickRef = useRef(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const anchorRef = useRef<string | null>(null);
+  const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
 
   useEffect(() => {
     if (liveTick && !alertPrice) {
@@ -226,7 +242,49 @@ export const RightWatchlist: React.FC = () => {
     return out;
   }, [watchlistSymbols, watchlistTicks, unavailable, sort]);
 
+  const visible = useMemo(() => visibleSymbols(rows, collapsedSections), [rows, collapsedSections]);
+
   if (!watchlistVisible) return null;
+
+  // Click selects: Ctrl or Cmd adds one, Shift takes a run, a plain click opens the symbol
+  const handleRowClick = (e: React.MouseEvent, sym: string) => {
+    if (suppressClickRef.current) return;
+    const mode = e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'plain';
+    const anchor = anchorRef.current;
+    setSelected((cur) => (mode === 'plain' ? [] : nextSelection(cur, visible, sym, anchor, mode)));
+    if (mode !== 'range') anchorRef.current = sym;
+    if (mode === 'plain') setSymbol(sym);
+  };
+
+  const handleRowContextMenu = (e: React.MouseEvent, sym: string) => {
+    e.preventDefault();
+    if (!selected.includes(sym)) setSelected([]);
+    setRowMenu({ x: e.clientX, y: e.clientY, symbols: selected.includes(sym) ? selected : [sym] });
+  };
+
+  const removeSymbols = (symbols: string[]) => {
+    symbols.forEach((s) => useChartStore.getState().removeWatchlistSymbol(s));
+    setSelected([]);
+  };
+
+  const handleListKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = stepSymbol(visible, symbol, e.key === 'ArrowDown' ? 1 : -1);
+      if (next) {
+        setSymbol(next);
+        setSelected([]);
+        anchorRef.current = next;
+      }
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      // Not the chart's Delete: with the list in focus, a key here is for the list
+      e.preventDefault();
+      e.stopPropagation();
+      removeSymbols(selected);
+    } else if (e.key === 'Escape') {
+      setSelected([]);
+    }
+  };
 
   const handleCreateAlert = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -296,7 +354,13 @@ export const RightWatchlist: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-line/30">
+          <div
+            tabIndex={0}
+            role="group"
+            aria-label="Watchlist symbols"
+            onKeyDown={handleListKeyDown}
+            className="flex-1 overflow-y-auto divide-y divide-line/30 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/50"
+          >
             {(() => {
               let activeSectionKey = '';
               return rows.map(({ entry, idx }) => {
@@ -423,11 +487,12 @@ export const RightWatchlist: React.FC = () => {
                       rowRefs.current[idx] = el;
                     }}
                     onMouseDown={(e) => handleRowDragStart(e, idx)}
-                    onClick={() => {
-                      if (suppressClickRef.current) return;
-                      setSymbol(sym);
-                    }}
+                    onClick={(e) => handleRowClick(e, sym)}
+                    onContextMenu={(e) => handleRowContextMenu(e, sym)}
+                    aria-selected={selected.includes(sym)}
                     className={`group ${GRID} py-2 transition-colors select-none ${
+                      selected.includes(sym) ? 'bg-accent/10 ring-1 ring-inset ring-accent/60 ' : ''
+                    }${
                       draggingIdx === idx
                         ? 'bg-accent/25 ring-1 ring-accent cursor-grabbing'
                         : isSelected
@@ -451,9 +516,11 @@ export const RightWatchlist: React.FC = () => {
                         />
                       )}
                     </div>
-                    <span className="text-right font-mono-num text-[11.5px] text-fg">
-                      {tick ? tick.bid.toFixed(digits) : '—'}
-                    </span>
+                    <FlashPrice
+                      value={tick?.bid}
+                      text={tick ? tick.bid.toFixed(digits) : '—'}
+                      className="text-right font-mono-num text-[11.5px] text-fg"
+                    />
                     <span className={`text-right font-mono-num text-[11px] ${tone}`}>
                       {tick ? `${chg >= 0 ? '+' : ''}${chg.toFixed(digits)}` : '—'}
                     </span>
@@ -488,6 +555,25 @@ export const RightWatchlist: React.FC = () => {
             })()}
           </div>
           <SymbolDetail />
+          {rowMenu && (
+            <WatchlistRowMenu
+              menu={rowMenu}
+              sections={watchlistSymbols
+                .filter((e) => e.startsWith(SECTION_PREFIX))
+                .map((e) => ({ entry: e, label: e.slice(SECTION_PREFIX.length) }))}
+              onClose={() => setRowMenu(null)}
+              onAlert={(sym) => {
+                setSymbol(sym);
+                setRightSidebarTab('alerts');
+              }}
+              onFlag={(syms) => syms.forEach((s) => cycleWatchlistFlag(s))}
+              onMove={(syms, section) => {
+                useChartStore.getState().moveWatchlistSymbols(syms, section);
+                setSelected([]);
+              }}
+              onRemove={removeSymbols}
+            />
+          )}
         </>
       )}
 

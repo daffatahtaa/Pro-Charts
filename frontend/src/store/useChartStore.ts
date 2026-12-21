@@ -6,7 +6,7 @@ import { type AlertLine, followDrawing, lineFromDrawing, linePriceAt } from '../
 import { parseHistory, pushHistory } from '../utils/alerts';
 import { allPanesOn, defaultPanes, paneIdsFor } from '../utils/layouts';
 import { describeOrder, type ConfirmRequest } from '../utils/orderSummary';
-import { addToSection, nextFlag } from '../utils/watchlist';
+import { addToSection, moveToSection, nextFlag } from '../utils/watchlist';
 import {
   simulatePaperBarTick,
   sliceCandlesAtReplayTime,
@@ -482,6 +482,7 @@ interface ChartStore {
   reorderWatchlistItems: (fromIndex: number, toIndex: number) => void;
   toggleSectionCollapsed: (sectionKey: string) => void;
   removeWatchlistSymbol: (symbol: string) => void;
+  moveWatchlistSymbols: (symbols: string[], sectionEntry: string) => void;
   setWatchlistTicks: (ticks: TickSnapshot[]) => void;
   setSymbolModalOpen: (open: boolean) => void;
   setQuickSearchOpen: (open: boolean) => void;
@@ -1562,6 +1563,15 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     set((state) => {
       if (state.watchlistSymbols.includes(sym)) return state;
       const next = addToSection(state.watchlistSymbols, sym, state.watchlistAddTarget);
+      try {
+        localStorage.setItem(LS_WATCHLIST_KEY, JSON.stringify(next));
+      } catch {}
+      return { watchlistSymbols: next };
+    }),
+
+  moveWatchlistSymbols: (symbols, sectionEntry) =>
+    set((state) => {
+      const next = moveToSection(state.watchlistSymbols, symbols, sectionEntry);
       try {
         localStorage.setItem(LS_WATCHLIST_KEY, JSON.stringify(next));
       } catch {}
