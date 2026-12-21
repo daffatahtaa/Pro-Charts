@@ -7,6 +7,7 @@ import { parseHistory, pushHistory } from '../utils/alerts';
 import { allPanesOn, defaultPanes, paneIdsFor } from '../utils/layouts';
 import { describeOrder, type ConfirmRequest } from '../utils/orderSummary';
 import { addToSection, moveToSection, nextFlag } from '../utils/watchlist';
+import { startFromTab, withActiveSnapshot } from '../utils/workspaceTabs';
 import {
   simulatePaperBarTick,
   sliceCandlesAtReplayTime,
@@ -223,6 +224,8 @@ const INITIAL_TABS_STATE = loadInitialTabs();
 const INITIAL_ACTIVE_TAB =
   INITIAL_TABS_STATE.tabs.find((t) => t.id === INITIAL_TABS_STATE.activeTabId) ||
   INITIAL_TABS_STATE.tabs[0];
+// A reload opens on the active tab's symbol, interval and chart type
+const START = startFromTab(INITIAL_ACTIVE_TAB);
 
 const DEFAULT_FAV_TOOLS = [
   'segment',
@@ -663,23 +666,21 @@ function loadInitialWatchlist(): string[] {
 }
 
 export const useChartStore = create<ChartStore>((set, get) => ({
-  symbol: 'XAUUSD',
+  symbol: START.symbol,
   symbolReloadNonce: 0,
-  symbolInfo: {
-    symbol: 'XAUUSD',
-    description: 'Gold vs US Dollar',
-    digits: 2,
-    point: 0.01,
-    category: 'Metals',
-  },
-  timeframe: '15m',
+  // The name, digits and class of another start symbol arrive with its first candles
+  symbolInfo:
+    START.symbol === 'XAUUSD'
+      ? { symbol: 'XAUUSD', description: 'Gold vs US Dollar', digits: 2, point: 0.01, category: 'Metals' }
+      : { symbol: START.symbol, description: START.symbol, digits: 2, point: 0.01, category: 'Other' },
+  timeframe: START.timeframe,
   pinnedTimeframes: sortTimeframesAsc(loadLSArray(LS_PINNED_TFS_KEY, DEFAULT_PINNED_TIMEFRAMES)),
   customTimeframes: sortTimeframesAsc(loadLSArray(LS_CUSTOM_TFS_KEY, ['3m', '45m', '2h', '2D'])),
   symbolSearchInitialQuery: '',
   symbolSearchInitialCategory: '',
   watchlistAddTarget: null,
   watchlistFlags: loadWatchlistFlags(),
-  chartType: 'candle_solid',
+  chartType: START.chartType,
 
   candles: [],
   isLoadingCandles: false,
@@ -2988,3 +2989,27 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       };
     }),
 }));
+
+// Keep what a reload needs current: the active tab's symbol, interval, chart type, layout and panes
+let saveTabsTimer: ReturnType<typeof setTimeout> | undefined;
+useChartStore.subscribe((s, p) => {
+  if (
+    s.symbol === p.symbol &&
+    s.timeframe === p.timeframe &&
+    s.chartType === p.chartType &&
+    s.layoutMode === p.layoutMode &&
+    s.activePaneId === p.activePaneId &&
+    s.secondaryPanes === p.secondaryPanes &&
+    s.activeTabId === p.activeTabId
+  ) {
+    return;
+  }
+  clearTimeout(saveTabsTimer);
+  saveTabsTimer = setTimeout(() => {
+    const st = useChartStore.getState();
+    saveWorkspaceTabs(withActiveSnapshot(st.workspaceTabs, st.activeTabId, st), st.activeTabId);
+    try {
+      localStorage.setItem('tv_secondary_panes', JSON.stringify(st.secondaryPanes));
+    } catch {}
+  }, 300);
+});
