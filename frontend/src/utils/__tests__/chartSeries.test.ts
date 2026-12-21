@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChartType } from '../../types/chart';
-import { drawSeries, type SeriesDrawArgs, type SeriesStyle } from '../chartSeries';
+import { compareIndicator, drawSeries, type SeriesDrawArgs, type SeriesStyle } from '../chartSeries';
 
 vi.mock('klinecharts', () => ({ registerIndicator: vi.fn() }));
 
@@ -69,5 +69,21 @@ describe('drawSeries', () => {
     const { calls, result } = run('candle_solid');
     expect(result).toBe(true);
     expect(calls).not.toContain('fillRect');
+  });
+});
+
+describe('compareIndicator', () => {
+  it('has no figure title and no name: the library prints the value of a titled figure at the pane\'s top left', () => {
+    const template = compareIndicator('pc_cmp_1');
+    expect(template.shortName).toBe('');
+    expect(template.figures).toHaveLength(1);
+    expect(template.figures.every((f) => !('title' in f))).toBe(true);
+  });
+
+  it('draws nothing until it has the other symbol and where the view starts', () => {
+    const { calc } = compareIndicator('pc_cmp_1');
+    const list = [{ timestamp: 1 }, { timestamp: 2 }];
+    expect(calc(list, { extendData: {}, calcParams: [1] })).toEqual([{}, {}]);
+    expect(calc(list, { extendData: { candles: [{ timestamp: 1, close: 1 }] }, calcParams: [] })).toEqual([{}, {}]);
   });
 });

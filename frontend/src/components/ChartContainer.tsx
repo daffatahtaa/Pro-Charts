@@ -2251,7 +2251,6 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
             extendData: { candles: res.candles },
             styles: {
               lines: [{ color: COMPARE_COLORS[i], size: 2, style: 'solid', smooth: false, dashedValue: [2, 2] }],
-              tooltip: { showRule: 'none' },
             },
           };
           if (chart.getIndicatorByPaneId('candle_pane', name)) chart.overrideIndicator(spec, 'candle_pane');
