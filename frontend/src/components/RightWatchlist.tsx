@@ -32,7 +32,7 @@ import { AlertCondition, DrawingItem } from '../types/chart';
 import { SymbolDetail } from './SymbolDetail';
 import { AlertHistoryList } from './AlertHistoryList';
 import { CONDITION_LABEL } from '../utils/alerts';
-import { linePriceAt } from '../utils/lineAlerts';
+import { channelAt, linePriceAt } from '../utils/lineAlerts';
 import {
   FLAG_COLORS,
   Quote,
@@ -1203,6 +1203,8 @@ export const RightWatchlist: React.FC = () => {
                 const isInactive = !a.active;
                 const line = alertLines[a.id];
                 const level = (line && linePriceAt(line, Date.now())) ?? a.price;
+                // An alert on a channel watches the band between its two lines
+                const band = line && channelAt(line, Date.now());
                 return (
                   <div
                     key={a.id}
@@ -1219,7 +1221,7 @@ export const RightWatchlist: React.FC = () => {
                           {a.symbol}
                         </span>
                         <span className="font-mono-num text-[11.5px] text-warn">
-                          @ {Number(level.toFixed(5))}
+                          @ {band ? `${Number(band.lower.toFixed(5))} – ${Number(band.upper.toFixed(5))}` : Number(level.toFixed(5))}
                         </span>
                         <span
                           className={`px-1 py-0.5 rounded text-[9.5px] font-semibold ${

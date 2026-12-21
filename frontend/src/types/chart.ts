@@ -337,7 +337,15 @@ export const TIMEZONE_OPTIONS: TimezoneOption[] = [
   { id: 'America/Chicago', label: '(UTC-6/5) Chicago', shortLabel: 'Chicago' },
 ];
 
-export type AlertCondition = 'CROSSING' | 'CROSSING_UP' | 'CROSSING_DOWN';
+export type AlertCondition =
+  | 'CROSSING'
+  | 'CROSSING_UP'
+  | 'CROSSING_DOWN'
+  // on a channel drawing
+  | 'ENTERING_CHANNEL'
+  | 'EXITING_CHANNEL'
+  | 'CROSSING_UPPER'
+  | 'CROSSING_LOWER';
 
 export interface PriceAlertItem {
   id: string;

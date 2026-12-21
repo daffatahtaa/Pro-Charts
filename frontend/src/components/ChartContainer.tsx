@@ -1482,11 +1482,15 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           state.showToast('info', 'Drawing is locked — unlock it first to delete');
           return;
         }
-        state.pushUndoSnapshot([...state.drawingsList]);
-        chart.removeOverlay({ id: sel.id });
-        api.deleteDrawing(sel.id).catch(() => {});
-        state.setDrawingsList(state.drawingsList.filter((d) => d.id !== sel.id));
-        state.setSelectedOverlay(null);
+        // A drawing that carries an alert asks about the alert first
+        state.afterDrawingAlerts([sel.id], () => {
+          const st = useChartStore.getState();
+          st.pushUndoSnapshot([...st.drawingsList]);
+          chart.removeOverlay({ id: sel.id });
+          api.deleteDrawing(sel.id).catch(() => {});
+          st.setDrawingsList(st.drawingsList.filter((d) => d.id !== sel.id));
+          st.setSelectedOverlay(null);
+        });
       },
       clearAllOverlays: () => {
         const state = useChartStore.getState();
@@ -1505,24 +1509,27 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           }
           return;
         }
-        state.pushUndoSnapshot([...state.drawingsList]);
-        for (const d of deletable) {
-          chart.removeOverlay({ id: d.id });
-        }
-        if (kept.length === 0) {
-          api.deleteDrawingsForSymbol(state.symbol).catch(() => {});
-        } else {
-          for (const d of deletable) {
-            api.deleteDrawing(d.id).catch(() => {});
+        state.afterDrawingAlerts(
+          deletable.map((d) => d.id),
+          () => {
+            const st = useChartStore.getState();
+            st.pushUndoSnapshot([...st.drawingsList]);
+            for (const d of deletable) {
+              chart.removeOverlay({ id: d.id });
+            }
+            if (kept.length === 0) {
+              api.deleteDrawingsForSymbol(st.symbol).catch(() => {});
+            } else {
+              for (const d of deletable) {
+                api.deleteDrawing(d.id).catch(() => {});
+              }
+              st.showToast('info', `Cleared ${deletable.length} drawing(s) (kept ${kept.length} locked)`);
+            }
+            st.setDrawingsList(kept);
+            st.setSelectedOverlay(null);
+            st.setSelectedOverlayIds([]);
           }
-          state.showToast(
-            'info',
-            `Cleared ${deletable.length} drawing(s) (kept ${kept.length} locked)`
-          );
-        }
-        state.setDrawingsList(kept);
-        state.setSelectedOverlay(null);
-        state.setSelectedOverlayIds([]);
+        );
       },
       getOverlayPoints: (id: string) => {
         const ov = chart.getOverlayById(id);
@@ -1623,11 +1630,14 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           state.showToast('info', 'Drawing is locked — unlock it first to delete');
           return;
         }
-        state.pushUndoSnapshot([...state.drawingsList]);
-        chart.removeOverlay({ id });
-        api.deleteDrawing(id).catch(() => {});
-        state.setDrawingsList(state.drawingsList.filter((d) => d.id !== id));
-        if (state.selectedOverlay?.id === id) state.setSelectedOverlay(null);
+        state.afterDrawingAlerts([id], () => {
+          const st = useChartStore.getState();
+          st.pushUndoSnapshot([...st.drawingsList]);
+          chart.removeOverlay({ id });
+          api.deleteDrawing(id).catch(() => {});
+          st.setDrawingsList(st.drawingsList.filter((d) => d.id !== id));
+          if (st.selectedOverlay?.id === id) st.setSelectedOverlay(null);
+        });
       },
       deleteMultipleOverlays: (ids: string[]) => {
         if (!ids || ids.length === 0) return;
@@ -1646,21 +1656,24 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           state.showToast('info', 'All selected drawings are locked — unlock them first to delete');
           return;
         }
-        state.pushUndoSnapshot([...state.drawingsList]);
-        const idSet = new Set(deletable);
-        for (const id of deletable) {
-          chart.removeOverlay({ id });
-          api.deleteDrawing(id).catch(() => {});
-        }
-        state.setDrawingsList(state.drawingsList.filter((d) => !idSet.has(d.id)));
-        state.setSelectedOverlay(null);
-        state.setSelectedOverlayIds([]);
-        state.showToast(
-          'info',
-          skippedCount > 0
-            ? `Deleted ${deletable.length} drawing(s) (skipped ${skippedCount} locked)`
-            : `Deleted ${deletable.length} ${deletable.length === 1 ? 'drawing' : 'drawings'}`
-        );
+        state.afterDrawingAlerts(deletable, () => {
+          const st = useChartStore.getState();
+          st.pushUndoSnapshot([...st.drawingsList]);
+          const idSet = new Set(deletable);
+          for (const id of deletable) {
+            chart.removeOverlay({ id });
+            api.deleteDrawing(id).catch(() => {});
+          }
+          st.setDrawingsList(st.drawingsList.filter((d) => !idSet.has(d.id)));
+          st.setSelectedOverlay(null);
+          st.setSelectedOverlayIds([]);
+          st.showToast(
+            'info',
+            skippedCount > 0
+              ? `Deleted ${deletable.length} drawing(s) (skipped ${skippedCount} locked)`
+              : `Deleted ${deletable.length} ${deletable.length === 1 ? 'drawing' : 'drawings'}`
+          );
+        });
       },
       updateMultipleOverlaysStyle: (ids, patch) => {
         if (!ids || ids.length === 0) return;

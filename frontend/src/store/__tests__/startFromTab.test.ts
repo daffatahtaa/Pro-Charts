@@ -1,19 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeStorage } from './fakeStorage';
 
 // A reload reads the saved tabs from local storage before the store exists, so each case sets storage first and imports the store fresh.
-function fakeStorage(seed: Record<string, string>) {
-  const data = new Map(Object.entries(seed));
-  return {
-    getItem: (k: string) => data.get(k) ?? null,
-    setItem: (k: string, v: string) => void data.set(k, String(v)),
-    removeItem: (k: string) => void data.delete(k),
-    clear: () => data.clear(),
-    key: (i: number) => [...data.keys()][i] ?? null,
-    get length() {
-      return data.size;
-    },
-  };
-}
 
 const tab = (id: string, symbol: string, timeframe: string, chartType = 'candle_solid') => ({
   id,
@@ -48,7 +36,7 @@ describe('chart start after a reload', () => {
   });
 
   it('opens on the defaults when nothing is saved', async () => {
-    vi.stubGlobal('localStorage', fakeStorage({}));
+    vi.stubGlobal('localStorage', fakeStorage());
     const { useChartStore } = await import('../useChartStore');
     const s = useChartStore.getState();
     expect([s.symbol, s.timeframe, s.chartType]).toEqual(['XAUUSD', '15m', 'candle_solid']);
