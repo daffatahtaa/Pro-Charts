@@ -1,6 +1,6 @@
 import React from 'react';
 import { useChartStore } from '../store/useChartStore';
-import { PANE_SHORTCUT_LABEL, SHORTCUTS, formatCombo } from '../utils/shortcuts';
+import { GESTURES, PANE_SHORTCUT_LABEL, SHORTCUTS, formatCombo } from '../utils/shortcuts';
 import { X } from './icons';
 import { Dialog } from './ui/Dialog';
 
@@ -62,6 +62,17 @@ export const ShortcutsDialog: React.FC = () => {
               </ul>
             </section>
           ))}
+          <section>
+            <h3 className="text-[10.5px] uppercase tracking-wider text-muted mb-1.5">Mouse</h3>
+            <ul className="flex flex-col gap-1">
+              {GESTURES.map((g) => (
+                <li key={g.label} className="flex items-center justify-between gap-3 text-[12px]">
+                  <span className="text-fg">{g.label}</span>
+                  <span className="text-muted text-[11px] text-right">{g.keys}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </div>
     </Dialog>

@@ -21,6 +21,7 @@ import { useChartStore } from '../store/useChartStore';
 import { paneStoreFor } from '../store/paneScope';
 import { barAtOrBefore, crosshairBus, matchBarSpace, viewBus, viewSyncGuard } from '../utils/paneSync';
 import { matchShortcut } from '../utils/shortcuts';
+import { axisAt } from '../utils/chartAxes';
 import { CUSTOM_SERIES, REBUILT_TYPES, klineTypeFor, liveHeikinAshi, toDisplayCandles } from '../utils/chartTypes';
 import { COMPARE_INDICATORS, SERIES_INDICATOR, registerSeriesIndicators, seriesStyle } from '../utils/chartSeries';
 import { COMPARE_COLORS } from '../utils/compare';
@@ -260,6 +261,9 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   const scissorHoverRef = useRef<{ x: number; dataIndex: number } | null>(null);
   const inProgressOverlayIdRef = useRef<string | null>(null);
   const syncYAxisRef = useRef<() => void>(() => {});
+  const pointerInsideRef = useRef(false);
+  /** Shift picked the measure tool, so letting go of Shift without a click puts the pointer back */
+  const quickMeasureRef = useRef(false);
   const dragActiveRef = useRef<boolean>(false);
   const cancelDragRef = useRef<(() => void) | null>(null);
   const prevScaleRef = useRef('normal|false');
@@ -1903,7 +1907,34 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     });
     ro.observe(el);
 
+    // Double-click on the price axis fits the price range to the bars; on the time axis it resets the zoom
+    const onAxisDoubleClick = (e: MouseEvent) => {
+      const box = el.getBoundingClientRect();
+      const yBox = chart.getSize('candle_pane', 'yAxis' as any);
+      const xBox = chart.getSize('x_axis_pane');
+      const hit = axisAt(
+        e.clientX - box.left,
+        e.clientY - box.top,
+        { width: box.width, height: box.height },
+        { yAxisWidth: yBox?.width ?? 68, xAxisHeight: xBox?.height ?? 28 }
+      );
+      if (hit === 'price') {
+        try {
+          const yAxisComp = (chart as any)._candlePane?.getAxisComponent?.();
+          yAxisComp?.setAutoCalcTickFlag?.(true);
+          (chart as any).adjustPaneViewport?.(false, true, true, true);
+          useChartStore.getState().setAutoScale(true);
+          syncYAxisRef.current();
+        } catch {}
+      } else if (hit === 'time') {
+        chart.setBarSpace(8);
+        chart.scrollToRealTime();
+      }
+    };
+    el.addEventListener('dblclick', onAxisDoubleClick);
+
     return () => {
+      el.removeEventListener('dblclick', onAxisDoubleClick);
       if (useChartStore.getState().activePaneId === paneId) {
         setOverlayPixelConverter(null);
         setOverlayFromPixelConverter(null);
@@ -2059,9 +2090,9 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       crosshair: {
         show: true,
         horizontal: {
-          show: true,
+          show: chartSettings.crosshairMode !== 'arrow',
           line: {
-            show: true,
+            show: chartSettings.crosshairMode === 'cross',
             style: 'dashed' as any,
             dashedValue: [4, 4],
             size: hairline,
@@ -2076,9 +2107,9 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           },
         },
         vertical: {
-          show: true,
+          show: chartSettings.crosshairMode !== 'arrow',
           line: {
-            show: true,
+            show: chartSettings.crosshairMode === 'cross',
             style: 'dashed' as any,
             dashedValue: [4, 4],
             size: hairline,
@@ -2709,6 +2740,13 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       }
       if (e.key === 'Shift') {
         setOverlayShiftPressed(true);
+        // Shift then click twice measures, with no tool picked first
+        const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName ?? '');
+        const st = useChartStore.getState();
+        if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing && pointerInsideRef.current && !st.activeTool) {
+          quickMeasureRef.current = true;
+          st.setActiveTool('rulerMeasure');
+        }
       }
 
       const target = e.target as HTMLElement | null;
@@ -2948,11 +2986,20 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       }
       if (e.key === 'Shift') {
         setOverlayShiftPressed(false);
+        endQuickMeasure();
       }
+    };
+    const endQuickMeasure = () => {
+      if (!quickMeasureRef.current) return;
+      quickMeasureRef.current = false;
+      const st = useChartStore.getState();
+      // A measure already started carries on to its second click
+      if (st.activeTool === 'rulerMeasure' && !inProgressOverlayIdRef.current) st.setActiveTool(null);
     };
     const onBlur = () => {
       setCtrlMagnetPressed(false);
       setOverlayShiftPressed(false);
+      endQuickMeasure();
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -3255,6 +3302,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   }, [symbol]);
 
   const handleContainerMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    pointerInsideRef.current = true;
     setOverlayShiftPressed(e.shiftKey);
     const chart = chartRef.current;
     const el = containerRef.current;
@@ -3277,6 +3325,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   };
 
   const handleContainerMouseLeave = () => {
+    pointerInsideRef.current = false;
     setHoverCursor(null);
   };
 
@@ -4281,15 +4330,17 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           chartRef.current?.scrollToRealTime(200);
           setIsScrolledAway(false);
         }}
-        title="Scroll to Last Bar"
+        title="Back to the last bar"
         style={{
           right: `${axisDims.yAxisWidth + 12}px`,
           bottom: `${axisDims.xAxisHeight + 12}px`,
         }}
+        aria-hidden={!isScrolledAway}
+        tabIndex={isScrolledAway ? 0 : -1}
         className={`absolute z-20 w-8 h-8 rounded-full flex items-center justify-center border shadow-tv transition-all cursor-pointer ${
           isScrolledAway
             ? 'bg-surface/95 border-accent text-accent hover:bg-accent hover:text-white opacity-100'
-            : 'bg-surface/80 border-line text-muted hover:text-fg hover:bg-line opacity-75 hover:opacity-100'
+            : 'pointer-events-none opacity-0'
         }`}
       >
         <ChevronsRight className="w-4 h-4" />

@@ -133,6 +133,8 @@ export type ChartType =
 
 export type LayoutMode = '1' | '2v' | '2h' | '3v' | '3h' | '4' | '6' | '8' | '9' | '12' | '16';
 
+export type CrosshairMode = 'cross' | 'dot' | 'arrow';
+
 /** What Copy put on the drawing clipboard: a price (from the menu) or a whole drawing. */
 export type CopiedClipboardState =
   | { type: 'price'; price: number }
@@ -195,6 +197,8 @@ export interface ChartThemeSettings {
   showGridVert: boolean;
   showGridHoriz: boolean;
   crosshairColor: string;
+  /** cross: lines and axis labels, dot: axis labels only, arrow: nothing but the pointer */
+  crosshairMode: CrosshairMode;
   showWatermark: boolean;
   showLastPriceLine: boolean;
   showHighLowMarks: boolean;
@@ -260,6 +264,7 @@ export const DEFAULT_CHART_SETTINGS: ChartThemeSettings = {
   showGridVert: true,
   showGridHoriz: true,
   crosshairColor: '#8c8c8c',
+  crosshairMode: 'cross',
   showWatermark: true,
   showLastPriceLine: true,
   showHighLowMarks: true,

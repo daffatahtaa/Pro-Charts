@@ -81,6 +81,16 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', group: 'General', code: 'Slash', shift: true },
 ];
 
+/** What the mouse does on the chart, for the shortcuts dialog. */
+export const GESTURES: Array<{ label: string; keys: string }> = [
+  { label: 'Zoom', keys: 'Scroll' },
+  { label: 'Move the chart', keys: 'Drag' },
+  { label: 'Quick measure', keys: 'Shift + click, click' },
+  { label: 'Fit the price range', keys: 'Double-click the price scale' },
+  { label: 'Reset the zoom', keys: 'Double-click the time scale' },
+  { label: 'Maximize or restore a pane', keys: 'Double-click its number' },
+];
+
 /** Alt+1 to Alt+9 pick a pane. They are matched by the pane handler, so they are listed apart. */
 export const PANE_SHORTCUT_LABEL = 'Focus pane 1 to 9 (in a multi-chart layout)';
 
