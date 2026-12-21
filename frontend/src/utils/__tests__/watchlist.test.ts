@@ -4,10 +4,12 @@ import {
   addToSection,
   changeOf,
   classOfSection,
+  columnsTemplate,
   flashDirection,
   moveToSection,
   nextFlag,
   nextSelection,
+  parseColumns,
   sortRun,
   stepSymbol,
   visibleSymbols,
@@ -100,5 +102,35 @@ describe('watchlist keyboard, selection and moving', () => {
     expect(flashDirection(1.2, 1.1)).toBe('down');
     expect(flashDirection(1.1, 1.1)).toBeNull();
     expect(flashDirection(undefined, 1.1)).toBeNull();
+  });
+});
+
+describe('watchlist columns', () => {
+  const quote = (bid: number, ask: number, spread: number) => ({ bid, ask, spread_points: spread, change_pct: 0 });
+  const names = (r: Array<{ entry: string }>) => r.map((x) => x.entry);
+
+  it('sorts by the ask and by the spread too', () => {
+    const q = { A: quote(10, 12, 20), B: quote(11, 11.5, 5), C: quote(9, 13, 40) };
+    expect(names(sortRun(run('A', 'B', 'C'), q, 'ask', 1))).toEqual(['B', 'A', 'C']);
+    expect(names(sortRun(run('A', 'B', 'C'), q, 'spread', -1))).toEqual(['C', 'A', 'B']);
+  });
+
+  it('reads the saved choice in display order, ignoring what it does not know', () => {
+    expect(parseColumns('["spread","last","bogus","ask"]')).toEqual(['last', 'ask', 'spread']);
+  });
+
+  it('falls back to Last, Chg and Chg% for nothing saved or nothing usable', () => {
+    const standard = ['last', 'chg', 'pct'];
+    expect(parseColumns(null)).toEqual(standard);
+    expect(parseColumns('[]')).toEqual(standard);
+    expect(parseColumns('["bogus"]')).toEqual(standard);
+    expect(parseColumns('{not json')).toEqual(standard);
+    expect(parseColumns('"last"')).toEqual(standard);
+  });
+
+  it('lays the row out as the symbol, then one track per chosen column, the first taking the free room', () => {
+    expect(columnsTemplate(['last', 'chg', 'pct'])).toBe('82px minmax(0, 1fr) 62px 52px');
+    expect(columnsTemplate(['pct', 'ask'])).toBe('82px minmax(0, 1fr) 66px');
+    expect(columnsTemplate(['spread'])).toBe('82px minmax(0, 1fr)');
   });
 });

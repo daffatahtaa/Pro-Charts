@@ -23,12 +23,13 @@ import {
   Volume2,
   VolumeX,
   RotateCcw,
+  SlidersHorizontal,
   Flag as FlagIcon,
 } from './icons';
 import { api } from '../services/api';
 import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
-import { AlertCondition, DrawingItem } from '../types/chart';
+import { AlertCondition, DrawingItem, TickSnapshot } from '../types/chart';
 import { SymbolDetail } from './SymbolDetail';
 import { AlertHistoryList } from './AlertHistoryList';
 import { CONDITION_LABEL } from '../utils/alerts';
@@ -38,8 +39,10 @@ import {
   Quote,
   SECTION_PREFIX,
   SortKey,
+  WATCHLIST_COLUMNS,
   changeOf,
   classOfSection,
+  columnsTemplate,
   nextSelection,
   sortRun,
   stepSymbol,
@@ -47,13 +50,9 @@ import {
 } from '../utils/watchlist';
 import { FlashPrice } from './FlashPrice';
 import { WatchlistRowMenu, type RowMenuState } from './WatchlistRowMenu';
+import { WatchlistColumnsMenu } from './WatchlistColumnsMenu';
 
-const GRID = 'grid grid-cols-[82px_1fr_62px_52px] items-center gap-x-1 px-2';
-const COLUMNS: [SortKey, string][] = [
-  ['last', 'Last'],
-  ['chg', 'Chg'],
-  ['pct', 'Chg%'],
-];
+const GRID = 'grid items-center gap-x-1 px-2';
 
 export const RightWatchlist: React.FC = () => {
   const {
@@ -71,6 +70,8 @@ export const RightWatchlist: React.FC = () => {
     removeWatchlistItemAt,
     reorderWatchlistItems,
     watchlistTicks,
+    watchlistColumns: cols,
+    setWatchlistColumns,
     setSymbol,
     setWatchlistTicks,
     openSymbolSearch,
@@ -117,6 +118,8 @@ export const RightWatchlist: React.FC = () => {
   const [selected, setSelected] = useState<string[]>([]);
   const anchorRef = useRef<string | null>(null);
   const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
+  const [columnsMenu, setColumnsMenu] = useState<{ x: number; y: number } | null>(null);
+  const gridStyle = useMemo(() => ({ gridTemplateColumns: columnsTemplate(cols) }), [cols]);
 
   useEffect(() => {
     if (liveTick && !alertPrice) {
@@ -244,6 +247,53 @@ export const RightWatchlist: React.FC = () => {
 
   const visible = useMemo(() => visibleSymbols(rows, collapsedSections), [rows, collapsedSections]);
 
+  /** One value of a row: the price, the move, the move in percent, the ask or the spread. */
+  const valueCell = (key: SortKey, tick: TickSnapshot | undefined, digits: number, extra: string) => {
+    const pct = tick?.change_pct ?? 0;
+    const tone = pct >= 0 ? 'text-up' : 'text-down';
+    const none = '—';
+    switch (key) {
+      case 'last':
+        return (
+          <FlashPrice
+            key={key}
+            value={tick?.bid}
+            text={tick ? tick.bid.toFixed(digits) : none}
+            className={`text-right font-mono-num text-[11.5px] text-fg ${extra}`}
+          />
+        );
+      case 'chg': {
+        const chg = tick ? changeOf(tick) : 0;
+        return (
+          <span key={key} className={`text-right font-mono-num text-[11px] ${tone} ${extra}`}>
+            {tick ? `${chg >= 0 ? '+' : ''}${chg.toFixed(digits)}` : none}
+          </span>
+        );
+      }
+      case 'pct':
+        return (
+          <span key={key} className={`text-right font-mono-num text-[11px] ${tone} ${extra}`}>
+            {tick ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : none}
+          </span>
+        );
+      case 'ask':
+        return (
+          <FlashPrice
+            key={key}
+            value={tick?.ask}
+            text={tick ? tick.ask.toFixed(digits) : none}
+            className={`text-right font-mono-num text-[11.5px] text-fg ${extra}`}
+          />
+        );
+      case 'spread':
+        return (
+          <span key={key} className={`text-right font-mono-num text-[11px] text-soft ${extra}`}>
+            {tick ? Number(tick.spread_points.toFixed(1)) : none}
+          </span>
+        );
+    }
+  };
+
   if (!watchlistVisible) return null;
 
   // Click selects: Ctrl or Cmd adds one, Shift takes a run, a plain click opens the symbol
@@ -331,6 +381,18 @@ export const RightWatchlist: React.FC = () => {
               <FolderPlus className="w-3.5 h-3.5" />
             </button>
             <button
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setColumnsMenu((m) => (m ? null : { x: r.right, y: r.bottom }));
+              }}
+              title="Choose columns"
+              aria-label="Choose columns"
+              aria-haspopup="menu"
+              className="p-0.5 rounded hover:bg-line text-muted hover:text-fg"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            </button>
+            <button
               onClick={() => openSymbolSearch()}
               title="Add symbol"
               className="p-0.5 rounded hover:bg-line text-muted hover:text-fg"
@@ -339,9 +401,9 @@ export const RightWatchlist: React.FC = () => {
             </button>
           </div>
 
-          <div className={`${GRID} py-1 text-[10.5px] text-muted border-b border-line`}>
+          <div style={gridStyle} className={`${GRID} py-1 text-[10.5px] text-muted border-b border-line`}>
             <span>Symbol</span>
-            {COLUMNS.map(([key, label]) => (
+            {WATCHLIST_COLUMNS.filter((c) => cols.includes(c.key)).map(({ key, label }) => (
               <button
                 key={key}
                 onClick={() => toggleSort(key)}
@@ -475,9 +537,6 @@ export const RightWatchlist: React.FC = () => {
                 const tick = unavailable.has(sym) ? undefined : watchlistTicks[sym];
                 const isSelected = sym === symbol;
                 const digits = tick?.digits ?? 2;
-                const pct = tick?.change_pct ?? 0;
-                const chg = tick ? changeOf(tick) : 0;
-                const tone = pct >= 0 ? 'text-up' : 'text-down';
                 const flag = watchlistFlags[sym] as keyof typeof FLAG_COLORS | undefined;
 
                 return (
@@ -490,6 +549,7 @@ export const RightWatchlist: React.FC = () => {
                     onClick={(e) => handleRowClick(e, sym)}
                     onContextMenu={(e) => handleRowContextMenu(e, sym)}
                     aria-selected={selected.includes(sym)}
+                    style={gridStyle}
                     className={`group ${GRID} py-2 transition-colors select-none ${
                       selected.includes(sym) ? 'bg-accent/10 ring-1 ring-inset ring-accent/60 ' : ''
                     }${
@@ -516,18 +576,10 @@ export const RightWatchlist: React.FC = () => {
                         />
                       )}
                     </div>
-                    <FlashPrice
-                      value={tick?.bid}
-                      text={tick ? tick.bid.toFixed(digits) : '—'}
-                      className="text-right font-mono-num text-[11.5px] text-fg"
-                    />
-                    <span className={`text-right font-mono-num text-[11px] ${tone}`}>
-                      {tick ? `${chg >= 0 ? '+' : ''}${chg.toFixed(digits)}` : '—'}
-                    </span>
+                    {cols.slice(0, -1).map((key) => valueCell(key, tick, digits, ''))}
                     <div className="flex items-center justify-end gap-1">
-                      <span className={`font-mono-num text-[11px] group-hover:hidden ${tone}`}>
-                        {tick ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '—'}
-                      </span>
+                      {/* The last column gives way to the row's actions while the pointer is on the row */}
+                      {valueCell(cols[cols.length - 1], tick, digits, 'group-hover:hidden')}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -555,6 +607,18 @@ export const RightWatchlist: React.FC = () => {
             })()}
           </div>
           <SymbolDetail />
+          {columnsMenu && (
+            <WatchlistColumnsMenu
+              at={columnsMenu}
+              columns={cols}
+              onChange={(next) => {
+                setWatchlistColumns(next);
+                // A column that is gone cannot stay the sort order
+                setSort((s) => (s.key && !next.includes(s.key) ? { key: null, dir: -1 } : s));
+              }}
+              onClose={() => setColumnsMenu(null)}
+            />
+          )}
           {rowMenu && (
             <WatchlistRowMenu
               menu={rowMenu}

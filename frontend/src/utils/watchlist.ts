@@ -19,14 +19,52 @@ export const classOfSection = (label: string): string =>
 export interface Quote {
   bid: number;
   change_pct: number;
+  ask?: number;
+  spread_points?: number;
 }
 
 /** The move since the previous close in price units, from the percentage the server sends. */
 export const changeOf = (q: Quote): number => q.bid - q.bid / (1 + q.change_pct / 100);
 
-export type SortKey = 'last' | 'chg' | 'pct';
+export type SortKey = 'last' | 'chg' | 'pct' | 'ask' | 'spread';
 const valueOf = (q: Quote, key: SortKey) =>
-  key === 'last' ? q.bid : key === 'chg' ? changeOf(q) : q.change_pct;
+  key === 'last'
+    ? q.bid
+    : key === 'chg'
+    ? changeOf(q)
+    : key === 'ask'
+    ? q.ask ?? q.bid
+    : key === 'spread'
+    ? q.spread_points ?? 0
+    : q.change_pct;
+
+/** Every column a watchlist can show, in the order they appear. `width` is its grid track, used unless it comes first. */
+export const WATCHLIST_COLUMNS: ReadonlyArray<{ key: SortKey; label: string; width: string }> = [
+  { key: 'last', label: 'Last', width: '66px' },
+  { key: 'chg', label: 'Chg', width: '62px' },
+  { key: 'pct', label: 'Chg%', width: '52px' },
+  { key: 'ask', label: 'Ask', width: '66px' },
+  { key: 'spread', label: 'Spread', width: '46px' },
+];
+export const DEFAULT_COLUMNS: SortKey[] = ['last', 'chg', 'pct'];
+
+/** The saved choice of columns in display order; the default one when nothing usable was saved. */
+export function parseColumns(raw: string | null): SortKey[] {
+  try {
+    const saved: unknown = JSON.parse(raw || 'null');
+    const keys = Array.isArray(saved) ? WATCHLIST_COLUMNS.map((c) => c.key).filter((k) => saved.includes(k)) : [];
+    return keys.length > 0 ? keys : DEFAULT_COLUMNS;
+  } catch {
+    return DEFAULT_COLUMNS;
+  }
+}
+
+/** The grid of a watchlist row: the symbol, then the chosen columns. The first of them takes the room that is left. */
+export const columnsTemplate = (keys: SortKey[]): string =>
+  [
+    '82px',
+    ...WATCHLIST_COLUMNS.filter((c) => keys.includes(c.key)).map((c, i) => (i === 0 ? 'minmax(0, 1fr)' : c.width)),
+  ].join(' ');
 
 /** `run` ordered by one column (dir -1 high to low, 1 low to high); symbols without a quote go last. */
 export function sortRun<T extends { entry: string }>(

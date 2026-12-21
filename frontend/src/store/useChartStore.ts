@@ -13,7 +13,7 @@ import {
 import { CONDITION_LABEL, parseHistory, pushHistory } from '../utils/alerts';
 import { allPanesOn, defaultPanes, paneIdsFor } from '../utils/layouts';
 import { describeOrder, type ConfirmAnswer, type ConfirmRequest } from '../utils/orderSummary';
-import { addToSection, moveToSection, nextFlag } from '../utils/watchlist';
+import { addToSection, moveToSection, nextFlag, parseColumns, type SortKey } from '../utils/watchlist';
 import { startFromTab, withActiveSnapshot } from '../utils/workspaceTabs';
 import {
   simulatePaperBarTick,
@@ -441,6 +441,9 @@ interface ChartStore {
   openSymbolSearchWithQuery: (query: string) => void;
   clearSymbolSearchInitialQuery: () => void;
   setWatchlistSymbols: (symbols: string[]) => void;
+  /** Which value columns the watchlist shows, in display order */
+  watchlistColumns: SortKey[];
+  setWatchlistColumns: (columns: SortKey[]) => void;
   setChartType: (type: ChartType) => void;
   setCandles: (candles: Candle[], hasMore?: boolean) => void;
   prependCandles: (older: Candle[], hasMore: boolean) => void;
@@ -755,6 +758,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   watchlistSymbols: loadInitialWatchlist(),
   collapsedSections: {},
   watchlistVisible: true,
+  watchlistColumns: parseColumns(readLS('tv_watchlist_columns')),
   isChartFullscreen: false,
   watchlistTicks: {},
   symbolModalOpen: false,
@@ -1108,6 +1112,11 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       localStorage.setItem(LS_WATCHLIST_KEY, JSON.stringify(watchlistSymbols));
     } catch {}
     set({ watchlistSymbols });
+  },
+
+  setWatchlistColumns: (watchlistColumns) => {
+    saveLS('tv_watchlist_columns', watchlistColumns);
+    set({ watchlistColumns });
   },
 
   setChartType: (chartType) => set({ chartType }),
