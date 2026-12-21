@@ -1978,6 +1978,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           yAxisComp?.setAutoCalcTickFlag?.(true);
           (chart as any).adjustPaneViewport?.(false, true, true, true);
           useChartStore.getState().setAutoScale(true);
+          useChartStore.getState().setPaneScale(paneId, { lock: false });
           syncYAxisRef.current();
         } catch {}
       } else if (hit === 'time') {
