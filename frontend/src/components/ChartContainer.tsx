@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { tokenHex } from '../services/theme';
 import { COLORS } from '../utils/palette';
 import { candleBarStyle, displayDigits } from '../utils/chartStyles';
+import { symbolInfoFrom } from '../utils/symbolInfo';
 import { hasPineForceOverlay } from '../services/pineEngine';
 import { marketWs } from '../services/ws';
 import {
@@ -2235,19 +2236,18 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         if (res.symbol && res.symbol !== symbol) {
           syncResolvedSymbol(res.symbol);
         }
-        setSymbolInfo({
-          symbol: res.symbol,
-          description: useChartStore.getState().symbolInfo.description,
-          digits: res.digits,
-          point: res.point,
-          category: useChartStore.getState().symbolInfo.category,
-          tick_size: res.tick_size ?? null,
-          tick_value: res.tick_value ?? null,
-          tick_value_profit: res.tick_value_profit ?? null,
-          tick_value_loss: res.tick_value_loss ?? null,
-          contract_size: res.contract_size ?? null,
-          currency_profit: res.currency_profit ?? null,
-        });
+        setSymbolInfo(symbolInfoFrom(useChartStore.getState().symbolInfo, res));
+        if (useChartStore.getState().symbolInfo.description === res.symbol) {
+          // No name yet (a pane that opened on its own symbol): ask the symbol list once
+          api
+            .getSymbols(res.symbol)
+            .then((list) => {
+              const hit = list.find((s) => s.symbol === res.symbol);
+              const now = useChartStore.getState().symbolInfo;
+              if (hit && now.symbol === hit.symbol) setSymbolInfo({ ...now, description: hit.description, category: hit.category });
+            })
+            .catch(() => {});
+        }
         chart.setPriceVolumePrecision(
           displayDigits(useChartStore.getState().chartSettings.pricePrecision, res.digits),
           0
