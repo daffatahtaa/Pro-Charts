@@ -4308,13 +4308,13 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
                 p.tagLabel ? 'rounded-r-[3px]' : 'rounded-[3px]'
               }`}
               style={{
-                width: `${Math.max(48, axisDims.yAxisWidth - 1)}px`,
+                minWidth: `${Math.max(48, axisDims.yAxisWidth - 1)}px`,
                 height: `${p.h}px`,
                 backgroundColor: p.bgColor,
                 color: p.textColor,
               }}
             >
-              <div className="text-[11px] font-bold leading-none tracking-tight">
+              <div className="text-[11px] font-bold leading-none tracking-tight whitespace-nowrap">
                 {p.priceText}
               </div>
               {p.subText && (

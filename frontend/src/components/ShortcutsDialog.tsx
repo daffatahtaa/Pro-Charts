@@ -43,7 +43,7 @@ export const ShortcutsDialog: React.FC = () => {
                       {[s, ...(s.also ?? [])].map((c, i) => (
                         <kbd
                           key={i}
-                          className="px-1.5 py-0.5 rounded border border-line bg-panel font-mono-num text-[11px] text-muted"
+                          className="px-1.5 py-0.5 rounded border border-line bg-panel font-mono-num text-[11px] text-muted whitespace-nowrap"
                         >
                           {formatCombo(c)}
                         </kbd>
@@ -54,7 +54,7 @@ export const ShortcutsDialog: React.FC = () => {
                 {g === 'General' && (
                   <li className="flex items-center justify-between gap-3 text-[12px]">
                     <span className="text-fg">{PANE_SHORTCUT_LABEL}</span>
-                    <kbd className="px-1.5 py-0.5 rounded border border-line bg-panel font-mono-num text-[11px] text-muted">
+                    <kbd className="px-1.5 py-0.5 rounded border border-line bg-panel font-mono-num text-[11px] text-muted whitespace-nowrap">
                       {mod}1…9
                     </kbd>
                   </li>
