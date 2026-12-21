@@ -42,6 +42,7 @@ import {
   WATCHLIST_COLUMNS,
   changeOf,
   classOfSection,
+  columnsMinWidth,
   columnsTemplate,
   nextSelection,
   sortRun,
@@ -401,28 +402,33 @@ export const RightWatchlist: React.FC = () => {
             </button>
           </div>
 
-          <div style={gridStyle} className={`${GRID} py-1 text-[10.5px] text-muted border-b border-line`}>
-            <span>Symbol</span>
-            {WATCHLIST_COLUMNS.filter((c) => cols.includes(c.key)).map(({ key, label }) => (
-              <button
-                key={key}
-                onClick={() => toggleSort(key)}
-                title={`Sort by ${label}`}
-                className={`text-right hover:text-fg ${sort.key === key ? 'text-fg' : ''}`}
-              >
-                {label}
-                {sort.key === key ? (sort.dir < 0 ? ' ▼' : ' ▲') : ''}
-              </button>
-            ))}
-          </div>
-
           <div
             tabIndex={0}
             role="group"
             aria-label="Watchlist symbols"
             onKeyDown={handleListKeyDown}
-            className="flex-1 overflow-y-auto divide-y divide-line/30 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/50"
+            className="flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/50"
           >
+            {/* Columns that do not fit make the list scroll sideways, the header stays on top */}
+            <div style={{ minWidth: columnsMinWidth(cols) }}>
+            <div
+              style={gridStyle}
+              className={`${GRID} sticky top-0 z-10 bg-panel py-1 text-[10.5px] text-muted border-b border-line`}
+            >
+              <span>Symbol</span>
+              {WATCHLIST_COLUMNS.filter((c) => cols.includes(c.key)).map(({ key, label }) => (
+                <button
+                  key={key}
+                  onClick={() => toggleSort(key)}
+                  title={`Sort by ${label}`}
+                  className={`text-right hover:text-fg ${sort.key === key ? 'text-fg' : ''}`}
+                >
+                  {label}
+                  {sort.key === key ? (sort.dir < 0 ? ' ▼' : ' ▲') : ''}
+                </button>
+              ))}
+            </div>
+            <div className="divide-y divide-line/30">
             {(() => {
               let activeSectionKey = '';
               return rows.map(({ entry, idx }) => {
@@ -605,6 +611,8 @@ export const RightWatchlist: React.FC = () => {
                 );
               });
             })()}
+            </div>
+            </div>
           </div>
           <SymbolDetail />
           {columnsMenu && (

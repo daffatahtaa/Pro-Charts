@@ -59,12 +59,24 @@ export function parseColumns(raw: string | null): SortKey[] {
   }
 }
 
+const SYMBOL_WIDTH = 82;
+
 /** The grid of a watchlist row: the symbol, then the chosen columns. The first of them takes the room that is left. */
 export const columnsTemplate = (keys: SortKey[]): string =>
   [
-    '82px',
+    `${SYMBOL_WIDTH}px`,
     ...WATCHLIST_COLUMNS.filter((c) => keys.includes(c.key)).map((c, i) => (i === 0 ? 'minmax(0, 1fr)' : c.width)),
   ].join(' ');
+
+/**
+ * The least width a row needs: the symbol, the chosen columns, the gaps between them (0.25rem each) and the
+ * row's padding (1rem) and left border (2px). A narrower panel scrolls sideways instead of letting columns overlap.
+ */
+export const columnsMinWidth = (keys: SortKey[]): string => {
+  const cols = WATCHLIST_COLUMNS.filter((c) => keys.includes(c.key));
+  const px = cols.reduce((sum, c) => sum + parseInt(c.width, 10), SYMBOL_WIDTH + 2);
+  return `calc(${px}px + ${1 + cols.length * 0.25}rem)`;
+};
 
 /** `run` ordered by one column (dir -1 high to low, 1 low to high); symbols without a quote go last. */
 export function sortRun<T extends { entry: string }>(

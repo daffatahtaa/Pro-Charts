@@ -4,6 +4,7 @@ import {
   addToSection,
   changeOf,
   classOfSection,
+  columnsMinWidth,
   columnsTemplate,
   flashDirection,
   moveToSection,
@@ -132,5 +133,12 @@ describe('watchlist columns', () => {
     expect(columnsTemplate(['last', 'chg', 'pct'])).toBe('82px minmax(0, 1fr) 62px 52px');
     expect(columnsTemplate(['pct', 'ask'])).toBe('82px minmax(0, 1fr) 66px');
     expect(columnsTemplate(['spread'])).toBe('82px minmax(0, 1fr)');
+  });
+
+  it('asks for the width its tracks, gaps and padding add up to, so a narrow panel scrolls instead of overlapping', () => {
+    // 82 + 66 + 62 + 52 + 2 (border) px; 1rem padding + 3 gaps of 0.25rem
+    expect(columnsMinWidth(['last', 'chg', 'pct'])).toBe('calc(264px + 1.75rem)');
+    expect(columnsMinWidth(['last', 'chg', 'pct', 'ask', 'spread'])).toBe('calc(376px + 2.25rem)');
+    expect(columnsMinWidth(['spread'])).toBe('calc(130px + 1.25rem)');
   });
 });
