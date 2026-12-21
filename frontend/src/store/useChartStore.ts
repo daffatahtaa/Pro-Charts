@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
 import { pushRecent, toggleIn } from '../utils/lists';
+import { MAX_COMPARE } from '../utils/compare';
 import { allPanesOn, defaultPanes, paneIdsFor } from '../utils/layouts';
 import { describeOrder, type ConfirmRequest } from '../utils/orderSummary';
 import { addToSection, nextFlag } from '../utils/watchlist';
@@ -313,6 +314,10 @@ interface ChartStore {
   syncSymbolAcrossPanes: boolean;
   /** Which of interval, crosshair and visible time the panes share. */
   paneSync: { interval: boolean; crosshair: boolean; time: boolean };
+  /** Symbols laid over each pane's chart for comparison (a percent scale is used while there are any) */
+  compareByPane: Partial<Record<PaneId, string[]>>;
+  /** While set, the symbol search adds a comparison to that pane instead of changing its symbol */
+  compareTarget: PaneId | null;
   /** Where the crosshair of the pane under the mouse is, as a bar time, for the other panes to follow. */
   secondaryPanes: Record<SecondaryPaneId, PaneConfig>;
   rightSidebarTab: 'watchlist' | 'objects' | 'alerts';
@@ -430,6 +435,9 @@ interface ChartStore {
 
   setLayoutMode: (mode: LayoutMode) => void;
   togglePaneSync: (key: 'interval' | 'crosshair' | 'time') => void;
+  openCompareSearch: (paneId: PaneId) => void;
+  addCompareSymbol: (paneId: PaneId, symbol: string) => void;
+  removeCompareSymbol: (paneId: PaneId, symbol: string) => void;
   setRightSidebarTab: (tab: 'watchlist' | 'objects' | 'alerts') => void;
   toggleWatchlist: () => void;
   toggleChartFullscreen: () => void;
@@ -672,6 +680,8 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   activePaneId: INITIAL_ACTIVE_TAB?.activePaneId || 'pane-1',
   syncSymbolAcrossPanes: false,
   paneSync: loadLS('tv_pane_sync', { interval: false, crosshair: true, time: false }),
+  compareByPane: loadLS('tv_compare', {}),
+  compareTarget: null,
   secondaryPanes: {
     ...DEFAULT_SECONDARY_PANES,
     ...loadLS<Record<SecondaryPaneId, PaneConfig>>('tv_secondary_panes', {}),
@@ -1349,6 +1359,30 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       return { layoutMode, activePaneId, workspaceTabs: updatedTabs };
     }),
 
+  openCompareSearch: (paneId) => set({ symbolModalOpen: true, compareTarget: paneId }),
+  addCompareSymbol: (paneId, symbol) =>
+    set((state) => {
+      const own = paneId === 'pane-1' ? state.symbol : state.secondaryPanes[paneId]?.symbol;
+      const list = state.compareByPane[paneId] ?? [];
+      if (symbol === own || list.includes(symbol) || list.length >= MAX_COMPARE) return {};
+      const compareByPane = { ...state.compareByPane, [paneId]: [...list, symbol] };
+      try {
+        localStorage.setItem('tv_compare', JSON.stringify(compareByPane));
+      } catch {}
+      return { compareByPane };
+    }),
+  removeCompareSymbol: (paneId, symbol) =>
+    set((state) => {
+      const compareByPane = {
+        ...state.compareByPane,
+        [paneId]: (state.compareByPane[paneId] ?? []).filter((s) => s !== symbol),
+      };
+      try {
+        localStorage.setItem('tv_compare', JSON.stringify(compareByPane));
+      } catch {}
+      return { compareByPane };
+    }),
+
   togglePaneSync: (key) =>
     set((state) => {
       const paneSync = { ...state.paneSync, [key]: !state.paneSync[key] };
@@ -1698,7 +1732,9 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   setSymbolModalOpen: (symbolModalOpen) =>
     set({
       symbolModalOpen,
-      ...(symbolModalOpen ? {} : { symbolSearchInitialCategory: '', watchlistAddTarget: null }),
+      ...(symbolModalOpen
+        ? {}
+        : { symbolSearchInitialCategory: '', watchlistAddTarget: null, compareTarget: null }),
     }),
 
   openSymbolSearch: (category = '', sectionEntry) =>

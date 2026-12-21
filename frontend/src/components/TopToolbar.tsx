@@ -24,23 +24,13 @@ import {
 } from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
+import { CHART_TYPES } from '../utils/chartTypes';
 import { feedLabel } from '../utils/feedStatus';
 import { LAYOUTS, paneIdsFor } from '../utils/layouts';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { Save as SaveIcon, Search as SearchIcon, Settings as GearIcon } from './icons';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
-
-const CHART_TYPES: Array<{ value: ChartType; label: string }> = [
-  { value: 'candle_solid', label: 'Candles' },
-  { value: 'candle_stroke', label: 'Hollow Candles' },
-  { value: 'candle_up_stroke', label: 'Up Hollow Candles' },
-  { value: 'heikin_ashi', label: 'Heikin Ashi' },
-  { value: 'ohlc', label: 'Bars (OHLC)' },
-  { value: 'line', label: 'Line' },
-  { value: 'area', label: 'Area' },
-  { value: 'baseline', label: 'Baseline' },
-];
 
 export const TopToolbar: React.FC = () => {
   const {
@@ -64,6 +54,7 @@ export const TopToolbar: React.FC = () => {
     toggleSyncSymbolAcrossPanes,
     paneSync,
     togglePaneSync,
+    openCompareSearch,
     setSymbolModalOpen,
     setIndicatorsModalOpen,
     openAnalyticsHub,
@@ -411,7 +402,7 @@ export const TopToolbar: React.FC = () => {
 
         <div className="w-[1px] h-5 bg-line mx-1 shrink-0" />
 
-        {/* Chart Type Dropdown (8 Types) */}
+        {/* Chart style: 18 ways to show the price */}
         <div className="relative shrink-0" ref={menuRef}>
           <button
             onClick={() => setChartTypeMenuOpen((v) => !v)}
@@ -422,10 +413,13 @@ export const TopToolbar: React.FC = () => {
             <ChevronDown className="w-3 h-3 text-muted" />
           </button>
           {chartTypeMenuOpen && (
-            <div className="fixed mt-1 w-48 bg-surface border border-line rounded shadow-tv py-1 z-50">
-              {CHART_TYPES.map((ct) => (
+            <div className="fixed mt-1 w-52 max-h-[calc(100vh-60px)] overflow-y-auto bg-surface border border-line rounded shadow-tv py-1 z-50">
+              {CHART_TYPES.map((ct, i) => (
+                <React.Fragment key={ct.value}>
+                {(i === 0 || CHART_TYPES[i - 1].group !== ct.group) && (
+                  <div className="px-3 pt-1.5 pb-0.5 text-[10px] uppercase tracking-wider text-muted">{ct.group}</div>
+                )}
                 <button
-                  key={ct.value}
                   onClick={() => {
                     setChartType(ct.value);
                     setChartTypeMenuOpen(false);
@@ -439,6 +433,7 @@ export const TopToolbar: React.FC = () => {
                     <span className="w-1.5 h-1.5 rounded-full bg-accent" />
                   )}
                 </button>
+                </React.Fragment>
               ))}
             </div>
           )}
@@ -453,6 +448,16 @@ export const TopToolbar: React.FC = () => {
         >
           <TrendingUp className="w-3.5 h-3.5 text-muted" />
           <span className="hidden md:inline">Indicators</span>
+        </button>
+
+        {/* Compare: lay another symbol over this pane's chart */}
+        <button
+          onClick={() => openCompareSearch(activePaneId)}
+          title="Compare or add symbol"
+          className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-line text-fg text-[12px] font-medium transition-colors shrink-0"
+        >
+          <Plus className="w-3.5 h-3.5 text-muted" />
+          <span className="hidden lg:inline">Compare</span>
         </button>
 
         {/* Price Alert Quick Button */}

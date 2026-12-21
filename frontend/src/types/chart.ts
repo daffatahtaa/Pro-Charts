@@ -115,11 +115,21 @@ export type ChartType =
   | 'candle_solid'
   | 'candle_stroke'
   | 'candle_up_stroke'
+  | 'candle_down_stroke'
+  | 'volume_candles'
   | 'heikin_ashi'
   | 'ohlc'
+  | 'hlc_bars'
+  | 'high_low'
+  | 'columns'
   | 'line'
+  | 'line_markers'
+  | 'step_line'
   | 'area'
-  | 'baseline';
+  | 'baseline'
+  | 'renko'
+  | 'range_bars'
+  | 'line_break';
 
 export type LayoutMode = '1' | '2v' | '2h' | '3v' | '3h' | '4' | '6' | '8' | '9' | '12' | '16';
 

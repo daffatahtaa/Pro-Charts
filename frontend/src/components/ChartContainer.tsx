@@ -20,10 +20,14 @@ import { buildDefaultRRPoints } from '../overlays/riskRewardOverlay';
 import { useChartStore } from '../store/useChartStore';
 import { paneStoreFor } from '../store/paneScope';
 import { barAtOrBefore, crosshairBus, matchBarSpace, viewBus, viewSyncGuard } from '../utils/paneSync';
+import { CUSTOM_SERIES, REBUILT_TYPES, klineTypeFor, liveHeikinAshi, toDisplayCandles } from '../utils/chartTypes';
+import { COMPARE_INDICATORS, SERIES_INDICATOR, registerSeriesIndicators, seriesStyle } from '../utils/chartSeries';
+import { COMPARE_COLORS } from '../utils/compare';
+
+registerSeriesIndicators();
 import type { PaneId } from '../types/chart';
 import {
   Candle,
-  computeHeikinAshi,
   DrawingItem,
   getContrastTextColor,
   getTimeframeSeconds,
@@ -198,6 +202,15 @@ function doesSegmentIntersectBox(
   return t0 <= t1;
 }
 
+const NO_SYMBOLS: string[] = [];
+
+/** Time of the bar at the left edge of the view. */
+function viewAnchor(chart: { getDataList(): any[]; getVisibleRange(): any }): number {
+  const list = chart.getDataList();
+  const range = chart.getVisibleRange();
+  return list[Math.max(0, Math.floor(range?.realFrom ?? 0))]?.timestamp ?? list[0]?.timestamp ?? 0;
+}
+
 interface ChartContainerProps {
   /** Which chart pane this is. pane-1 is the main chart. */
   paneId?: PaneId;
@@ -211,6 +224,11 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   const bindPixelConvertersRef = useRef<() => void>(() => {});
   const syncLineRef = useRef<HTMLDivElement>(null);
   const syncFlagsRef = useRef({ crosshair: false, time: false });
+  /** The candles as loaded, plus the bars that opened since. Price-based chart types are built from them. */
+  const rawRef = useRef<Candle[]>([]);
+  const feedLiveRef = useRef<(candle: Candle) => void>(() => {});
+  const rebaseCompareRef = useRef<() => void>(() => {});
+  const compareAnchorRef = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<Chart | null>(null);
   const isFetchingMoreRef = useRef(false);
@@ -390,8 +408,47 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     cancelPaperTrade,
     layoutMode,
     paneSync,
+    compareByPane,
     registerBridge,
   } = useChartStore();
+  const compareList = compareByPane[paneId] ?? NO_SYMBOLS;
+  const comparing = compareList.length > 0;
+
+  // Feeds the forming candle to the chart in the shape the chart type needs
+  feedLiveRef.current = (candle: Candle) => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const st = useChartStore.getState();
+    const digits = st.symbolInfo.digits ?? 2;
+    const raw = rawRef.current;
+    const last = raw[raw.length - 1];
+    let opened = false;
+    if (last && candle.timestamp === last.timestamp) raw[raw.length - 1] = candle;
+    else if (!last || candle.timestamp > last.timestamp) {
+      raw.push(candle);
+      opened = true;
+    }
+    if (REBUILT_TYPES.has(st.chartType)) {
+      // Renko, range bars and line break only change when a bar closes: rebuild as the next one opens
+      if (opened) chart.applyNewData(toDisplayCandles(st.chartType, raw, digits), false);
+      return;
+    }
+    chart.updateData(
+      st.chartType === 'heikin_ashi' ? liveHeikinAshi(chart.getDataList() as Candle[], candle, digits) : candle
+    );
+  };
+
+  // Compared symbols follow the left edge of the view, so both lines start from the same point
+  rebaseCompareRef.current = () => {
+    const chart = chartRef.current;
+    if (!chart || !comparing) return;
+    const anchor = viewAnchor(chart);
+    if (anchor === compareAnchorRef.current) return;
+    compareAnchorRef.current = anchor;
+    compareList.forEach((_, i) =>
+      chart.overrideIndicator({ name: COMPARE_INDICATORS[i], calcParams: [anchor] } as any, 'candle_pane')
+    );
+  };
   // What this pane shares with the others (read from the chart's event handlers, so kept in a ref)
   syncFlagsRef.current = {
     crosshair: layoutMode !== '1' && paneSync.crosshair,
@@ -1086,10 +1143,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   const transformForChartType = useCallback(
     (raw: Candle[]): Candle[] => {
       const state = useChartStore.getState();
-      if (state.chartType === 'heikin_ashi') {
-        return computeHeikinAshi(raw, state.symbolInfo.digits ?? 2);
-      }
-      return raw;
+      return toDisplayCandles(state.chartType, raw, state.symbolInfo.digits ?? 2);
     },
     []
   );
@@ -1145,16 +1199,15 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     // Shared Deep History Fetch Helper
     const fetchMoreHistory = (beforeTs: number, count = 5000) => {
       const state = useChartStore.getState();
-      if (!beforeTs || state.replay.isActive || isFetchingMoreRef.current) return;
+      // Price-based types are built from the whole series, so older bars are not added to them
+      if (!beforeTs || state.replay.isActive || isFetchingMoreRef.current || REBUILT_TYPES.has(state.chartType)) return;
       isFetchingMoreRef.current = true;
       api
         .getCandles(state.symbol, state.timeframe, count, beforeTs)
         .then((res) => {
           const snap = getYAxisFreeMoveSnapshot(chart);
-          const transformed =
-            useChartStore.getState().chartType === 'heikin_ashi'
-              ? computeHeikinAshi(res.candles, res.digits)
-              : res.candles;
+          const transformed = toDisplayCandles(useChartStore.getState().chartType, res.candles, res.digits);
+          rawRef.current = [...res.candles, ...rawRef.current];
           chart.applyMoreData(transformed, res.has_more);
           if (snap?.isFreeMove) {
             restoreYAxisFreeMoveSnapshot(chart, snap);
@@ -1209,12 +1262,16 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       checkNearLeftEdge();
       syncYAxisRef.current();
       publishView();
+      rebaseCompareRef.current();
     });
     chart.subscribeAction(ActionType.OnZoom, () => {
       checkNearLeftEdge();
       syncYAxisRef.current();
       publishView();
+      rebaseCompareRef.current();
     });
+    // New data or a new size can move the left edge without any scroll or zoom
+    chart.subscribeAction(ActionType.OnVisibleRangeChange, () => rebaseCompareRef.current());
     const offCrosshairSync = crosshairBus.subscribe((from, ts) => {
       const line = syncLineRef.current;
       if (!line) return;
@@ -1247,30 +1304,14 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     // Register imperative bridge methods
     registerBridge({
       applyReplaySlice: (sliced) => {
+        rawRef.current = [...sliced];
         chart.applyNewData(transformForChartType(sliced), false);
         const st = useChartStore.getState();
         reprojectDrawingsOnChart(chart, st.drawingsList, sliced, st.timeframe);
       },
-      updateReplayCandle: (candle) => {
-        const state = useChartStore.getState();
-        if (state.chartType === 'heikin_ashi') {
-          const list = chart.getDataList();
-          const prevHa = list[list.length - 1];
-          const haClose = (candle.open + candle.high + candle.low + candle.close) / 4;
-          const haOpen = prevHa ? (prevHa.open + prevHa.close) / 2 : (candle.open + candle.close) / 2;
-          const d = state.symbolInfo.digits ?? 2;
-          chart.updateData({
-            ...candle,
-            open: Number(haOpen.toFixed(d)),
-            high: Number(Math.max(candle.high, haOpen, haClose).toFixed(d)),
-            low: Number(Math.min(candle.low, haOpen, haClose).toFixed(d)),
-            close: Number(haClose.toFixed(d)),
-          });
-        } else {
-          chart.updateData(candle);
-        }
-      },
+      updateReplayCandle: (candle) => feedLiveRef.current(candle),
       restoreAllCandles: (all) => {
+        rawRef.current = [...all];
         chart.applyNewData(transformForChartType(all), true);
         const st = useChartStore.getState();
         reprojectDrawingsOnChart(chart, st.drawingsList, all, st.timeframe);
@@ -1814,10 +1855,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
               state.showToast('error', `No historical bars available before ${dateStr}`);
               return;
             }
-            const transformed =
-              useChartStore.getState().chartType === 'heikin_ashi'
-                ? computeHeikinAshi(res.candles, res.digits)
-                : res.candles;
+            const transformed = toDisplayCandles(useChartStore.getState().chartType, res.candles, res.digits);
+            rawRef.current = [...res.candles];
             chart.applyNewData(transformed, res.has_more);
             state.setCandles(res.candles, res.has_more);
             reprojectDrawingsOnChart(
@@ -1884,12 +1923,23 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     prevLogScaleRef.current = logScale;
     const freeMoveSnap = !logScaleChanged ? getYAxisFreeMoveSnapshot(chart) : null;
 
-    const mappedCandleType =
-      chartType === 'heikin_ashi'
-        ? 'candle_solid'
-        : chartType === 'line' || chartType === 'baseline'
-        ? 'area'
-        : chartType;
+    const mappedCandleType = klineTypeFor(chartType);
+
+    // The types the library has no style for are drawn by an indicator over an invisible candle series
+    seriesStyle.type = chartType;
+    seriesStyle.up = chartSettings.bullBodyColor;
+    seriesStyle.down = chartSettings.bearBodyColor;
+    seriesStyle.line = COLORS.accent;
+    const hasSeries = !!chart.getIndicatorByPaneId('candle_pane', SERIES_INDICATOR);
+    if (CUSTOM_SERIES.has(chartType) && !hasSeries) {
+      chart.createIndicator(
+        { name: SERIES_INDICATOR, styles: { tooltip: { showRule: 'none' } } as any },
+        true,
+        { id: 'candle_pane' }
+      );
+    } else if (!CUSTOM_SERIES.has(chartType) && hasSeries) {
+      chart.removeIndicator('candle_pane', SERIES_INDICATOR);
+    }
 
     const curCandles = useChartStore.getState().candles;
     const lastClose = curCandles.length > 0 ? curCandles[curCandles.length - 1].close : 0;
@@ -1915,7 +1965,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       },
       candle: {
         type: mappedCandleType as any,
-        bar: candleBarStyle(chartSettings),
+        bar: candleBarStyle(chartSettings, CUSTOM_SERIES.has(chartType)),
         area: {
           lineSize: 2,
           lineColor: chartType === 'baseline' ? baselineColor : COLORS.accent,
@@ -1975,7 +2025,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         tickLine: { show: true, size: 1, length: 3, color: tokenHex('line') },
       },
       yAxis: {
-        type: (logScale ? 'log' : 'normal') as any,
+        type: (logScale ? 'log' : comparing ? 'percentage' : 'normal') as any,
         axisLine: { show: true, color: tokenHex('line'), size: 1 },
         tickText: {
           color: tokenHex('muted'),
@@ -2063,13 +2113,51 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     try {
       chart.setTimezone(timezone);
     } catch {}
-  }, [chartSettings, chartType, logScale, timezone]);
+  }, [chartSettings, chartType, logScale, timezone, comparing]);
+
+  // Symbols laid over this chart: loaded at the chart's interval and drawn as lines on a percent scale
+  const compareKey = compareList.join(',');
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    let cancelled = false;
+    COMPARE_INDICATORS.forEach((name, i) => {
+      if (!compareList[i] && chart.getIndicatorByPaneId('candle_pane', name)) chart.removeIndicator('candle_pane', name);
+    });
+    compareList.forEach((sym, i) => {
+      api
+        .getCandles(sym, timeframe, 1500)
+        .then((res) => {
+          if (cancelled || !chartRef.current) return;
+          const name = COMPARE_INDICATORS[i];
+          const anchor = viewAnchor(chart);
+          compareAnchorRef.current = anchor;
+          const spec: any = {
+            name,
+            calcParams: [anchor],
+            extendData: { candles: res.candles },
+            styles: {
+              lines: [{ color: COMPARE_COLORS[i], size: 2, style: 'solid', smooth: false, dashedValue: [2, 2] }],
+              tooltip: { showRule: 'none' },
+            },
+          };
+          if (chart.getIndicatorByPaneId('candle_pane', name)) chart.overrideIndicator(spec, 'candle_pane');
+          else chart.createIndicator(spec, true, { id: 'candle_pane' });
+        })
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compareKey, timeframe, symbol]);
 
   // Re-apply data when toggling Heikin Ashi on/off
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || candles.length === 0) return;
-    chart.applyNewData(transformForChartType(candles), useChartStore.getState().hasMoreHistory);
+    const raw = rawRef.current.length > 0 ? rawRef.current : candles;
+    chart.applyNewData(transformForChartType(raw), useChartStore.getState().hasMoreHistory);
     const st = useChartStore.getState();
     reprojectDrawingsOnChart(chart, st.drawingsList, candles, st.timeframe);
   }, [chartType, transformForChartType]);
@@ -2107,10 +2195,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           displayDigits(useChartStore.getState().chartSettings.pricePrecision, res.digits),
           0
         );
-        const displayCandles =
-          useChartStore.getState().chartType === 'heikin_ashi'
-            ? computeHeikinAshi(res.candles, res.digits)
-            : res.candles;
+        rawRef.current = [...res.candles];
+        const displayCandles = toDisplayCandles(useChartStore.getState().chartType, res.candles, res.digits);
         chart.applyNewData(displayCandles, res.has_more);
         setCandles(res.candles, res.has_more);
         reprojectDrawingsOnChart(
@@ -2188,29 +2274,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
 
       setLiveTick(tick);
       if (tick.candle && chartRef.current) {
-        if (state.chartType === 'heikin_ashi') {
-          const list = chartRef.current.getDataList();
-          const lastIdx = list.length - 1;
-          const prevHa =
-            lastIdx >= 1 && list[lastIdx]?.timestamp === tick.candle.timestamp
-              ? list[lastIdx - 1]
-              : list[lastIdx];
-          const haClose =
-            (tick.candle.open + tick.candle.high + tick.candle.low + tick.candle.close) / 4;
-          const haOpen = prevHa
-            ? (prevHa.open + prevHa.close) / 2
-            : (tick.candle.open + tick.candle.close) / 2;
-          const d = state.symbolInfo.digits ?? 2;
-          chartRef.current.updateData({
-            ...tick.candle,
-            open: Number(haOpen.toFixed(d)),
-            high: Number(Math.max(tick.candle.high, haOpen, haClose).toFixed(d)),
-            low: Number(Math.min(tick.candle.low, haOpen, haClose).toFixed(d)),
-            close: Number(haClose.toFixed(d)),
-          });
-        } else {
-          chartRef.current.updateData(tick.candle);
-        }
+        feedLiveRef.current(tick.candle);
         syncYAxisRef.current();
       }
     });
