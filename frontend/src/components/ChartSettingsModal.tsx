@@ -91,12 +91,21 @@ export const ChartSettingsModal: React.FC = () => {
 
                 {/* Body */}
                 <div className="flex items-center justify-between">
-                  <span className="text-[12.5px] text-fg">Body</span>
+                  <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={chartSettings.showBody}
+                      onChange={(e) => updateChartSettings({ showBody: e.target.checked })}
+                      className="accent-accent"
+                    />
+                    Body
+                  </label>
                   <div className="flex items-center gap-2">
                     <label className="flex items-center gap-1.5 text-[11px] text-muted">
                       Up
                       <input
                         type="color"
+                        disabled={!chartSettings.showBody}
                         value={chartSettings.bullBodyColor}
                         onChange={(e) =>
                           updateChartSettings({ bullBodyColor: e.target.value })
@@ -108,6 +117,7 @@ export const ChartSettingsModal: React.FC = () => {
                       Down
                       <input
                         type="color"
+                        disabled={!chartSettings.showBody}
                         value={chartSettings.bearBodyColor}
                         onChange={(e) =>
                           updateChartSettings({ bearBodyColor: e.target.value })
@@ -188,6 +198,48 @@ export const ChartSettingsModal: React.FC = () => {
                   </div>
                 </div>
 
+                <div className="text-[11px] uppercase tracking-wider text-muted pt-2">
+                  Price scale
+                </div>
+                <label className="flex items-center justify-between text-[12.5px] text-fg">
+                  Decimals
+                  <select
+                    value={chartSettings.pricePrecision}
+                    onChange={(e) => updateChartSettings({ pricePrecision: Number(e.target.value) })}
+                    className="px-1.5 py-0.5 rounded bg-panel border border-line text-[11px] text-fg outline-none"
+                  >
+                    <option value={-1}>Automatic (from the symbol)</option>
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="-mt-2 text-[11px] text-muted">
+                  Changes what is shown on the scale and the status line. Orders keep the symbol&apos;s own precision.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateChartSettings({
+                      bullBodyColor: DEFAULT_CHART_SETTINGS.bullBodyColor,
+                      bearBodyColor: DEFAULT_CHART_SETTINGS.bearBodyColor,
+                      bullBorderColor: DEFAULT_CHART_SETTINGS.bullBorderColor,
+                      bearBorderColor: DEFAULT_CHART_SETTINGS.bearBorderColor,
+                      bullWickColor: DEFAULT_CHART_SETTINGS.bullWickColor,
+                      bearWickColor: DEFAULT_CHART_SETTINGS.bearWickColor,
+                      showBody: true,
+                      showBorders: true,
+                      showWicks: true,
+                      pricePrecision: -1,
+                    })
+                  }
+                  className="px-3 py-1.5 rounded border border-line text-[12px] text-fg hover:bg-line"
+                >
+                  Reset candle colours and precision
+                </button>
               </>
             )}
 
@@ -536,14 +588,28 @@ export const ChartSettingsModal: React.FC = () => {
                 <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={chartSettings.showQuickTradeButtons}
-                    onChange={(e) =>
-                      updateChartSettings({ showQuickTradeButtons: e.target.checked })
-                    }
+                    checked={chartSettings.oneClickTrading}
+                    onChange={(e) => updateChartSettings({ oneClickTrading: e.target.checked })}
                     className="accent-accent"
                   />
                   One-Click Buy / Sell Buttons
                 </label>
+                <p className="-mt-2 ml-6 text-[11px] text-muted">
+                  Adds SELL and BUY buttons to the chart. Off until you turn it on.
+                </p>
+
+                <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={chartSettings.confirmOrders}
+                    onChange={(e) => updateChartSettings({ confirmOrders: e.target.checked })}
+                    className="accent-accent"
+                  />
+                  Ask before placing an order
+                </label>
+                <p className="-mt-2 ml-6 text-[11px] text-muted">
+                  Applies to every order placed from the chart. Moving a stop-loss or take-profit line on a live position always asks.
+                </p>
 
                 <label className="flex items-center gap-2 text-[12.5px] text-fg cursor-pointer">
                   <input

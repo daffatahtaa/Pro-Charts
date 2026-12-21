@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { GroupArrow, Eye, EyeOff, Heart, Lock, Magnet, PenTool, Ruler, Star, ToolIcon, Trash2, Unlock, ZoomIn } from './icons';
 import { useChartStore } from '../store/useChartStore';
+import type { CrosshairMode } from '../types/chart';
+
+const CURSORS: Array<[CrosshairMode, string, string]> = [
+  ['cross', 'Cross', 'Crosshair lines and price and time labels'],
+  ['dot', 'Dot', 'Price and time labels only'],
+  ['arrow', 'Arrow', 'The plain pointer, no crosshair'],
+];
 import { TOOL_GROUPS } from '../utils/drawingTools';
 
 // Flyout 7: Icons / Emojis / Stickers Picker Data
@@ -78,6 +85,8 @@ export const LeftDrawingBar: React.FC = () => {
     floatingFavVisible,
     toggleFloatingFavVisible,
     bridge,
+    chartSettings,
+    updateChartSettings,
   } = useChartStore();
 
   const asideRef = useRef<HTMLElement>(null);
@@ -137,20 +146,61 @@ export const LeftDrawingBar: React.FC = () => {
       className="w-[52px] bg-panel rounded-md flex flex-col items-center py-1.5 gap-0.5 shrink-0 z-[35] relative"
     >
       {/* 1. Cursor / Crosshair */}
-      <button
-        onClick={() => {
-          setActiveTool(null);
-          setOpenGroup(null);
-        }}
-        title="Crosshair / Pointer (Esc)"
-        className={`w-[40px] h-[36px] rounded flex items-center justify-center transition-colors cursor-pointer ${
-          activeTool === null
-            ? 'text-accent bg-accent/15'
-            : 'text-fg hover:bg-line'
-        }`}
-      >
-        <ToolIcon id="cursorCross" />
-      </button>
+      <div className="relative">
+        <div className="flex items-center">
+          <button
+            onClick={() => {
+              setActiveTool(null);
+              setOpenGroup(null);
+            }}
+            title="Crosshair / Pointer (Esc)"
+            className={`w-[40px] h-[36px] rounded flex items-center justify-center transition-colors cursor-pointer ${
+              activeTool === null
+                ? 'text-accent bg-accent/15'
+                : 'text-fg hover:bg-line'
+            }`}
+          >
+            <ToolIcon id="cursorCross" />
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpenGroup((cur) => (cur === 'cursor' ? null : 'cursor'));
+            }}
+            title="Cursor type"
+            aria-label="Cursor type"
+            className="absolute -right-1 top-1/2 -translate-y-1/2 w-3 h-5 flex items-center justify-center text-muted hover:text-fg opacity-60 hover:opacity-100 cursor-pointer"
+          >
+            <GroupArrow className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        {openGroup === 'cursor' && (
+          <div
+            role="menu"
+            aria-label="Cursor type"
+            className="absolute left-[44px] top-0 w-[210px] bg-surface/95 backdrop-blur-md border border-line rounded-md shadow-tv py-1.5 z-50"
+          >
+            {CURSORS.map(([mode, label, hint]) => (
+              <button
+                key={mode}
+                role="menuitemradio"
+                aria-checked={chartSettings.crosshairMode === mode}
+                title={hint}
+                onClick={() => {
+                  updateChartSettings({ crosshairMode: mode });
+                  setOpenGroup(null);
+                }}
+                className={`w-full px-3.5 py-1.5 flex items-center gap-2 text-left text-[12.5px] hover:bg-line cursor-pointer ${
+                  chartSettings.crosshairMode === mode ? 'text-accent font-medium' : 'text-fg'
+                }`}
+              >
+                <span className="w-3 shrink-0">{chartSettings.crosshairMode === mode ? '✓' : ''}</span>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* 2-7. Categorized Drawing Tool Groups (Flyouts 1..6) */}
       {TOOL_GROUPS.map((group) => {
@@ -167,7 +217,7 @@ export const LeftDrawingBar: React.FC = () => {
                   setActiveTool(defaultToolId);
                   setOpenGroup(null);
                 }}
-                title={defaultToolObj?.label || group.label}
+                title={`${defaultToolObj?.label || group.label}${defaultToolObj?.shortcut ? ` (${defaultToolObj.shortcut})` : ''}`}
                 className={`w-[40px] h-[36px] rounded flex items-center justify-center transition-colors relative cursor-pointer ${
                   isGroupActive
                     ? 'text-accent bg-accent/15'
@@ -492,7 +542,18 @@ export const LeftDrawingBar: React.FC = () => {
 
       {/* 16. Remove All Drawings */}
       <button
-        onClick={() => bridge.clearAllOverlays?.()}
+        onClick={async () => {
+          const st = useChartStore.getState();
+          const count = st.drawingsList.length;
+          if (count === 0) return;
+          const ok = await st.askConfirm({
+            title: 'Remove all drawings',
+            message: `Remove ${count} drawing${count === 1 ? '' : 's'} from ${st.symbol}?`,
+            confirmLabel: 'Remove all',
+            tone: 'sell',
+          });
+          if (ok) bridge.clearAllOverlays?.();
+        }}
         title="Remove All Drawings"
         className="w-[40px] h-[36px] rounded flex items-center justify-center text-muted hover:bg-down/15 hover:text-down transition-colors cursor-pointer"
       >

@@ -115,13 +115,39 @@ export type ChartType =
   | 'candle_solid'
   | 'candle_stroke'
   | 'candle_up_stroke'
+  | 'candle_down_stroke'
+  | 'volume_candles'
   | 'heikin_ashi'
   | 'ohlc'
+  | 'hlc_bars'
+  | 'high_low'
+  | 'columns'
   | 'line'
+  | 'line_markers'
+  | 'step_line'
   | 'area'
-  | 'baseline';
+  | 'baseline'
+  | 'renko'
+  | 'range_bars'
+  | 'line_break';
 
-export type LayoutMode = '1' | '2v' | '2h' | '4';
+export type LayoutMode = '1' | '2v' | '2h' | '3v' | '3h' | '4' | '6' | '8' | '9' | '12' | '16';
+
+export type CrosshairMode = 'cross' | 'dot' | 'arrow';
+
+/** What Copy put on the drawing clipboard: a price (from the menu) or a whole drawing. */
+export type CopiedClipboardState =
+  | { type: 'price'; price: number }
+  | { type: 'overlay'; item: DrawingItem }
+  | null;
+
+/** How a pane's price axis is drawn. `invert` turns it upside down. */
+export type ScaleMode = 'normal' | 'log' | 'percent';
+export interface PaneScale {
+  mode: ScaleMode;
+  invert: boolean;
+}
+export const DEFAULT_PANE_SCALE: PaneScale = { mode: 'normal', invert: false };
 
 export type MagnetMode = 'normal' | 'weak_magnet' | 'strong_magnet';
 
@@ -171,6 +197,8 @@ export interface ChartThemeSettings {
   showGridVert: boolean;
   showGridHoriz: boolean;
   crosshairColor: string;
+  /** cross: lines and axis labels, dot: axis labels only, arrow: nothing but the pointer */
+  crosshairMode: CrosshairMode;
   showWatermark: boolean;
   showLastPriceLine: boolean;
   showHighLowMarks: boolean;
@@ -205,7 +233,14 @@ export interface ChartThemeSettings {
   showOhlcValues: boolean;
   showBarChange: boolean;
   showVolumeValue: boolean;
-  showQuickTradeButtons: boolean;
+  /** One-click SELL / BUY buttons in the chart legend. Off until the user turns them on. */
+  oneClickTrading: boolean;
+  /** Ask before sending an order from the chart. On unless the user turns it off. */
+  confirmOrders: boolean;
+  /** Draw the candle body. */
+  showBody: boolean;
+  /** Decimals shown on prices, or -1 to follow the symbol. */
+  pricePrecision: number;
   /** Master switch for the chime when a price alert triggers. */
   alertSoundEnabled: boolean;
   /** Loudness of that chime, 0 to 100. */
@@ -229,6 +264,7 @@ export const DEFAULT_CHART_SETTINGS: ChartThemeSettings = {
   showGridVert: true,
   showGridHoriz: true,
   crosshairColor: '#8c8c8c',
+  crosshairMode: 'cross',
   showWatermark: true,
   showLastPriceLine: true,
   showHighLowMarks: true,
@@ -263,7 +299,10 @@ export const DEFAULT_CHART_SETTINGS: ChartThemeSettings = {
   showOhlcValues: true,
   showBarChange: true,
   showVolumeValue: true,
-  showQuickTradeButtons: true,
+  oneClickTrading: false,
+  confirmOrders: true,
+  showBody: true,
+  pricePrecision: -1,
   alertSoundEnabled: true,
   alertVolume: 100,
   alertToastEnabled: true,
@@ -312,6 +351,19 @@ export interface PriceAlertItem {
   repeat_limit?: number; // 0 = unlimited, >= 1 = auto-deactivate after X triggers
   trigger_count?: number;
   created_at?: number;
+}
+
+/** One line of the alert history: an alert that fired. `price` is the level it was watching then. */
+export interface AlertHistoryEntry {
+  id: string;
+  alertId: string;
+  symbol: string;
+  condition: AlertCondition;
+  price: number;
+  at: number;
+  note: string;
+  /** What the alert followed, for one on a drawing: "Trend line" */
+  line?: string;
 }
 
 export interface Candle {
@@ -459,8 +511,9 @@ export interface BulkTradeResult {
   message: string;
 }
 
-export type PaneId = 'pane-1' | 'pane-2' | 'pane-3' | 'pane-4';
-export type SecondaryPaneId = 'pane-2' | 'pane-3' | 'pane-4';
+/** pane-1 is the main chart; a layout shows up to pane-16. */
+export type PaneId = `pane-${number}`;
+export type SecondaryPaneId = PaneId;
 
 export interface PaneConfig {
   id: SecondaryPaneId;

@@ -2,6 +2,9 @@ import { COLORS } from '../utils/palette';
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, Settings, X, AlertTriangle } from './icons';
 import { useChartStore } from '../store/useChartStore';
+import { usePaneId, usePaneScope } from '../store/paneScope';
+import { COMPARE_COLORS } from '../utils/compare';
+import { displayDigits } from '../utils/chartStyles';
 import { ActiveIndicator, LiveTick, MT5Status } from '../types/chart';
 import {
   getAllPineRuntimeDiagnostics,
@@ -87,6 +90,8 @@ export function getMarketOpenStatus(
 }
 
 export const ChartLegend: React.FC = () => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   const {
     symbol,
     symbolInfo,
@@ -106,7 +111,11 @@ export const ChartLegend: React.FC = () => {
     setDefaultLot,
     executeOrder,
     placePaperOrder,
+    compareByPane,
+    removeCompareSymbol,
   } = useChartStore();
+  const paneId = usePaneId();
+  const compareList = compareByPane[paneId] ?? [];
 
   const [submitting, setSubmitting] = useState<'BUY' | 'SELL' | null>(null);
   const [lotDraft, setLotDraft] = useState<string>(defaultLot.toFixed(2));
@@ -145,7 +154,7 @@ export const ChartLegend: React.FC = () => {
     setLotDraft(valid.toFixed(2));
   };
 
-  const digits = symbolInfo.digits ?? 2;
+  const digits = displayDigits(chartSettings.pricePrecision, symbolInfo.digits ?? 2);
   const lastCandle = candles.length > 0 ? candles[candles.length - 1] : null;
   const displayCandle = crosshairData?.candle ?? lastCandle;
   const prevClose =
@@ -255,6 +264,26 @@ export const ChartLegend: React.FC = () => {
             <span className="text-[12px] font-bold leading-none">≈</span>
             <span>1s updates</span>
           </span>
+
+          {/* Symbols laid over this chart, with their line colour */}
+          {compareList.map((sym, i) => (
+            <span
+              key={sym}
+              title={`Compared with ${sym}`}
+              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-panel border border-line text-[11px] font-semibold leading-none text-fg"
+            >
+              <span className="w-[7px] h-[7px] rounded-full" style={{ backgroundColor: COMPARE_COLORS[i] }} />
+              {sym}
+              <button
+                type="button"
+                aria-label={`Remove ${sym}`}
+                onClick={() => removeCompareSymbol(paneId, sym)}
+                className="p-0.5 rounded hover:bg-line text-muted hover:text-fg"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
         </div>
 
         {/* OHLCV Values inline next to header */}
@@ -294,7 +323,7 @@ export const ChartLegend: React.FC = () => {
       </div>
 
       {/* Row 2: Outlined SELL / Spread / BUY One-Click Bar + Compact Lot Selector */}
-      {chartSettings.showQuickTradeButtons &&
+      {chartSettings.oneClickTrading &&
         ((liveTick && !replay.isActive) ||
           (replay.isActive && !replay.isSelectingCut && lastCandle)) && (
           <div className="flex items-center gap-2 pointer-events-auto w-fit">

@@ -15,6 +15,7 @@ import {
   EyeOff,
 } from './icons';
 import { useChartStore } from '../store/useChartStore';
+import { usePaneScope } from '../store/paneScope';
 import { resolveRiskRewardPrices } from '../overlays/riskRewardOverlay';
 import { resetToolDefaultConfig, saveToolDefaultConfig } from '../utils/drawingDefaults';
 
@@ -33,6 +34,8 @@ const WIDTHS = [1, 2, 3, 4];
 const QUICK_TAGS = ['OB', 'FVG', 'BOS', 'CHoCH', 'Liquidity', 'SNR', 'Breakout'];
 
 export const DrawingFloatingBar: React.FC = () => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   const {
     symbol,
     symbolInfo,

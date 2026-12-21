@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
 import { pushRecent, toggleIn } from '../utils/lists';
-import { addToSection, nextFlag } from '../utils/watchlist';
+import { MAX_COMPARE } from '../utils/compare';
+import { type AlertLine, followDrawing, lineFromDrawing, linePriceAt } from '../utils/lineAlerts';
+import { parseHistory, pushHistory } from '../utils/alerts';
+import { allPanesOn, defaultPanes, paneIdsFor } from '../utils/layouts';
+import { describeOrder, type ConfirmRequest } from '../utils/orderSummary';
+import { addToSection, moveToSection, nextFlag } from '../utils/watchlist';
 import {
   simulatePaperBarTick,
   sliceCandlesAtReplayTime,
@@ -42,6 +47,11 @@ import {
   WorkspaceTab,
   NamedLayout,
   SavedChartTemplate,
+  DEFAULT_PANE_SCALE,
+  PaneScale,
+  CopiedClipboardState,
+  AlertHistoryEntry,
+  AlertCondition,
 } from '../types/chart';
 import {
   cleanName,
@@ -152,7 +162,10 @@ export interface ChartActionsBridge {
 
 const LS_SETTINGS_KEY = 'tv_chart_settings';
 const LS_FAV_TOOLS_KEY = 'tv_fav_tools';
-const LS_FAV_POS_KEY = 'tv_fav_pos';
+const LS_FAV_POS_KEY = 'tv_fav_pos_v2';
+
+/** Resolves the confirmation dialog that is open now, if any. */
+let confirmResolver: ((ok: boolean) => void) | null = null;
 const LS_FAV_INDICATORS_KEY = 'tv_fav_indicators';
 const LS_RECENT_SYMBOLS_KEY = 'tv_recent_symbols';
 const LS_LAYOUTS_KEY = 'tv_saved_layouts_v1';
@@ -171,11 +184,7 @@ export interface DrawingGroupFolder {
   symbol: string;
 }
 
-const DEFAULT_SECONDARY_PANES: Record<SecondaryPaneId, PaneConfig> = {
-  'pane-2': { id: 'pane-2', symbol: 'EURUSD', timeframe: '1h' },
-  'pane-3': { id: 'pane-3', symbol: 'GBPUSD', timeframe: '4h' },
-  'pane-4': { id: 'pane-4', symbol: 'USDJPY', timeframe: '1D' },
-};
+const DEFAULT_SECONDARY_PANES: Record<SecondaryPaneId, PaneConfig> = defaultPanes();
 
 function loadInitialTabs(): { tabs: WorkspaceTab[]; activeTabId: string } {
   try {
@@ -224,6 +233,22 @@ const DEFAULT_FAV_TOOLS = [
   'riskRewardShort',
   'rulerMeasure',
 ];
+
+function readLS(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function saveLS(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // storage full or blocked: the value just is not kept
+  }
+}
 
 function loadLS<T>(key: string, fallback: T): T {
   try {
@@ -294,7 +319,8 @@ interface ChartStore {
   // Favorites Toolbar state
   favoriteTools: string[];
   floatingFavVisible: boolean;
-  floatingFavPos: { x: number; y: number };
+  /** Where the user dragged the favorites bar to; null keeps it centred at the top of the chart. */
+  floatingFavPos: { x: number; y: number } | null;
 
   // Chart Theme Settings
   chartSettings: ChartThemeSettings;
@@ -309,6 +335,13 @@ interface ChartStore {
   layoutMode: LayoutMode;
   activePaneId: PaneId;
   syncSymbolAcrossPanes: boolean;
+  /** Which of interval, crosshair and visible time the panes share. */
+  paneSync: { interval: boolean; crosshair: boolean; time: boolean };
+  /** Symbols laid over each pane's chart for comparison (a percent scale is used while there are any) */
+  compareByPane: Partial<Record<PaneId, string[]>>;
+  /** While set, the symbol search adds a comparison to that pane instead of changing its symbol */
+  compareTarget: PaneId | null;
+  /** Where the crosshair of the pane under the mouse is, as a bar time, for the other panes to follow. */
   secondaryPanes: Record<SecondaryPaneId, PaneConfig>;
   rightSidebarTab: 'watchlist' | 'objects' | 'alerts';
   watchlistSymbols: string[];
@@ -331,12 +364,21 @@ interface ChartStore {
   indicatorsModalOpen: boolean;
   indicatorsModalTab: 'catalog' | 'pine';
   openPineEditor: () => void;
-  logScale: boolean;
+  /** The price axis of each pane (missing = normal) */
+  paneScale: Partial<Record<PaneId, PaneScale>>;
+  /** The drawing (or price) last copied, shared by every pane */
+  drawingClipboard: CopiedClipboardState;
+  shortcutsOpen: boolean;
+  goToOpen: boolean;
   autoScale: boolean;
   timezone: string; // IANA timezone string e.g. 'Asia/Jakarta'
 
   // Alerts state
   alerts: PriceAlertItem[];
+  /** The drawing each line alert follows, by alert id */
+  alertLines: Record<string, AlertLine>;
+  /** Alerts that fired, newest first */
+  alertHistory: AlertHistoryEntry[];
   triggeredAlertNotice: { alert: PriceAlertItem; triggeredAt: number } | null;
 
   // Economic Calendar & Pair-Correlated News (Issue #17)
@@ -412,7 +454,7 @@ interface ChartStore {
   toggleFavoriteTool: (toolId: string) => void;
   reorderFavoriteTools: (fromIndex: number, toIndex: number) => void;
   toggleFloatingFavVisible: () => void;
-  setFloatingFavPos: (pos: { x: number; y: number }) => void;
+  setFloatingFavPos: (pos: { x: number; y: number } | null) => void;
 
   setChartSettingsModalOpen: (open: boolean) => void;
   updateChartSettings: (patch: Partial<ChartThemeSettings>) => void;
@@ -424,6 +466,10 @@ interface ChartStore {
   updateIndicatorParams: (id: string, params: Array<number | string | boolean>) => void;
 
   setLayoutMode: (mode: LayoutMode) => void;
+  togglePaneSync: (key: 'interval' | 'crosshair' | 'time') => void;
+  openCompareSearch: (paneId: PaneId) => void;
+  addCompareSymbol: (paneId: PaneId, symbol: string) => void;
+  removeCompareSymbol: (paneId: PaneId, symbol: string) => void;
   setRightSidebarTab: (tab: 'watchlist' | 'objects' | 'alerts') => void;
   toggleWatchlist: () => void;
   toggleChartFullscreen: () => void;
@@ -436,6 +482,7 @@ interface ChartStore {
   reorderWatchlistItems: (fromIndex: number, toIndex: number) => void;
   toggleSectionCollapsed: (sectionKey: string) => void;
   removeWatchlistSymbol: (symbol: string) => void;
+  moveWatchlistSymbols: (symbols: string[], sectionEntry: string) => void;
   setWatchlistTicks: (ticks: TickSnapshot[]) => void;
   setSymbolModalOpen: (open: boolean) => void;
   setQuickSearchOpen: (open: boolean) => void;
@@ -454,7 +501,12 @@ interface ChartStore {
   cycleWatchlistFlag: (symbol: string) => void;
   organizeWatchlist: () => Promise<void>;
   setIndicatorsModalOpen: (open: boolean) => void;
-  toggleLogScale: () => void;
+  setPaneScale: (paneId: PaneId, patch: Partial<PaneScale>) => void;
+  setDrawingClipboard: (v: CopiedClipboardState) => void;
+  setShortcutsOpen: (open: boolean) => void;
+  setGoToOpen: (open: boolean) => void;
+  /** Ask the charts to load their candles again */
+  retryLoad: () => void;
   toggleAutoScale: () => void;
   setAutoScale: (auto: boolean) => void;
   setTimezone: (tz: string) => void;
@@ -468,7 +520,10 @@ interface ChartStore {
     condition?: 'CROSSING' | 'CROSSING_UP' | 'CROSSING_DOWN'
   ) => Promise<void>;
   removeAlert: (id: string) => Promise<void>;
-  markAlertTriggered: (id: string) => Promise<void>;
+  markAlertTriggered: (id: string, level?: number) => Promise<void>;
+  addLineAlert: (drawing: DrawingItem, condition: AlertCondition) => Promise<void>;
+  followAlertDrawing: (drawing: DrawingItem) => void;
+  clearAlertHistory: () => void;
   rearmAlert: (id: string) => Promise<void>;
   dismissTriggeredAlert: () => void;
 
@@ -496,6 +551,11 @@ interface ChartStore {
   showToast: (type: 'success' | 'error' | 'info', message: string) => void;
   clearToast: () => void;
   executeOrder: (payload: PlaceOrderPayload) => Promise<boolean>;
+  /** The question the confirmation dialog is showing, or null. */
+  confirmRequest: ConfirmRequest | null;
+  /** Opens the confirmation dialog; resolves true on Confirm, false on Cancel, Esc or a newer question. */
+  askConfirm: (req: ConfirmRequest) => Promise<boolean>;
+  answerConfirm: (ok: boolean) => void;
   refreshTradeState: () => Promise<void>;
 
   // Account Switcher & Replay Paper Backtest actions
@@ -648,7 +708,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   favoriteTools: loadLSArray(LS_FAV_TOOLS_KEY, DEFAULT_FAV_TOOLS),
   floatingFavVisible: true,
-  floatingFavPos: loadLS(LS_FAV_POS_KEY, { x: 64, y: 100 }),
+  floatingFavPos: loadLS<{ x: number; y: number } | null>(LS_FAV_POS_KEY, null),
 
   chartSettings: loadLS(LS_SETTINGS_KEY, DEFAULT_CHART_SETTINGS),
   chartSettingsModalOpen: false,
@@ -660,9 +720,13 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   layoutMode: INITIAL_ACTIVE_TAB?.layoutMode || '1',
   activePaneId: INITIAL_ACTIVE_TAB?.activePaneId || 'pane-1',
   syncSymbolAcrossPanes: false,
-  secondaryPanes: loadLS<Record<SecondaryPaneId, PaneConfig>>('tv_secondary_panes', {
+  paneSync: loadLS('tv_pane_sync', { interval: false, crosshair: true, time: false }),
+  compareByPane: loadLS('tv_compare', {}),
+  compareTarget: null,
+  secondaryPanes: {
     ...DEFAULT_SECONDARY_PANES,
-  }),
+    ...loadLS<Record<SecondaryPaneId, PaneConfig>>('tv_secondary_panes', {}),
+  },
   rightSidebarTab: 'watchlist',
   watchlistSymbols: loadInitialWatchlist(),
   collapsedSections: {},
@@ -678,7 +742,10 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   recentSymbols: loadLSArray(LS_RECENT_SYMBOLS_KEY, []),
   indicatorsModalOpen: false,
   indicatorsModalTab: 'catalog',
-  logScale: false,
+  paneScale: loadLS('tv_pane_scale', {}),
+  drawingClipboard: null,
+  shortcutsOpen: false,
+  goToOpen: false,
   autoScale: true,
   timezone: (() => {
     try {
@@ -689,6 +756,8 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   })(),
 
   alerts: [],
+  alertLines: loadLS('tv_alert_lines', {}),
+  alertHistory: parseHistory(readLS('tv_alert_history')),
   triggeredAlertNotice: null,
   chartNewsEvents: [],
   chartNewsCurrencies: ['USD'],
@@ -717,6 +786,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   riskPct: 1.0,
   mt5WindowHidden: false,
   toastMessage: null,
+  confirmRequest: null,
 
   accountModalOpen: false,
   backtestModalOpen: false,
@@ -776,11 +846,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
     let nextSecondary = state.secondaryPanes;
     if (state.syncSymbolAcrossPanes) {
-      nextSecondary = {
-        'pane-2': { ...state.secondaryPanes['pane-2'], symbol },
-        'pane-3': { ...state.secondaryPanes['pane-3'], symbol },
-        'pane-4': { ...state.secondaryPanes['pane-4'], symbol },
-      };
+      nextSecondary = allPanesOn(state.secondaryPanes, { symbol });
       try {
         localStorage.setItem('tv_secondary_panes', JSON.stringify(nextSecondary));
       } catch {}
@@ -833,6 +899,14 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   setTimeframe: (tf) => {
     const state = get();
+    if (state.paneSync.interval && state.layoutMode !== '1' && !state.replay.isActive) {
+      const synced = allPanesOn(state.secondaryPanes, { timeframe: tf });
+      try {
+        localStorage.setItem('tv_secondary_panes', JSON.stringify(synced));
+      } catch {}
+      set({ timeframe: tf, secondaryPanes: synced, crosshairData: null });
+      return;
+    }
     if (state.layoutMode !== '1' && state.activePaneId !== 'pane-1') {
       const targetPane = state.activePaneId as SecondaryPaneId;
       const nextPanes: Record<SecondaryPaneId, PaneConfig> = {
@@ -910,11 +984,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     set((state) => {
       const next = !state.syncSymbolAcrossPanes;
       if (next) {
-        const synced: Record<SecondaryPaneId, PaneConfig> = {
-          'pane-2': { ...state.secondaryPanes['pane-2'], symbol: state.symbol },
-          'pane-3': { ...state.secondaryPanes['pane-3'], symbol: state.symbol },
-          'pane-4': { ...state.secondaryPanes['pane-4'], symbol: state.symbol },
-        };
+        const synced = allPanesOn(state.secondaryPanes, { symbol: state.symbol });
         try {
           localStorage.setItem('tv_secondary_panes', JSON.stringify(synced));
         } catch {}
@@ -1123,14 +1193,14 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   registerPaneBridge: (paneId, paneBridge) =>
     set((state) => {
-      const nextPaneBridges = {
+      const nextPaneBridges: Partial<Record<PaneId, ChartActionsBridge>> = {
         ...state.paneBridges,
         [paneId]: { ...(state.paneBridges[paneId] || {}), ...paneBridge },
       };
       return {
         paneBridges: nextPaneBridges,
         ...(state.activePaneId === paneId || (state.layoutMode === '1' && paneId === 'pane-1')
-          ? { bridge: { ...state.bridge, ...nextPaneBridges[paneId] } }
+          ? { bridge: { ...state.bridge, ...(nextPaneBridges[paneId] as ChartActionsBridge) } }
           : {}),
       };
     }),
@@ -1278,7 +1348,8 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   setFloatingFavPos: (pos) => {
     try {
-      localStorage.setItem(LS_FAV_POS_KEY, JSON.stringify(pos));
+      if (pos) localStorage.setItem(LS_FAV_POS_KEY, JSON.stringify(pos));
+      else localStorage.removeItem(LS_FAV_POS_KEY);
     } catch {}
     set({ floatingFavPos: pos });
   },
@@ -1325,12 +1396,48 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   setLayoutMode: (layoutMode) =>
     set((state) => {
+      // A pane that the new layout no longer shows cannot stay the active one
+      const activePaneId = paneIdsFor(layoutMode).includes(state.activePaneId) ? state.activePaneId : 'pane-1';
       const updatedTabs = state.workspaceTabs.map((t) =>
-        t.id === state.activeTabId ? { ...t, layoutMode } : t
+        t.id === state.activeTabId ? { ...t, layoutMode, activePaneId } : t
       );
       saveWorkspaceTabs(updatedTabs, state.activeTabId);
-      return { layoutMode, workspaceTabs: updatedTabs };
+      return { layoutMode, activePaneId, workspaceTabs: updatedTabs };
     }),
+
+  openCompareSearch: (paneId) => set({ symbolModalOpen: true, compareTarget: paneId }),
+  addCompareSymbol: (paneId, symbol) =>
+    set((state) => {
+      const own = paneId === 'pane-1' ? state.symbol : state.secondaryPanes[paneId]?.symbol;
+      const list = state.compareByPane[paneId] ?? [];
+      if (symbol === own || list.includes(symbol) || list.length >= MAX_COMPARE) return {};
+      const compareByPane = { ...state.compareByPane, [paneId]: [...list, symbol] };
+      try {
+        localStorage.setItem('tv_compare', JSON.stringify(compareByPane));
+      } catch {}
+      return { compareByPane };
+    }),
+  removeCompareSymbol: (paneId, symbol) =>
+    set((state) => {
+      const compareByPane = {
+        ...state.compareByPane,
+        [paneId]: (state.compareByPane[paneId] ?? []).filter((s) => s !== symbol),
+      };
+      try {
+        localStorage.setItem('tv_compare', JSON.stringify(compareByPane));
+      } catch {}
+      return { compareByPane };
+    }),
+
+  togglePaneSync: (key) =>
+    set((state) => {
+      const paneSync = { ...state.paneSync, [key]: !state.paneSync[key] };
+      try {
+        localStorage.setItem('tv_pane_sync', JSON.stringify(paneSync));
+      } catch {}
+      return { paneSync };
+    }),
+
 
   addWorkspaceTab: () => {
     const state = get();
@@ -1458,6 +1565,15 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     set((state) => {
       if (state.watchlistSymbols.includes(sym)) return state;
       const next = addToSection(state.watchlistSymbols, sym, state.watchlistAddTarget);
+      try {
+        localStorage.setItem(LS_WATCHLIST_KEY, JSON.stringify(next));
+      } catch {}
+      return { watchlistSymbols: next };
+    }),
+
+  moveWatchlistSymbols: (symbols, sectionEntry) =>
+    set((state) => {
+      const next = moveToSection(state.watchlistSymbols, symbols, sectionEntry);
       try {
         localStorage.setItem(LS_WATCHLIST_KEY, JSON.stringify(next));
       } catch {}
@@ -1671,7 +1787,9 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   setSymbolModalOpen: (symbolModalOpen) =>
     set({
       symbolModalOpen,
-      ...(symbolModalOpen ? {} : { symbolSearchInitialCategory: '', watchlistAddTarget: null }),
+      ...(symbolModalOpen
+        ? {}
+        : { symbolSearchInitialCategory: '', watchlistAddTarget: null, compareTarget: null }),
     }),
 
   openSymbolSearch: (category = '', sectionEntry) =>
@@ -1711,7 +1829,21 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   openPineEditor: () => set({ indicatorsModalOpen: true, indicatorsModalTab: 'pine' }),
 
-  toggleLogScale: () => set((state) => ({ logScale: !state.logScale })),
+  setPaneScale: (paneId, patch) =>
+    set((state) => {
+      const paneScale = {
+        ...state.paneScale,
+        [paneId]: { ...(state.paneScale[paneId] ?? DEFAULT_PANE_SCALE), ...patch },
+      };
+      try {
+        localStorage.setItem('tv_pane_scale', JSON.stringify(paneScale));
+      } catch {}
+      return { paneScale };
+    }),
+  setDrawingClipboard: (drawingClipboard) => set({ drawingClipboard }),
+  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
+  setGoToOpen: (goToOpen) => set({ goToOpen }),
+  retryLoad: () => set((state) => ({ symbolReloadNonce: state.symbolReloadNonce + 1 })),
 
   toggleAutoScale: () => set((state) => ({ autoScale: !state.autoScale })),
 
@@ -1764,11 +1896,55 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   removeAlert: async (id) => {
     try {
       await api.deleteAlert(id);
-      set((state) => ({ alerts: state.alerts.filter((a) => a.id !== id) }));
+      set((state) => {
+        const { [id]: _gone, ...alertLines } = state.alertLines;
+        saveLS('tv_alert_lines', alertLines);
+        return { alerts: state.alerts.filter((a) => a.id !== id), alertLines };
+      });
     } catch {}
   },
 
-  markAlertTriggered: async (id) => {
+  addLineAlert: async (drawing, condition) => {
+    const line = lineFromDrawing(drawing);
+    const price = line ? linePriceAt(line, Date.now()) : null;
+    if (!line || price === null) {
+      get().showToast('error', 'This drawing cannot carry an alert');
+      return;
+    }
+    const digits =
+      drawing.symbol === get().symbol
+        ? get().symbolInfo.digits
+        : get().watchlistTicks[drawing.symbol]?.digits;
+    const alert: PriceAlertItem = {
+      id: `alert_${Date.now()}`,
+      symbol: drawing.symbol,
+      price: Number(price.toFixed(digits ?? 5)),
+      condition,
+      note: `${line.label} alert`,
+      active: true,
+      triggered: false,
+    };
+    await get().addAlert(alert);
+    if (!get().alerts.some((a) => a.id === alert.id)) return;
+    const alertLines = { ...get().alertLines, [alert.id]: line };
+    saveLS('tv_alert_lines', alertLines);
+    set({ alertLines });
+  },
+
+  /** A drawing moved: the alerts that follow it follow it there. */
+  followAlertDrawing: (drawing) => {
+    const alertLines = followDrawing(get().alertLines, drawing);
+    if (!alertLines) return;
+    saveLS('tv_alert_lines', alertLines);
+    set({ alertLines });
+  },
+
+  clearAlertHistory: () => {
+    saveLS('tv_alert_history', []);
+    set({ alertHistory: [] });
+  },
+
+  markAlertTriggered: async (id, level) => {
     const existing = get().alerts.find((a) => a.id === id);
     if (!existing || !existing.active) return;
     const nextCount = (existing.trigger_count ?? 0) + 1;
@@ -1776,13 +1952,28 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     const exhausted = limit > 0 && nextCount >= limit;
     const updated: PriceAlertItem = {
       ...existing,
+      // A line alert fires at the level the line was at then
+      price: level ?? existing.price,
       trigger_count: nextCount,
       triggered: exhausted,
       active: !exhausted,
     };
+    const entry: AlertHistoryEntry = {
+      id: `${id}_${Date.now()}`,
+      alertId: id,
+      symbol: existing.symbol,
+      condition: existing.condition,
+      price: level ?? existing.price,
+      at: Date.now(),
+      note: existing.note,
+      line: get().alertLines[id]?.label,
+    };
+    const alertHistory = pushHistory(get().alertHistory, entry);
+    saveLS('tv_alert_history', alertHistory);
     set((state) => ({
       alerts: state.alerts.map((a) => (a.id === id ? updated : a)),
       triggeredAlertNotice: { alert: updated, triggeredAt: Date.now() },
+      alertHistory,
     }));
     api.saveAlert(updated).catch(() => {});
   },
@@ -2431,7 +2622,24 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     } catch {}
   },
 
+  askConfirm: (req) =>
+    new Promise<boolean>((resolve) => {
+      confirmResolver?.(false);
+      confirmResolver = resolve;
+      set({ confirmRequest: req });
+    }),
+
+  answerConfirm: (ok) => {
+    const resolve = confirmResolver;
+    confirmResolver = null;
+    set({ confirmRequest: null });
+    resolve?.(ok);
+  },
+
   executeOrder: async (payload) => {
+    if (get().chartSettings.confirmOrders && !(await get().askConfirm(describeOrder(payload)))) {
+      return false;
+    }
     try {
       const res = await api.placeOrder(payload);
       if (res.success) {

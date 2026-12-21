@@ -21,32 +21,18 @@ import {
   Minimize,
   Camera,
   Trash2,
+  Info,
 } from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
+import { CHART_TYPES } from '../utils/chartTypes';
 import { feedLabel } from '../utils/feedStatus';
+import { shortcutHint } from '../utils/shortcuts';
+import { LAYOUTS, paneIdsFor } from '../utils/layouts';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { Save as SaveIcon, Search as SearchIcon, Settings as GearIcon } from './icons';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
-
-const CHART_TYPES: Array<{ value: ChartType; label: string }> = [
-  { value: 'candle_solid', label: 'Candles' },
-  { value: 'candle_stroke', label: 'Hollow Candles' },
-  { value: 'candle_up_stroke', label: 'Up Hollow Candles' },
-  { value: 'heikin_ashi', label: 'Heikin Ashi' },
-  { value: 'ohlc', label: 'Bars (OHLC)' },
-  { value: 'line', label: 'Line' },
-  { value: 'area', label: 'Area' },
-  { value: 'baseline', label: 'Baseline' },
-];
-
-const LAYOUT_MODES: Array<{ value: LayoutMode; label: string; desc: string }> = [
-  { value: '1', label: '1 Chart', desc: 'Single full view' },
-  { value: '2v', label: '2 Vertical', desc: 'Left / Right split' },
-  { value: '2h', label: '2 Horizontal', desc: 'Top / Bottom split' },
-  { value: '4', label: '4 Grid', desc: '2x2 Multi-Timeframe' },
-];
 
 export const TopToolbar: React.FC = () => {
   const {
@@ -68,6 +54,9 @@ export const TopToolbar: React.FC = () => {
     secondaryPanes,
     syncSymbolAcrossPanes,
     toggleSyncSymbolAcrossPanes,
+    paneSync,
+    togglePaneSync,
+    openCompareSearch,
     setSymbolModalOpen,
     setIndicatorsModalOpen,
     openAnalyticsHub,
@@ -235,12 +224,9 @@ export const TopToolbar: React.FC = () => {
         </button>
 
         {/* Quick Pane Selector Pills in Multi-Chart Mode (Alt+1..4) */}
-        {layoutMode !== '1' && (
+        {layoutMode !== '1' && paneIdsFor(layoutMode).length <= 4 && (
           <div className="flex items-center gap-0.5 ml-1 px-1 py-0.5 rounded bg-panel border border-line shrink-0">
-            {(layoutMode === '4'
-              ? (['pane-1', 'pane-2', 'pane-3', 'pane-4'] as const)
-              : (['pane-1', 'pane-2'] as const)
-            ).map((pid, idx) => {
+            {paneIdsFor(layoutMode).map((pid, idx) => {
               const pSym = pid === 'pane-1' ? symbol : secondaryPanes[pid]?.symbol || 'EURUSD';
               const pTf = pid === 'pane-1' ? timeframe : secondaryPanes[pid]?.timeframe || '1h';
               const active = activePaneId === pid;
@@ -418,7 +404,7 @@ export const TopToolbar: React.FC = () => {
 
         <div className="w-[1px] h-5 bg-line mx-1 shrink-0" />
 
-        {/* Chart Type Dropdown (8 Types) */}
+        {/* Chart style: 18 ways to show the price */}
         <div className="relative shrink-0" ref={menuRef}>
           <button
             onClick={() => setChartTypeMenuOpen((v) => !v)}
@@ -429,10 +415,13 @@ export const TopToolbar: React.FC = () => {
             <ChevronDown className="w-3 h-3 text-muted" />
           </button>
           {chartTypeMenuOpen && (
-            <div className="fixed mt-1 w-48 bg-surface border border-line rounded shadow-tv py-1 z-50">
-              {CHART_TYPES.map((ct) => (
+            <div className="fixed mt-1 w-52 max-h-[calc(100vh-60px)] overflow-y-auto bg-surface border border-line rounded shadow-tv py-1 z-50">
+              {CHART_TYPES.map((ct, i) => (
+                <React.Fragment key={ct.value}>
+                {(i === 0 || CHART_TYPES[i - 1].group !== ct.group) && (
+                  <div className="px-3 pt-1.5 pb-0.5 text-[10px] uppercase tracking-wider text-muted">{ct.group}</div>
+                )}
                 <button
-                  key={ct.value}
                   onClick={() => {
                     setChartType(ct.value);
                     setChartTypeMenuOpen(false);
@@ -446,6 +435,7 @@ export const TopToolbar: React.FC = () => {
                     <span className="w-1.5 h-1.5 rounded-full bg-accent" />
                   )}
                 </button>
+                </React.Fragment>
               ))}
             </div>
           )}
@@ -460,6 +450,16 @@ export const TopToolbar: React.FC = () => {
         >
           <TrendingUp className="w-3.5 h-3.5 text-muted" />
           <span className="hidden md:inline">Indicators</span>
+        </button>
+
+        {/* Compare: lay another symbol over this pane's chart */}
+        <button
+          onClick={() => openCompareSearch(activePaneId)}
+          title="Compare or add symbol"
+          className="flex items-center gap-1 px-2 h-[28px] rounded hover:bg-line text-fg text-[12px] font-medium transition-colors shrink-0"
+        >
+          <Plus className="w-3.5 h-3.5 text-muted" />
+          <span className="hidden lg:inline">Compare</span>
         </button>
 
         {/* Price Alert Quick Button */}
@@ -502,7 +502,7 @@ export const TopToolbar: React.FC = () => {
         <button
           onClick={undoDrawing}
           disabled={undoStack.length === 0}
-          title="Undo Drawing (Ctrl+Z)"
+          title={`Undo Drawing${shortcutHint('edit.undo')}`}
           className="p-1.5 rounded text-fg hover:bg-line disabled:opacity-30 transition-colors shrink-0"
         >
           <Undo2 className="w-3.5 h-3.5" />
@@ -510,7 +510,7 @@ export const TopToolbar: React.FC = () => {
         <button
           onClick={redoDrawing}
           disabled={redoStack.length === 0}
-          title="Redo Drawing (Ctrl+Y)"
+          title={`Redo Drawing${shortcutHint('edit.redo')}`}
           className="p-1.5 rounded text-fg hover:bg-line disabled:opacity-30 transition-colors shrink-0"
         >
           <Redo2 className="w-3.5 h-3.5" />
@@ -534,40 +534,58 @@ export const TopToolbar: React.FC = () => {
             <span className="text-[11px] font-mono-num uppercase">{layoutMode}</span>
           </button>
           {layoutMenuOpen && (
-            <div className="absolute right-0 top-[32px] w-48 bg-surface border border-line rounded shadow-tv py-1 z-50">
+            <div className="absolute right-0 top-[32px] w-56 bg-surface border border-line rounded shadow-tv py-1 z-50">
               <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-muted border-b border-line">
                 Split Screen Layout
               </div>
-              {LAYOUT_MODES.map((m) => (
-                <button
-                  key={m.value}
-                  onClick={() => {
-                    setLayoutMode(m.value);
-                    setLayoutMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-1.5 text-[12px] flex items-center justify-between hover:bg-line ${
-                    layoutMode === m.value ? 'text-accent font-medium' : 'text-fg'
-                  }`}
-                >
-                  <div>
-                    <div>{m.label}</div>
-                    <div className="text-[10px] text-muted">{m.desc}</div>
-                  </div>
-                  {layoutMode === m.value && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-accent" />
-                  )}
-                </button>
-              ))}
-              <div className="mt-1 pt-1 border-t border-line px-3 py-1.5">
-                <label className="flex items-center justify-between gap-2 text-[11px] text-fg cursor-pointer select-none">
-                  <span>Sync Symbol in Layout</span>
-                  <input
-                    type="checkbox"
-                    checked={syncSymbolAcrossPanes}
-                    onChange={toggleSyncSymbolAcrossPanes}
-                    className="accent-accent cursor-pointer"
-                  />
-                </label>
+              <div className="grid grid-cols-4 gap-1 p-2">
+                {LAYOUTS.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    title={l.label}
+                    aria-label={l.label}
+                    aria-pressed={layoutMode === l.id}
+                    onClick={() => {
+                      setLayoutMode(l.id);
+                      setLayoutMenuOpen(false);
+                    }}
+                    className={`h-9 rounded border p-1 ${
+                      layoutMode === l.id ? 'border-accent bg-accent/15' : 'border-line hover:bg-line'
+                    }`}
+                  >
+                    <span
+                      className="grid w-full h-full gap-[1px]"
+                      style={{
+                        gridTemplateColumns: `repeat(${l.cols}, 1fr)`,
+                        gridTemplateRows: `repeat(${l.rows}, 1fr)`,
+                      }}
+                    >
+                      {Array.from({ length: l.cols * l.rows }, (_, i) => (
+                        <span key={i} className={layoutMode === l.id ? 'bg-accent/70' : 'bg-muted/60'} />
+                      ))}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-1 pt-1 border-t border-line px-3 py-1.5 flex flex-col gap-1.5">
+                <div className="text-[10px] uppercase tracking-wider text-muted">Sync in layout</div>
+                {(
+                  [
+                    ['Symbol', syncSymbolAcrossPanes, toggleSyncSymbolAcrossPanes],
+                    ['Interval', paneSync.interval, () => togglePaneSync('interval')],
+                    ['Crosshair', paneSync.crosshair, () => togglePaneSync('crosshair')],
+                    ['Time', paneSync.time, () => togglePaneSync('time')],
+                  ] as Array<[string, boolean, () => void]>
+                ).map(([label, on, toggle]) => (
+                  <label
+                    key={label}
+                    className="flex items-center justify-between gap-2 text-[11px] text-fg cursor-pointer select-none"
+                  >
+                    <span>{label}</span>
+                    <input type="checkbox" checked={on} onChange={toggle} className="accent-accent cursor-pointer" />
+                  </label>
+                ))}
               </div>
             </div>
           )}
@@ -640,11 +658,20 @@ export const TopToolbar: React.FC = () => {
         <button
           type="button"
           onClick={() => useChartStore.getState().setQuickSearchOpen(true)}
-          title="Quick search (Ctrl+K)"
+          title={`Quick search${shortcutHint('search.quick')}`}
           aria-label="Quick search"
           className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
         >
           <SearchIcon className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => useChartStore.getState().setShortcutsOpen(true)}
+          title={`Keyboard shortcuts${shortcutHint('help.shortcuts')}`}
+          aria-label="Keyboard shortcuts"
+          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
+        >
+          <Info className="w-4 h-4" />
         </button>
         <button
           type="button"
@@ -669,7 +696,7 @@ export const TopToolbar: React.FC = () => {
         <button
           type="button"
           onClick={toggleChartFullscreen}
-          title={isChartFullscreen ? 'Exit Fullscreen (Shift + F)' : 'Fullscreen mode (Shift + F)'}
+          title={`${isChartFullscreen ? 'Exit fullscreen' : 'Fullscreen mode'}${shortcutHint('view.fullscreen')}`}
           className={`p-1.5 rounded transition-colors cursor-pointer ${
             isChartFullscreen
               ? 'text-accent bg-accent/15'

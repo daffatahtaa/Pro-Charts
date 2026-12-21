@@ -27,6 +27,8 @@ export const SymbolSearchModal: React.FC = () => {
     addWatchlistSymbol,
     recentSymbols,
     pushRecentSymbol,
+    compareTarget,
+    addCompareSymbol,
   } = useChartStore();
 
   const [search, setSearch] = useState('');
@@ -43,6 +45,11 @@ export const SymbolSearchModal: React.FC = () => {
   const comboInterval = parts.length >= 2 ? parseInterval(parts[1]) : null;
 
   const commitSelection = (s: Partial<SymbolInfo> & { symbol: string }) => {
+    if (compareTarget) {
+      addCompareSymbol(compareTarget, s.symbol);
+      setSymbolModalOpen(false);
+      return;
+    }
     setSymbol(s.symbol, s);
     pushRecentSymbol(s.symbol);
     if (comboInterval) {
@@ -137,7 +144,9 @@ export const SymbolSearchModal: React.FC = () => {
         {/* Header */}
         <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-fg">Symbol Search (MT5)</h2>
+            <h2 className="text-[15px] font-semibold text-fg">
+              {compareTarget ? 'Compare symbol' : 'Symbol Search (MT5)'}
+            </h2>
             {comboInterval && (
               <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-accent/20 text-accent text-[11px] font-semibold">
                 <Clock className="w-3 h-3" />+ Switch to {comboInterval.tf}

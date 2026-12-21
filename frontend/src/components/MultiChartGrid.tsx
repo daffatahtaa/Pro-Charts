@@ -1,116 +1,84 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { marketWs } from '../services/ws';
+import { PaneContext } from '../store/paneScope';
 import { useChartStore } from '../store/useChartStore';
+import { layoutSpec, paneIdsFor } from '../utils/layouts';
 import { ChartContainer } from './ChartContainer';
-import { SecondaryChartPane } from './SecondaryChartPane';
 
+/** The charts of the layout: one ChartContainer per pane, each reading its own symbol and interval. */
 export const MultiChartGrid: React.FC = () => {
-  const { layoutMode, activePaneId, setActivePaneId, secondaryPanes, symbol, timeframe } =
-    useChartStore();
+  const layoutMode = useChartStore((s) => s.layoutMode);
+  const activePaneId = useChartStore((s) => s.activePaneId);
+  const setActivePaneId = useChartStore((s) => s.setActivePaneId);
+  const secondaryPanes = useChartStore((s) => s.secondaryPanes);
+  const [maximized, setMaximized] = useState<string | null>(null);
 
-  // Keep WebSocket subscribed to all visible secondary panes for live Bid/Ask & candle updates
+  const ids = paneIdsFor(layoutMode);
+  const { cols, rows } = layoutSpec(layoutMode);
+  const multi = ids.length > 1;
+
+  // The main chart streams on the socket itself; every other visible pane needs a stream of its own
   useEffect(() => {
-    if (layoutMode === '1') {
-      marketWs.setExtraSubscriptions([]);
-      return;
-    }
-    const visibleSecondaryIds =
-      layoutMode === '4'
-        ? (['pane-2', 'pane-3', 'pane-4'] as const)
-        : (['pane-2'] as const);
-    const streams = visibleSecondaryIds.map((pid) => ({
-      symbol: secondaryPanes[pid]?.symbol || 'EURUSD',
-      tf: secondaryPanes[pid]?.timeframe || '1h',
-    }));
+    const streams = paneIdsFor(layoutMode)
+      .slice(1)
+      .map((pid) => ({
+        symbol: secondaryPanes[pid]?.symbol || 'EURUSD',
+        tf: secondaryPanes[pid]?.timeframe || '1h',
+      }));
     marketWs.setExtraSubscriptions(streams);
-    return () => {
-      marketWs.setExtraSubscriptions([]);
-    };
+    return () => marketWs.setExtraSubscriptions([]);
   }, [layoutMode, secondaryPanes]);
 
-  if (layoutMode === '1') {
-    return <ChartContainer />;
-  }
+  // A maximized pane that the new layout does not have is no longer maximized
+  useEffect(() => {
+    setMaximized((m) => (m && paneIdsFor(layoutMode).includes(m as never) ? m : null));
+  }, [layoutMode]);
 
-  const isPrimaryActive = activePaneId === 'pane-1';
-  const primaryClass = `flex min-w-0 min-h-0 overflow-hidden relative ${
-    isPrimaryActive
-      ? 'ring-2 ring-inset ring-accent z-[2]'
-      : 'ring-1 ring-inset ring-transparent'
-  }`;
+  const shown = maximized ?? null;
+  const gridCols = shown ? 1 : cols;
+  const gridRows = shown ? 1 : rows;
 
-  const primaryBadge = (
-    <div
-      onMouseDownCapture={() => setActivePaneId('pane-1')}
-      className={`absolute top-1.5 right-14 z-20 flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] font-semibold select-none pointer-events-auto cursor-pointer transition-opacity ${
-        isPrimaryActive
-          ? 'bg-accent border-accent text-white shadow-sm opacity-100'
-          : 'bg-surface/90 border-line text-muted opacity-75 hover:opacity-100'
-      }`}
-      title="Pane 1 (Alt+1)"
-    >
-      <span className="font-mono-num">#1</span>
-      <span>{symbol}</span>
-      <span className="opacity-80">· {timeframe}</span>
-      {isPrimaryActive && (
-        <span className="ml-0.5 px-1 rounded bg-white/20 text-[9px] tracking-wider">ACTIVE</span>
-      )}
-    </div>
-  );
-
-  if (layoutMode === '2v') {
-    return (
-      <div className="flex-1 grid grid-cols-2 grid-rows-1 min-h-0 overflow-hidden bg-line gap-[1px]">
-        <div className={primaryClass} onMouseDownCapture={() => setActivePaneId('pane-1')}>
-          {isPrimaryActive && (
-            <div className="absolute top-0 left-0 right-0 h-[2px] bg-accent z-30 pointer-events-none" />
-          )}
-          {primaryBadge}
-          <ChartContainer />
-        </div>
-        <div className="min-w-0 min-h-0 overflow-hidden">
-          <SecondaryChartPane paneId="pane-2" />
-        </div>
-      </div>
-    );
-  }
-
-  if (layoutMode === '2h') {
-    return (
-      <div className="flex-1 grid grid-cols-1 grid-rows-2 min-h-0 overflow-hidden bg-line gap-[1px]">
-        <div className={primaryClass} onMouseDownCapture={() => setActivePaneId('pane-1')}>
-          {isPrimaryActive && (
-            <div className="absolute top-0 left-0 right-0 h-[2px] bg-accent z-30 pointer-events-none" />
-          )}
-          {primaryBadge}
-          <ChartContainer />
-        </div>
-        <div className="min-w-0 min-h-0 overflow-hidden">
-          <SecondaryChartPane paneId="pane-2" />
-        </div>
-      </div>
-    );
-  }
-
-  // 4-Split Grid (2x2)
   return (
-    <div className="flex-1 grid grid-cols-2 grid-rows-2 min-h-0 overflow-hidden bg-line gap-[1px]">
-      <div className={primaryClass} onMouseDownCapture={() => setActivePaneId('pane-1')}>
-        {isPrimaryActive && (
-          <div className="absolute top-0 left-0 right-0 h-[2px] bg-accent z-30 pointer-events-none" />
-        )}
-        {primaryBadge}
-        <ChartContainer />
-      </div>
-      <div className="min-w-0 min-h-0 overflow-hidden">
-        <SecondaryChartPane paneId="pane-2" />
-      </div>
-      <div className="min-w-0 min-h-0 overflow-hidden">
-        <SecondaryChartPane paneId="pane-3" />
-      </div>
-      <div className="min-w-0 min-h-0 overflow-hidden">
-        <SecondaryChartPane paneId="pane-4" />
-      </div>
+    <div
+      className="flex-1 grid min-w-0 min-h-0 overflow-hidden bg-line gap-[1px]"
+      style={{
+        gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`,
+        gridTemplateRows: `repeat(${gridRows}, minmax(0, 1fr))`,
+      }}
+    >
+      {ids.map((pid, i) => {
+        const active = multi && activePaneId === pid;
+        return (
+          <div
+            key={pid}
+            data-pane={pid}
+            onMouseDownCapture={() => setActivePaneId(pid)}
+            className={`relative flex min-w-0 min-h-0 overflow-hidden ${
+              shown && shown !== pid ? 'hidden' : ''
+            } ${active ? 'ring-2 ring-inset ring-accent z-[2]' : ''}`}
+          >
+            {active && (
+              <div className="absolute top-0 left-0 right-0 h-[2px] bg-accent z-30 pointer-events-none" />
+            )}
+            {multi && (
+              <div
+                onDoubleClick={() => setMaximized((m) => (m === pid ? null : pid))}
+                title={`Pane ${i + 1} (Alt+${i + 1}). Double-click to ${shown === pid ? 'restore' : 'enlarge'}`}
+                className={`absolute top-1.5 right-14 z-20 px-1.5 py-0.5 rounded border text-[10.5px] font-semibold font-mono-num select-none cursor-pointer pointer-events-auto ${
+                  active
+                    ? 'bg-accent border-accent text-white'
+                    : 'bg-surface/90 border-line text-muted hover:text-fg'
+                }`}
+              >
+                {i + 1}
+              </div>
+            )}
+            <PaneContext.Provider value={pid}>
+              <ChartContainer paneId={pid} />
+            </PaneContext.Provider>
+          </div>
+        );
+      })}
     </div>
   );
 };

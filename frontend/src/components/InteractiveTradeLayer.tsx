@@ -5,6 +5,8 @@ import { Plus, X, ArrowUpDown, AlertTriangle, Bell, RotateCcw } from './icons';
 import { api } from '../services/api';
 import { unlockAudio } from '../services/sound';
 import { useChartStore } from '../store/useChartStore';
+import { usePaneScope } from '../store/paneScope';
+import { describeModify } from '../utils/orderSummary';
 import { PriceAlertItem } from '../types/chart';
 import { formatTradePrice } from '../utils/formatPrice';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
@@ -98,6 +100,8 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
   dragActiveRef,
   cancelDragRef,
 }) => {
+  // This pane's view of the store: its own symbol, candles and drawings
+  const useChartStore = usePaneScope();
   void coordTick;
 
   const {
@@ -110,6 +114,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
     positions,
     orders,
     alerts,
+    alertLines,
     paperAccount,
     addAlert,
     updateAlertPrice,
@@ -395,6 +400,24 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
           'success',
           `Updated Paper ${tr.side} (${tr.isPending ? `Entry ${formatTradePrice(newEntry, digits)} | ` : ''}SL ${formatTradePrice(newSl, digits)} | TP ${formatTradePrice(newTp, digits)})`
         );
+        return;
+      }
+
+      // Moving a line can change a live position, so it always asks first
+      const confirmed = await useChartStore.getState().askConfirm(
+        describeModify({
+          ticket: Number(tr.id),
+          symbol: tr.symbol,
+          isPending: tr.isPending,
+          entry: newEntry,
+          sl: newSl,
+          tp: newTp,
+        })
+      );
+      if (!confirmed) {
+        setEntryDraft(cur.origEntry.toFixed(digits));
+        setSlDraft(cur.origSl > 0 ? cur.origSl.toFixed(digits) : '');
+        setTpDraft(cur.origTp > 0 ? cur.origTp.toFixed(digits) : '');
         return;
       }
 
@@ -1205,7 +1228,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
       {/* Draggable Price Alert Lines (Active + Triggered so alerts never vanish silently) */}
       {!replay.isActive &&
         alerts
-          .filter((a) => a.symbol === symbol && (a.active || a.triggered))
+          .filter((a) => a.symbol === symbol && (a.active || a.triggered) && !alertLines[a.id])
           .map((alert) => {
             const isDraggingAlert = alertDrag?.alert.id === alert.id;
             const effPrice = isDraggingAlert ? alertDrag.curPrice : alert.price;
@@ -1304,7 +1327,7 @@ export const InteractiveTradeLayer: React.FC<InteractiveTradeLayerProps> = ({
             );
           }) ||
           alerts
-            .filter((a) => a.symbol === symbol && (a.active || a.triggered))
+            .filter((a) => a.symbol === symbol && (a.active || a.triggered) && !alertLines[a.id])
             .some((a) => {
               const ay = priceToY(a.price);
               return ay !== null && Math.abs(hoverCursor.y - ay) < 14;

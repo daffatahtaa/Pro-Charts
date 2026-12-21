@@ -623,7 +623,7 @@ async def websocket_stream(websocket: WebSocket):
                     raw_streams = msg.get("streams") or []
                     resolved_list: List[Dict[str, str]] = []
                     seen = set()
-                    for item in raw_streams[:6]:
+                    for item in raw_streams[:16]:  # up to 15 other panes of a 16-chart layout
                         if not isinstance(item, dict):
                             continue
                         s_raw = item.get("symbol")
