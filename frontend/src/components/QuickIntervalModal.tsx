@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Clock } from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { parseInterval } from '../types/chart';
+import { intervalBoxTarget, typedStart } from '../utils/typeAnywhere';
 
 export const QuickIntervalModal: React.FC = () => {
   const {
@@ -42,20 +43,15 @@ export const QuickIntervalModal: React.FC = () => {
         return;
       }
 
-      // Single printable key
-      if (e.key.length !== 1) return;
-
-      // Letter A-Z -> Open Symbol Search directly with first letter
-      if (/^[a-zA-Z]$/.test(e.key)) {
-        e.preventDefault();
-        openSymbolSearchWithQuery(e.key.toUpperCase());
-        return;
-      }
-
-      // Digit 0-9 -> Open Change Interval HUD
-      if (/^[0-9]$/.test(e.key)) {
-        e.preventDefault();
-        setRawInput(e.key);
+      const start = typedStart(e);
+      if (!start) return;
+      e.preventDefault();
+      if (start.kind === 'symbol') {
+        // A letter opens the symbol search with that letter typed
+        openSymbolSearchWithQuery(start.text);
+      } else {
+        // A digit opens the interval box
+        setRawInput(start.text);
         setOpen(true);
       }
     };
@@ -104,7 +100,7 @@ export const QuickIntervalModal: React.FC = () => {
 
   const handleChange = (val: string) => {
     // If user types a letter other than m/h/d/w/M (e.g. searching US30), hand off to Symbol Search
-    if (/[a-zA-Z]/.test(val) && !/^\d+[mhdwM]?$/i.test(val)) {
+    if (intervalBoxTarget(val) === 'symbol') {
       setOpen(false);
       openSymbolSearchWithQuery(val.toUpperCase());
       return;

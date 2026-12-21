@@ -280,6 +280,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   });
   const [hoverCursor, setHoverCursor] = useState<{ y: number; price: number } | null>(null);
   const [isScrolledAway, setIsScrolledAway] = useState<boolean>(false);
+  /** Why the candles could not be shown: the server failed, or it has none for this symbol and interval */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [yMarkers, setYMarkers] = useState<YAxisMarkersState>({
     lastY: null,
     lastPrice: null,
@@ -2224,10 +2226,12 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     let cancelled = false;
 
     setLoadingCandles(true);
+    setLoadError(null);
     api
       .getCandles(symbol, timeframe, 1500)
       .then((res) => {
         if (cancelled) return;
+        if (res.candles.length === 0) setLoadError('The server has no candles for this symbol and interval.');
         if (res.symbol && res.symbol !== symbol) {
           syncResolvedSymbol(res.symbol);
         }
@@ -2263,6 +2267,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       })
       .catch((err) => {
         console.error('Failed to load candles:', err);
+        if (!cancelled) setLoadError(err?.message || 'The server did not answer.');
       })
       .finally(() => {
         if (!cancelled) setLoadingCandles(false);
@@ -4608,6 +4613,25 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           <div className="flex items-center gap-2 px-3 py-2 rounded bg-surface border border-line text-[12px] text-fg">
             <Loader2 className="w-4 h-4 animate-spin text-accent" />
             <span>Loading {symbol} ({timeframe})...</span>
+          </div>
+        </div>
+      )}
+
+      {/* Loading failed, or there is nothing to show */}
+      {loadError && !isLoadingCandles && (
+        <div role="alert" className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
+          <div className="pointer-events-auto flex flex-col items-center gap-2 px-4 py-3 rounded-md bg-surface border border-line shadow-tv text-[12px] text-fg max-w-[320px] text-center">
+            <span className="font-semibold">
+              Could not load {symbol} ({timeframe})
+            </span>
+            <span className="text-muted">{loadError}</span>
+            <button
+              type="button"
+              onClick={() => useChartStore.getState().retryLoad()}
+              className="px-3 py-1 rounded bg-accent text-white font-semibold hover:opacity-90 cursor-pointer"
+            >
+              Try again
+            </button>
           </div>
         </div>
       )}

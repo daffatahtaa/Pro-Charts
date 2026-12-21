@@ -217,7 +217,7 @@ export const LeftDrawingBar: React.FC = () => {
                   setActiveTool(defaultToolId);
                   setOpenGroup(null);
                 }}
-                title={defaultToolObj?.label || group.label}
+                title={`${defaultToolObj?.label || group.label}${defaultToolObj?.shortcut ? ` (${defaultToolObj.shortcut})` : ''}`}
                 className={`w-[40px] h-[36px] rounded flex items-center justify-center transition-colors relative cursor-pointer ${
                   isGroupActive
                     ? 'text-accent bg-accent/15'

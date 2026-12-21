@@ -505,6 +505,8 @@ interface ChartStore {
   setDrawingClipboard: (v: CopiedClipboardState) => void;
   setShortcutsOpen: (open: boolean) => void;
   setGoToOpen: (open: boolean) => void;
+  /** Ask the charts to load their candles again */
+  retryLoad: () => void;
   toggleAutoScale: () => void;
   setAutoScale: (auto: boolean) => void;
   setTimezone: (tz: string) => void;
@@ -1841,6 +1843,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   setDrawingClipboard: (drawingClipboard) => set({ drawingClipboard }),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   setGoToOpen: (goToOpen) => set({ goToOpen }),
+  retryLoad: () => set((state) => ({ symbolReloadNonce: state.symbolReloadNonce + 1 })),
 
   toggleAutoScale: () => set((state) => ({ autoScale: !state.autoScale })),
 

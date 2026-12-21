@@ -1,3 +1,4 @@
+import { shortcutLabel } from './shortcuts';
 export interface ToolOption {
   id: string;
   label: string;
@@ -24,15 +25,15 @@ export const TOOL_GROUPS: ToolGroup[] = [
       {
         title: 'LINES',
         tools: [
-          { id: 'segment', label: 'Trendline', shortcut: 'Alt + T' },
+          { id: 'segment', label: 'Trendline', shortcut: shortcutLabel('tool.trendline') },
           { id: 'rayLine', label: 'Ray' },
           { id: 'infoLine', label: 'Info line' },
           { id: 'straightLine', label: 'Extended line' },
           { id: 'trendAngle', label: 'Trend angle' },
-          { id: 'horizontalStraightLine', label: 'Horizontal line', shortcut: 'Alt + H' },
-          { id: 'horizontalRayLine', label: 'Horizontal ray', shortcut: 'Alt + J' },
-          { id: 'verticalStraightLine', label: 'Vertical line', shortcut: 'Alt + V' },
-          { id: 'crossLine', label: 'Crossline', shortcut: 'Alt + C' },
+          { id: 'horizontalStraightLine', label: 'Horizontal line', shortcut: shortcutLabel('tool.horizontal') },
+          { id: 'horizontalRayLine', label: 'Horizontal ray', shortcut: shortcutLabel('tool.horizontalRay') },
+          { id: 'verticalStraightLine', label: 'Vertical line', shortcut: shortcutLabel('tool.vertical') },
+          { id: 'crossLine', label: 'Crossline', shortcut: shortcutLabel('tool.cross') },
         ],
       },
       {
@@ -62,7 +63,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
       {
         title: 'FIBONACCI',
         tools: [
-          { id: 'fibonacciLine', label: 'Fib retracement', shortcut: 'Alt + F' },
+          { id: 'fibonacciLine', label: 'Fib retracement', shortcut: shortcutLabel('tool.fib') },
           { id: 'fibExtension', label: 'Trend-based fib extension' },
           { id: 'fibChannel', label: 'Fib channel' },
           { id: 'fibTimeZone', label: 'Fib time zone' },
@@ -177,7 +178,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
       {
         title: 'SHAPES',
         tools: [
-          { id: 'rectBox', label: 'Rectangle', shortcut: 'Alt + Shift + R' },
+          { id: 'rectBox', label: 'Rectangle', shortcut: shortcutLabel('tool.rect') },
           { id: 'rotatedRectangle', label: 'Rotated rectangle' },
           { id: 'pathTool', label: 'Path' },
           { id: 'circleShape', label: 'Circle' },

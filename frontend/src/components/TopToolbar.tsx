@@ -502,7 +502,7 @@ export const TopToolbar: React.FC = () => {
         <button
           onClick={undoDrawing}
           disabled={undoStack.length === 0}
-          title="Undo Drawing (Ctrl+Z)"
+          title={`Undo Drawing${shortcutHint('edit.undo')}`}
           className="p-1.5 rounded text-fg hover:bg-line disabled:opacity-30 transition-colors shrink-0"
         >
           <Undo2 className="w-3.5 h-3.5" />
@@ -510,7 +510,7 @@ export const TopToolbar: React.FC = () => {
         <button
           onClick={redoDrawing}
           disabled={redoStack.length === 0}
-          title="Redo Drawing (Ctrl+Y)"
+          title={`Redo Drawing${shortcutHint('edit.redo')}`}
           className="p-1.5 rounded text-fg hover:bg-line disabled:opacity-30 transition-colors shrink-0"
         >
           <Redo2 className="w-3.5 h-3.5" />
@@ -696,7 +696,7 @@ export const TopToolbar: React.FC = () => {
         <button
           type="button"
           onClick={toggleChartFullscreen}
-          title={isChartFullscreen ? 'Exit Fullscreen (Shift + F)' : 'Fullscreen mode (Shift + F)'}
+          title={`${isChartFullscreen ? 'Exit fullscreen' : 'Fullscreen mode'}${shortcutHint('view.fullscreen')}`}
           className={`p-1.5 rounded transition-colors cursor-pointer ${
             isChartFullscreen
               ? 'text-accent bg-accent/15'

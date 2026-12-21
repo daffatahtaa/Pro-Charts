@@ -139,6 +139,12 @@ export function shortcutFor(id: string): Shortcut | undefined {
   return SHORTCUTS.find((s) => s.id === id);
 }
 
+/** The keys of a shortcut as written on a button or in a menu: "Alt+H", or nothing for an unknown id. */
+export function shortcutLabel(id: string, mac = isMac()): string {
+  const s = shortcutFor(id);
+  return s ? formatCombo(s, mac) : '';
+}
+
 /** The text to add to a tooltip: " (Alt+H)", or nothing when there is no such shortcut. */
 export function shortcutHint(id: string, mac = isMac()): string {
   const s = shortcutFor(id);
