@@ -492,7 +492,18 @@ export const LeftDrawingBar: React.FC = () => {
 
       {/* 16. Remove All Drawings */}
       <button
-        onClick={() => bridge.clearAllOverlays?.()}
+        onClick={async () => {
+          const st = useChartStore.getState();
+          const count = st.drawingsList.length;
+          if (count === 0) return;
+          const ok = await st.askConfirm({
+            title: 'Remove all drawings',
+            message: `Remove ${count} drawing${count === 1 ? '' : 's'} from ${st.symbol}?`,
+            confirmLabel: 'Remove all',
+            tone: 'sell',
+          });
+          if (ok) bridge.clearAllOverlays?.();
+        }}
         title="Remove All Drawings"
         className="w-[40px] h-[36px] rounded flex items-center justify-center text-muted hover:bg-down/15 hover:text-down transition-colors cursor-pointer"
       >

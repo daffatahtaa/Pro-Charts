@@ -133,6 +133,20 @@ export type ChartType =
 
 export type LayoutMode = '1' | '2v' | '2h' | '3v' | '3h' | '4' | '6' | '8' | '9' | '12' | '16';
 
+/** What Copy put on the drawing clipboard: a price (from the menu) or a whole drawing. */
+export type CopiedClipboardState =
+  | { type: 'price'; price: number }
+  | { type: 'overlay'; item: DrawingItem }
+  | null;
+
+/** How a pane's price axis is drawn. `invert` turns it upside down. */
+export type ScaleMode = 'normal' | 'log' | 'percent';
+export interface PaneScale {
+  mode: ScaleMode;
+  invert: boolean;
+}
+export const DEFAULT_PANE_SCALE: PaneScale = { mode: 'normal', invert: false };
+
 export type MagnetMode = 'normal' | 'weak_magnet' | 'strong_magnet';
 
 export type TradeLineStyle = 'solid' | 'dashed' | 'dotted';

@@ -40,6 +40,8 @@ import { FloatingFavoritesBar } from './components/FloatingFavoritesBar';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { startAlertWatcher } from './services/alertWatcher';
 import { paneIdsFor } from './utils/layouts';
+import { matchShortcut } from './utils/shortcuts';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 
 export function App() {
   const {
@@ -183,7 +185,7 @@ export function App() {
   // Price alerts are checked for every symbol, not just the one on the chart
   useEffect(() => startAlertWatcher(), []);
 
-  // Global shortcuts: Ctrl+K, Ctrl+Z/Y, Snapshot (Ctrl+Alt+S, Ctrl+Shift+S, Alt+S), Fullscreen (Shift+F, Esc)
+  // Global shortcuts (the list lives in utils/shortcuts.ts; the chart panes handle the drawing and chart ones)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -193,50 +195,75 @@ export function App() {
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable);
-
-      const key = e.key.toLowerCase();
       // Undo and redo belong to the chart, so they wait while a dialog is open
       const modalOpen =
         !!document.querySelector('dialog[open]') ||
         !!useChartStore.getState().drawingSettingsOverlayId;
 
-      if ((e.ctrlKey || e.metaKey) && key === 'k') {
+      const action = matchShortcut(e);
+      if (action === 'search.quick') {
         e.preventDefault();
         const st = useChartStore.getState();
         st.setQuickSearchOpen(!st.quickSearchOpen);
-      } else if (!isInput && (e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && key === 's') {
-        e.preventDefault();
-        void downloadSnapshot();
-      } else if (!isInput && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && key === 's') {
-        e.preventDefault();
-        void copySnapshotImage();
-      } else if (!isInput && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && key === 's') {
-        e.preventDefault();
-        void copySnapshotLink();
-      } else if (!isInput && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^[1-9]$/.test(key)) {
+        return;
+      }
+      if (isInput) return;
+
+      // Alt+1 to Alt+9 focus a pane of a multi-chart layout
+      const pane = /^Digit([1-9])$/.exec(e.code);
+      if (pane && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         const st = useChartStore.getState();
-        const idx = Number(key);
+        const idx = Number(pane[1]);
         if (st.layoutMode !== '1' && idx <= paneIdsFor(st.layoutMode).length) {
           e.preventDefault();
           st.setActivePaneId(`pane-${idx}`);
         }
-      } else if (!isInput && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && key === 'f') {
+        return;
+      }
+
+      switch (action) {
+        case 'snapshot.download':
+          e.preventDefault();
+          void downloadSnapshot();
+          return;
+        case 'snapshot.copy':
+          e.preventDefault();
+          void copySnapshotImage();
+          return;
+        case 'snapshot.link':
+          e.preventDefault();
+          void copySnapshotLink();
+          return;
+        case 'view.fullscreen':
+          e.preventDefault();
+          toggleChartFullscreen();
+          return;
+        case 'help.shortcuts':
+          e.preventDefault();
+          useChartStore.getState().setShortcutsOpen(true);
+          return;
+        case 'edit.undo':
+          if (!modalOpen) {
+            e.preventDefault();
+            useChartStore.getState().undoDrawing();
+          }
+          return;
+        case 'edit.redo':
+          if (!modalOpen) {
+            e.preventDefault();
+            useChartStore.getState().redoDrawing();
+          }
+          return;
+      }
+      // `?` on keyboards where it is not Shift+Slash
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        toggleChartFullscreen();
-      } else if (!isInput && e.key === 'Escape' && useChartStore.getState().isChartFullscreen) {
+        useChartStore.getState().setShortcutsOpen(true);
+        return;
+      }
+      if (e.key === 'Escape' && useChartStore.getState().isChartFullscreen) {
         e.preventDefault();
         setChartFullscreen(false);
-      } else if (!isInput && !modalOpen && (e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        useChartStore.getState().undoDrawing();
-      } else if (
-        !isInput &&
-        !modalOpen &&
-        (e.ctrlKey || e.metaKey) &&
-        (key === 'y' || (e.shiftKey && key === 'z'))
-      ) {
-        e.preventDefault();
-        useChartStore.getState().redoDrawing();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -334,6 +361,7 @@ export function App() {
         <SymbolSearchModal />
         <QuickSearchModal />
         <ConfirmDialog />
+        <ShortcutsDialog />
         <LayoutsModal />
         <IndicatorsModal />
         <ChartSettingsModal />

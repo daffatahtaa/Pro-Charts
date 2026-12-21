@@ -26,7 +26,7 @@ import {
 import { useChartStore } from '../store/useChartStore';
 import { usePaneScope } from '../store/paneScope';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
-import { DrawingItem } from '../types/chart';
+import { CopiedClipboardState, DrawingItem } from '../types/chart';
 
 export interface ContextMenuState {
   x: number;
@@ -37,10 +37,7 @@ export interface ContextMenuState {
   targetOverlayId?: string | null;
 }
 
-export type CopiedClipboardState =
-  | { type: 'price'; price: number }
-  | { type: 'overlay'; item: DrawingItem }
-  | null;
+export type { CopiedClipboardState };
 
 interface ChartContextMenuProps {
   menu: ContextMenuState | null;

@@ -45,6 +45,9 @@ import {
   WorkspaceTab,
   NamedLayout,
   SavedChartTemplate,
+  DEFAULT_PANE_SCALE,
+  PaneScale,
+  CopiedClipboardState,
 } from '../types/chart';
 import {
   cleanName,
@@ -341,7 +344,12 @@ interface ChartStore {
   indicatorsModalOpen: boolean;
   indicatorsModalTab: 'catalog' | 'pine';
   openPineEditor: () => void;
-  logScale: boolean;
+  /** The price axis of each pane (missing = normal) */
+  paneScale: Partial<Record<PaneId, PaneScale>>;
+  /** The drawing (or price) last copied, shared by every pane */
+  drawingClipboard: CopiedClipboardState;
+  shortcutsOpen: boolean;
+  goToOpen: boolean;
   autoScale: boolean;
   timezone: string; // IANA timezone string e.g. 'Asia/Jakarta'
 
@@ -468,7 +476,10 @@ interface ChartStore {
   cycleWatchlistFlag: (symbol: string) => void;
   organizeWatchlist: () => Promise<void>;
   setIndicatorsModalOpen: (open: boolean) => void;
-  toggleLogScale: () => void;
+  setPaneScale: (paneId: PaneId, patch: Partial<PaneScale>) => void;
+  setDrawingClipboard: (v: CopiedClipboardState) => void;
+  setShortcutsOpen: (open: boolean) => void;
+  setGoToOpen: (open: boolean) => void;
   toggleAutoScale: () => void;
   setAutoScale: (auto: boolean) => void;
   setTimezone: (tz: string) => void;
@@ -701,7 +712,10 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   recentSymbols: loadLSArray(LS_RECENT_SYMBOLS_KEY, []),
   indicatorsModalOpen: false,
   indicatorsModalTab: 'catalog',
-  logScale: false,
+  paneScale: loadLS('tv_pane_scale', {}),
+  drawingClipboard: null,
+  shortcutsOpen: false,
+  goToOpen: false,
   autoScale: true,
   timezone: (() => {
     try {
@@ -1774,7 +1788,20 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   openPineEditor: () => set({ indicatorsModalOpen: true, indicatorsModalTab: 'pine' }),
 
-  toggleLogScale: () => set((state) => ({ logScale: !state.logScale })),
+  setPaneScale: (paneId, patch) =>
+    set((state) => {
+      const paneScale = {
+        ...state.paneScale,
+        [paneId]: { ...(state.paneScale[paneId] ?? DEFAULT_PANE_SCALE), ...patch },
+      };
+      try {
+        localStorage.setItem('tv_pane_scale', JSON.stringify(paneScale));
+      } catch {}
+      return { paneScale };
+    }),
+  setDrawingClipboard: (drawingClipboard) => set({ drawingClipboard }),
+  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
+  setGoToOpen: (goToOpen) => set({ goToOpen }),
 
   toggleAutoScale: () => set((state) => ({ autoScale: !state.autoScale })),
 

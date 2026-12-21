@@ -21,11 +21,13 @@ import {
   Minimize,
   Camera,
   Trash2,
+  Info,
 } from './icons';
 import { api } from '../services/api';
 import { useChartStore } from '../store/useChartStore';
 import { CHART_TYPES } from '../utils/chartTypes';
 import { feedLabel } from '../utils/feedStatus';
+import { shortcutHint } from '../utils/shortcuts';
 import { LAYOUTS, paneIdsFor } from '../utils/layouts';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -656,11 +658,20 @@ export const TopToolbar: React.FC = () => {
         <button
           type="button"
           onClick={() => useChartStore.getState().setQuickSearchOpen(true)}
-          title="Quick search (Ctrl+K)"
+          title={`Quick search${shortcutHint('search.quick')}`}
           aria-label="Quick search"
           className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
         >
           <SearchIcon className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => useChartStore.getState().setShortcutsOpen(true)}
+          title={`Keyboard shortcuts${shortcutHint('help.shortcuts')}`}
+          aria-label="Keyboard shortcuts"
+          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
+        >
+          <Info className="w-4 h-4" />
         </button>
         <button
           type="button"

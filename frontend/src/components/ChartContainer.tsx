@@ -20,14 +20,16 @@ import { buildDefaultRRPoints } from '../overlays/riskRewardOverlay';
 import { useChartStore } from '../store/useChartStore';
 import { paneStoreFor } from '../store/paneScope';
 import { barAtOrBefore, crosshairBus, matchBarSpace, viewBus, viewSyncGuard } from '../utils/paneSync';
+import { matchShortcut } from '../utils/shortcuts';
 import { CUSTOM_SERIES, REBUILT_TYPES, klineTypeFor, liveHeikinAshi, toDisplayCandles } from '../utils/chartTypes';
 import { COMPARE_INDICATORS, SERIES_INDICATOR, registerSeriesIndicators, seriesStyle } from '../utils/chartSeries';
 import { COMPARE_COLORS } from '../utils/compare';
 
 registerSeriesIndicators();
-import type { PaneId } from '../types/chart';
+import type { CopiedClipboardState, PaneId } from '../types/chart';
 import {
   Candle,
+  DEFAULT_PANE_SCALE,
   DrawingItem,
   getContrastTextColor,
   getTimeframeSeconds,
@@ -53,7 +55,6 @@ import {
   ChartOrderTicketModal,
   ChartTableViewModal,
   ContextMenuState,
-  CopiedClipboardState,
 } from './ChartContextMenu';
 
 function reprojectDrawingsOnChart(
@@ -204,6 +205,17 @@ function doesSegmentIntersectBox(
 
 const NO_SYMBOLS: string[] = [];
 
+/** Which drawing tool each tool shortcut picks */
+const TOOL_SHORTCUTS: Record<string, string> = {
+  'tool.trendline': 'segment',
+  'tool.horizontal': 'horizontalStraightLine',
+  'tool.horizontalRay': 'horizontalRayLine',
+  'tool.vertical': 'verticalStraightLine',
+  'tool.cross': 'crossLine',
+  'tool.fib': 'fibonacciLine',
+  'tool.rect': 'rectBox',
+};
+
 /** Time of the bar at the left edge of the view. */
 function viewAnchor(chart: { getDataList(): any[]; getVisibleRange(): any }): number {
   const list = chart.getDataList();
@@ -250,7 +262,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   const syncYAxisRef = useRef<() => void>(() => {});
   const dragActiveRef = useRef<boolean>(false);
   const cancelDragRef = useRef<(() => void) | null>(null);
-  const prevLogScaleRef = useRef<boolean>(useChartStore.getState().logScale);
+  const prevScaleRef = useRef('normal|false');
   const unselectedDragBlockedIdRef = useRef<string | null>(null);
   const pendingMoveUndoSnapshotRef = useRef<DrawingItem[] | null>(null);
   const restoreSeqRef = useRef<number>(0);
@@ -285,7 +297,12 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   // Right-click chart context menu, locked Vertical Cursor & Modals
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [lockedCursorTs, setLockedCursorTs] = useState<number | null>(null);
-  const [copiedClipboard, setCopiedClipboard] = useState<CopiedClipboardState>(null);
+  // The copied drawing lives in the store, so it can be pasted into any pane
+  const copiedClipboard = useChartStore((st) => st.drawingClipboard);
+  const setCopiedClipboard = useCallback(
+    (v: CopiedClipboardState) => useChartStore.getState().setDrawingClipboard(v),
+    [useChartStore]
+  );
   const [orderDialogPrice, setOrderDialogPrice] = useState<number | null>(null);
   const [tableViewOpen, setTableViewOpen] = useState(false);
 
@@ -379,7 +396,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     drawingsLocked,
     drawingsVisible,
     activeIndicators,
-    logScale,
+    paneScale,
     replay,
     account,
     paperAccount,
@@ -411,6 +428,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     compareByPane,
     registerBridge,
   } = useChartStore();
+  const scale = paneScale[paneId] ?? DEFAULT_PANE_SCALE;
   const compareList = compareByPane[paneId] ?? NO_SYMBOLS;
   const comparing = compareList.length > 0;
 
@@ -1919,9 +1937,10 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     const chart = chartRef.current;
     if (!chart) return;
 
-    const logScaleChanged = prevLogScaleRef.current !== logScale;
-    prevLogScaleRef.current = logScale;
-    const freeMoveSnap = !logScaleChanged ? getYAxisFreeMoveSnapshot(chart) : null;
+    const scaleKey = `${scale.mode}|${scale.invert}`;
+    const scaleChanged = prevScaleRef.current !== scaleKey;
+    prevScaleRef.current = scaleKey;
+    const freeMoveSnap = !scaleChanged ? getYAxisFreeMoveSnapshot(chart) : null;
 
     const mappedCandleType = klineTypeFor(chartType);
 
@@ -2025,7 +2044,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         tickLine: { show: true, size: 1, length: 3, color: tokenHex('line') },
       },
       yAxis: {
-        type: (logScale ? 'log' : comparing ? 'percentage' : 'normal') as any,
+        type: (scale.mode === 'log' ? 'log' : scale.mode === 'percent' || comparing ? 'percentage' : 'normal') as any,
+        reverse: scale.invert,
         axisLine: { show: true, color: tokenHex('line'), size: 1 },
         tickText: {
           color: tokenHex('muted'),
@@ -2113,7 +2133,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     try {
       chart.setTimezone(timezone);
     } catch {}
-  }, [chartSettings, chartType, logScale, timezone, comparing]);
+  }, [chartSettings, chartType, scale.mode, scale.invert, timezone, comparing]);
 
   // Symbols laid over this chart: loaded at the chart's interval and drawn as lines on a percent scale
   const compareKey = compareList.join(',');
@@ -2754,79 +2774,98 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         }
       }
 
-      if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        const key = e.key.toLowerCase();
-        if (e.shiftKey && key === 'r') {
+      const action = isInputFocused ? null : matchShortcut(e);
+      if (action) {
+        const st = useChartStore.getState();
+        const tool = TOOL_SHORTCUTS[action];
+        if (tool) {
           e.preventDefault();
-          useChartStore.getState().setActiveTool('rectBox');
+          st.setActiveTool(tool);
           return;
         }
-        if (e.shiftKey && (key === 's' || key === 'b')) {
-          e.preventDefault();
-          const st = useChartStore.getState();
-          const p = Number(getCursorOrLastPrice().toFixed(st.symbolInfo.digits ?? 2));
-          if (p > 0) {
-            const side = key === 's' ? 'SELL' : 'BUY';
-            if (st.replay.isActive) {
-              st.placePaperOrder({
-                side,
-                order_mode: 'PENDING',
-                entry_price: p,
-                volume: st.defaultLot,
-              });
+        const scale = st.paneScale[paneId] ?? DEFAULT_PANE_SCALE;
+        switch (action) {
+          case 'view.reset':
+            e.preventDefault();
+            st.bridge.resetChartScale?.();
+            return;
+          case 'scale.log':
+            e.preventDefault();
+            st.setPaneScale(paneId, { mode: scale.mode === 'log' ? 'normal' : 'log' });
+            return;
+          case 'scale.percent':
+            e.preventDefault();
+            st.setPaneScale(paneId, { mode: scale.mode === 'percent' ? 'normal' : 'percent' });
+            return;
+          case 'scale.invert':
+            e.preventDefault();
+            st.setPaneScale(paneId, { invert: !scale.invert });
+            return;
+          case 'view.goto':
+            e.preventDefault();
+            st.setGoToOpen(true);
+            return;
+          case 'watchlist.add':
+            e.preventDefault();
+            if (st.watchlistSymbols.includes(st.symbol)) {
+              st.showToast('info', `${st.symbol} is already in the watchlist`);
             } else {
-              st.executeOrder({
-                symbol: st.symbol,
-                side,
-                order_mode: 'PENDING',
-                entry_price: p,
-                volume: st.defaultLot,
-                comment: 'TV Shortcut Order',
-              });
+              st.addWatchlistSymbol(st.symbol);
+              st.showToast('success', `Added ${st.symbol} to the watchlist`);
             }
+            return;
+          case 'pan.left':
+          case 'pan.right': {
+            // Arrow keys belong to a dialog while one is open
+            if (document.querySelector('dialog[open]') || !chartRef.current) return;
+            e.preventDefault();
+            const step = chartRef.current.getBarSpace() * (e.shiftKey ? 10 : 1);
+            chartRef.current.scrollByDistance(action === 'pan.left' ? step : -step);
+            return;
           }
-          return;
-        }
-        if (!e.shiftKey && key === 'r') {
-          e.preventDefault();
-          useChartStore.getState().bridge.resetChartScale?.();
-          return;
-        }
-        if (!e.shiftKey && key === 'a') {
-          e.preventDefault();
-          const st = useChartStore.getState();
-          const d = st.symbolInfo.digits ?? 2;
-          const p = Number(getCursorOrLastPrice().toFixed(d));
-          const curP =
-            !st.replay.isActive && st.liveTick?.bid
-              ? st.liveTick.bid
-              : st.candles[st.candles.length - 1]?.close ?? p;
-          if (p > 0) {
-            st.addAlert({
-              id: `alert_${Date.now()}`,
-              symbol: st.symbol,
-              price: p,
-              condition: p >= curP ? 'CROSSING_UP' : 'CROSSING_DOWN',
-              note: `Alert @ ${p.toFixed(d)}`,
-              active: true,
-              triggered: false,
-            });
-            st.showToast('success', `Alert added on ${st.symbol} @ ${p.toFixed(d)}`);
+          case 'alert.cursor': {
+            e.preventDefault();
+            const d = st.symbolInfo.digits ?? 2;
+            const p = Number(getCursorOrLastPrice().toFixed(d));
+            const curP =
+              !st.replay.isActive && st.liveTick?.bid
+                ? st.liveTick.bid
+                : st.candles[st.candles.length - 1]?.close ?? p;
+            if (p > 0) {
+              st.addAlert({
+                id: `alert_${Date.now()}`,
+                symbol: st.symbol,
+                price: p,
+                condition: p >= curP ? 'CROSSING_UP' : 'CROSSING_DOWN',
+                note: `Alert @ ${p.toFixed(d)}`,
+                active: true,
+                triggered: false,
+              });
+              st.showToast('success', `Alert added on ${st.symbol} @ ${p.toFixed(d)}`);
+            }
+            return;
           }
-          return;
-        }
-        const altToolMap: Record<string, string> = {
-          t: 'segment',
-          h: 'horizontalStraightLine',
-          j: 'horizontalRayLine',
-          v: 'verticalStraightLine',
-          c: 'crossLine',
-          f: 'fibonacciLine',
-        };
-        if (altToolMap[key]) {
-          e.preventDefault();
-          useChartStore.getState().setActiveTool(altToolMap[key]);
-          return;
+          case 'order.sellLimit':
+          case 'order.buyLimit': {
+            e.preventDefault();
+            const p = Number(getCursorOrLastPrice().toFixed(st.symbolInfo.digits ?? 2));
+            if (p > 0) {
+              const side = action === 'order.sellLimit' ? 'SELL' : 'BUY';
+              if (st.replay.isActive) {
+                st.placePaperOrder({ side, order_mode: 'PENDING', entry_price: p, volume: st.defaultLot });
+              } else {
+                st.executeOrder({
+                  symbol: st.symbol,
+                  side,
+                  order_mode: 'PENDING',
+                  entry_price: p,
+                  volume: st.defaultLot,
+                  comment: 'Shortcut order',
+                });
+              }
+            }
+            return;
+          }
         }
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {

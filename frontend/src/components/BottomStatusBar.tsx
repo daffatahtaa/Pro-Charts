@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock, Check, History, Calendar, Newspaper } from './icons';
 import { useChartStore } from '../store/useChartStore';
-import { getTimeframeSeconds, TIMEZONE_OPTIONS } from '../types/chart';
+import { DEFAULT_PANE_SCALE, getTimeframeSeconds, TIMEZONE_OPTIONS } from '../types/chart';
+import { shortcutHint } from '../utils/shortcuts';
 
 const RANGES = [
   { label: '1D', seconds: 86400 },
@@ -14,8 +15,11 @@ export const BottomStatusBar: React.FC = () => {
   const {
     timeframe,
     candles,
-    logScale,
-    toggleLogScale,
+    paneScale,
+    setPaneScale,
+    activePaneId,
+    goToOpen: jumpOpen,
+    setGoToOpen: setJumpOpen,
     autoScale,
     timezone,
     setTimezone,
@@ -29,7 +33,7 @@ export const BottomStatusBar: React.FC = () => {
 
   const [clock, setClock] = useState('');
   const [tzOpen, setTzOpen] = useState(false);
-  const [jumpOpen, setJumpOpen] = useState(false);
+  const scale = paneScale[activePaneId] ?? DEFAULT_PANE_SCALE;
   const [jumpDate, setJumpDate] = useState('2024-01-01');
   const tzRef = useRef<HTMLDivElement>(null);
   const jumpRef = useRef<HTMLDivElement>(null);
@@ -104,7 +108,7 @@ export const BottomStatusBar: React.FC = () => {
 
         <div className="relative" ref={jumpRef}>
           <button
-            onClick={() => setJumpOpen((v) => !v)}
+            onClick={() => setJumpOpen(!jumpOpen)}
             title="Jump to Historical Date"
             className="flex items-center gap-1 px-2 h-[22px] rounded text-muted hover:text-fg hover:bg-line transition-colors"
           >
@@ -242,10 +246,22 @@ export const BottomStatusBar: React.FC = () => {
         )}
 
         <button
-          onClick={toggleLogScale}
-          title="Toggle Logarithmic Scale"
+          onClick={() => setPaneScale(activePaneId, { mode: scale.mode === 'percent' ? 'normal' : 'percent' })}
+          title={`Percent scale${shortcutHint('scale.percent')}`}
+          aria-pressed={scale.mode === 'percent'}
           className={`px-1.5 h-[22px] rounded font-medium transition-colors ${
-            logScale ? 'text-accent bg-accent/15' : 'text-muted hover:text-fg'
+            scale.mode === 'percent' ? 'text-accent bg-accent/15' : 'text-muted hover:text-fg'
+          }`}
+        >
+          %
+        </button>
+
+        <button
+          onClick={() => setPaneScale(activePaneId, { mode: scale.mode === 'log' ? 'normal' : 'log' })}
+          title={`Logarithmic scale${shortcutHint('scale.log')}`}
+          aria-pressed={scale.mode === 'log'}
+          className={`px-1.5 h-[22px] rounded font-medium transition-colors ${
+            scale.mode === 'log' ? 'text-accent bg-accent/15' : 'text-muted hover:text-fg'
           }`}
         >
           log
