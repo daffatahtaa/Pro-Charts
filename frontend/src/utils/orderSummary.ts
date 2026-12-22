@@ -1,11 +1,16 @@
 import type { PlaceOrderPayload } from '../types/chart';
 
+/** How a confirmation dialog was answered: the main button, the second one (`alt`), or Cancel / Esc. */
+export type ConfirmAnswer = 'ok' | 'alt' | 'cancel';
+
 /** What a confirmation dialog shows before something risky is sent to the broker. */
 export interface ConfirmRequest {
   title: string;
   message: string;
   confirmLabel: string;
   tone: 'buy' | 'sell' | 'neutral';
+  /** A second way to say yes, shown between Cancel and the main button */
+  alt?: string;
 }
 
 /** Plain-words summary of an order, for the confirmation dialog. */

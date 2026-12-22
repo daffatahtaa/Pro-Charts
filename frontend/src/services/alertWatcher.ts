@@ -2,8 +2,7 @@ import { api } from './api';
 import { playAlertSound } from './sound';
 import { marketWs } from './ws';
 import { useChartStore } from '../store/useChartStore';
-import { alertHit } from '../utils/alerts';
-import { linePriceAt } from '../utils/lineAlerts';
+import { levelHit } from '../utils/alerts';
 
 const POLL_MS = 2000;
 /** A symbol the live stream has not ticked for this long is read by polling instead. */
@@ -25,10 +24,9 @@ export function startAlertWatcher(): () => void {
     if (prev === undefined || st.replay.isActive) return;
     for (const alert of st.alerts) {
       if (!alert.active || alert.triggered || alert.symbol !== symbol) continue;
-      // An alert on a drawing watches the line's price now; the line may slope
-      const line = st.alertLines[alert.id];
-      const level = line ? linePriceAt(line, Date.now()) : alert.price;
-      if (level === null || !alertHit({ price: level, condition: alert.condition }, prev, bid)) continue;
+      // An alert on a drawing watches the line's (or the channel's) price now; the line may slope
+      const level = levelHit(alert, st.alertLines[alert.id], Date.now(), prev, bid);
+      if (level === null) continue;
       const shown = Number(level.toFixed(st.watchlistTicks[symbol]?.digits ?? 5));
       const { alertSoundEnabled, alertVolume, alertToastEnabled } = st.chartSettings;
       if (alertSoundEnabled && alert.sound_enabled !== false) playAlertSound(alertVolume);

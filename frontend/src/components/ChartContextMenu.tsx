@@ -27,12 +27,19 @@ import { useChartStore } from '../store/useChartStore';
 import { usePaneScope } from '../store/paneScope';
 import { estimateTradeMoney, formatAccountMoney } from '../utils/calcProfit';
 import { AlertCondition, CopiedClipboardState, DrawingItem } from '../types/chart';
-import { canAlertOn } from '../utils/lineAlerts';
+import { canAlertOn, isChannelDrawing } from '../utils/lineAlerts';
 
 const LINE_ALERT_CHOICES: Array<[AlertCondition, string, string]> = [
   ['CROSSING_UP', 'Up', 'Alert when the price crosses the line going up'],
   ['CROSSING', 'Either', 'Alert when the price crosses the line, either way'],
   ['CROSSING_DOWN', 'Down', 'Alert when the price crosses the line going down'],
+];
+
+const CHANNEL_ALERT_CHOICES: Array<[AlertCondition, string, string]> = [
+  ['ENTERING_CHANNEL', 'Enters', 'Alert when the price moves into the channel'],
+  ['EXITING_CHANNEL', 'Exits', 'Alert when the price leaves the channel'],
+  ['CROSSING_UPPER', 'Upper line', 'Alert when the price crosses the upper line, either way'],
+  ['CROSSING_LOWER', 'Lower line', 'Alert when the price crosses the lower line, either way'],
 ];
 
 export interface ContextMenuState {
@@ -280,15 +287,19 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
           </button>
         )}
 
-        {/* Alert on a line drawing */}
+        {/* Alert on a line or channel drawing */}
         {!isMulti && canAlertOn(targetDrawing.name) && (
           <div className="px-3 py-1.5">
             <div className="flex items-center gap-2.5 mb-1">
               <AlarmClockPlus className="w-4 h-4 text-soft shrink-0" />
-              <span className="flex-1">Alert on this line</span>
+              <span className="flex-1">
+                {isChannelDrawing(targetDrawing.name) ? 'Alert on this channel' : 'Alert on this line'}
+              </span>
             </div>
-            <div className="flex gap-1 pl-[26px]">
-              {LINE_ALERT_CHOICES.map(([condition, label, hint]) => (
+            <div
+              className={`pl-[26px] gap-1 ${isChannelDrawing(targetDrawing.name) ? 'grid grid-cols-2' : 'flex'}`}
+            >
+              {(isChannelDrawing(targetDrawing.name) ? CHANNEL_ALERT_CHOICES : LINE_ALERT_CHOICES).map(([condition, label, hint]) => (
                 <button
                   key={condition}
                   title={hint}

@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Price scale per pane (#46, part 2b):** normal, logarithmic, percent and inverted, chosen for the active pane (the old global `log` button is gone). Double-click the price scale to fit it to the bars, the time scale to reset the zoom.
 - **Shortcuts (#46, part 2b):** every shortcut is in one list that the chart panes, the global handler, the tooltips and the new shortcuts dialog (Shift+/ or the toolbar button) read. Keys are matched by the physical key, so the Alt shortcuts work with Option on a Mac. No existing shortcut changed: Alt+S (copy a snapshot link) and Alt+Shift+S / Alt+Shift+B (pending orders at the cursor) are different keys.
 - **Favorites toolbar (#46, part 2b):** it sits inside the chart area, below the status line, no longer covers the SELL and BUY buttons, and its position is saved as `tv_fav_pos_v2`.
+- **Deleting a drawing that has an alert asks first (#46, part 2c):** deleting a line or channel, or clearing all drawings, while an alert follows it asks whether the alert goes too ("Delete both" is the default). "Keep alert" turns the alert of a line into a plain price alert at the line's price at that moment; the alert of a channel always goes with it. Undoing a deletion brings the drawing back, not its alert.
 
 ### Added
 - **Quick search (#46, part 2a):** Ctrl/Cmd+K (or the toolbar button) opens one search box for symbols, indicators, drawing tools, saved layouts and templates, and actions such as settings, the panels, themes and fullscreen. Results are grouped and ranked, and the keyboard drives it.
@@ -46,6 +47,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Chart (#46, part 2b):** cursor types (cross, dot, arrow), Shift then two clicks to measure, arrow keys to move the chart, a "back to the last bar" button that shows only when the chart is scrolled back, a Symbol tab in Chart settings (body, border and wick colours, decimals), and a clear message with "Try again" when candles cannot be loaded.
 - **Watchlist (#46, part 2b):** Up and Down arrows open the previous or next symbol, Ctrl/Cmd+click and Shift+click select several rows, a right-click menu (add alert, flag, move to section, remove), and prices flash green or red. Selectable columns are not part of this change.
 - **Drawings (#46, part 2b):** a copied drawing can be pasted into any pane, and removing all drawings asks first.
+- **Alerts on channels (#46, part 2c):** right-click a parallel channel or a flat top/bottom channel > "Alert on this channel": when the price enters it, exits it, or crosses its upper or lower line. The alert moves with the channel when you drag it, and the alerts panel shows both levels. The borders count past the drawn ends, and levels are interpolated linearly in price (also on a logarithmic scale). Disjoint, regression and Fibonacci channels and pitchforks are not supported yet.
+- **Indexed to 100 scale (#46, part 2c):** a "100" button next to "%" and "log" in the bottom bar: the first bar in view is 100, and the price scale and the crosshair label show the index. The Ask and Bid labels keep real prices.
+- **Lock the price to bar ratio (#46, part 2c):** a lock next to "auto" keeps the price scale in proportion to the bar width while you zoom the time scale (it switches auto-fit off; not available on the percent and indexed scales or with compared symbols).
+- **Watchlist columns (#46, part 2c):** the button next to "+" chooses between Last, Chg, Chg% and the new Ask and Spread (in points) columns, saved as `tv_watchlist_columns`. A panel too narrow for the choice scrolls sideways with the header in place.
 
 ### Fixed
 - **Drawing tool flyouts (#46, part 2a):** the flyouts of the drawing toolbar were cut off or hidden behind the bottom panel in the first version of the new shell; they open above it again. Dialog panels also no longer shrink to the width of their content.
@@ -61,6 +66,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Alerts for every symbol (#46, part 2b):** price alerts are checked for all symbols, not only the one on the chart, and an alert on a line is checked against the line's price at the time.
 - **Undo and redo (#46, part 2b):** Ctrl/Cmd+Z and Ctrl/Cmd+Y run once per key press (they ran twice) and wait while a dialog is open.
 - **Chart names in multi-chart layouts (#46, part 2b):** a pane opened on its own symbol showed the first symbol's name (a EURUSD pane was titled "Gold / U.S. Dollar"); each pane now shows its own. In percent scale the Ask and Bid labels are no longer cut off, and the shortcuts dialog keeps keys such as Alt+1…9 on one line.
+- **Chart opens on the active tab (#46, part 2c):** after a reload the chart always started on XAUUSD 15m whatever the active workspace tab held. It now opens on the tab's symbol, interval and chart type, and the tab keeps what you change.
+- **Compare mode (#46, part 2c):** faint coloured text behind the legend name is gone (the chart library printed the last value of the compared line at the top left of the pane).
 
 ## [2.6.0] — Bulk Order Management, Pine v6 Full Compatibility, Pair-Correlated News & Multi-Chart Drawing Suite
 

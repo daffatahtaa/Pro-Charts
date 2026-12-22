@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, Check, History, Calendar, Newspaper } from './icons';
+import { Clock, Check, History, Calendar, Newspaper, Lock } from './icons';
 import { useChartStore } from '../store/useChartStore';
 import { DEFAULT_PANE_SCALE, getTimeframeSeconds, TIMEZONE_OPTIONS } from '../types/chart';
 import { shortcutHint } from '../utils/shortcuts';
@@ -17,6 +17,7 @@ export const BottomStatusBar: React.FC = () => {
     candles,
     paneScale,
     setPaneScale,
+    compareByPane,
     activePaneId,
     goToOpen: jumpOpen,
     setGoToOpen: setJumpOpen,
@@ -34,6 +35,7 @@ export const BottomStatusBar: React.FC = () => {
   const [clock, setClock] = useState('');
   const [tzOpen, setTzOpen] = useState(false);
   const scale = paneScale[activePaneId] ?? DEFAULT_PANE_SCALE;
+  const lockUnavailable = scale.mode === 'percent' || scale.mode === 'indexed' || (compareByPane[activePaneId] ?? []).length > 0;
   const [jumpDate, setJumpDate] = useState('2024-01-01');
   const tzRef = useRef<HTMLDivElement>(null);
   const jumpRef = useRef<HTMLDivElement>(null);
@@ -257,6 +259,17 @@ export const BottomStatusBar: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setPaneScale(activePaneId, { mode: scale.mode === 'indexed' ? 'normal' : 'indexed' })}
+          title="Indexed to 100 scale: the first bar in view is 100"
+          aria-pressed={scale.mode === 'indexed'}
+          className={`px-1.5 h-[22px] rounded font-medium transition-colors ${
+            scale.mode === 'indexed' ? 'text-accent bg-accent/15' : 'text-muted hover:text-fg'
+          }`}
+        >
+          100
+        </button>
+
+        <button
           onClick={() => setPaneScale(activePaneId, { mode: scale.mode === 'log' ? 'normal' : 'log' })}
           title={`Logarithmic scale${shortcutHint('scale.log')}`}
           aria-pressed={scale.mode === 'log'}
@@ -277,6 +290,27 @@ export const BottomStatusBar: React.FC = () => {
           }`}
         >
           auto
+        </button>
+
+        <button
+          onClick={() => {
+            // Locking holds the range as it is now: the price axis stops fitting the data
+            if (!scale.lock && autoScale) bridge.setYAxisAutoScale?.(false);
+            setPaneScale(activePaneId, { lock: !scale.lock });
+          }}
+          disabled={lockUnavailable}
+          title={
+            lockUnavailable
+              ? 'Lock price to bar ratio (not on a percent or indexed scale, or with compared symbols)'
+              : 'Lock price to bar ratio: zooming the time axis zooms the price axis with it'
+          }
+          aria-label="Lock price to bar ratio"
+          aria-pressed={Boolean(scale.lock)}
+          className={`px-1.5 h-[22px] rounded flex items-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+            scale.lock && !lockUnavailable ? 'text-accent bg-accent/15' : 'text-muted hover:text-fg'
+          }`}
+        >
+          <Lock className="w-3 h-3" />
         </button>
       </div>
     </footer>

@@ -147,18 +147,24 @@ export function registerSeriesIndicators(): void {
     calc: (list: unknown[]) => list.map(() => ({})),
     draw: (p: any) => drawSeries(p, seriesStyle),
   } as any);
-  for (const name of COMPARE_INDICATORS) {
-    registerIndicator({
-      name,
-      shortName: '',
-      figures: [{ key: 'v', title: '', type: 'line' }],
-      // calcParams[0] is the time at the left edge of the view; extendData.candles is the other symbol
-      calc: (list: any[], indicator: any) => {
-        const other = indicator?.extendData?.candles;
-        const anchor = indicator?.calcParams?.[0];
-        if (!Array.isArray(other) || other.length === 0 || typeof anchor !== 'number') return list.map(() => ({}));
-        return compareValues(list, other, anchor).map((v) => (v === null ? {} : { v }));
-      },
-    } as any);
-  }
+  for (const name of COMPARE_INDICATORS) registerIndicator(compareIndicator(name) as any);
+}
+
+/**
+ * The line of a compared symbol. The figure has no title on purpose: the library writes the value of every
+ * titled figure at the pane's top left, in the line's colour, right under the legend's own text.
+ */
+export function compareIndicator(name: string) {
+  return {
+    name,
+    shortName: '',
+    figures: [{ key: 'v', type: 'line' }],
+    // calcParams[0] is the time at the left edge of the view; extendData.candles is the other symbol
+    calc: (list: any[], indicator: any) => {
+      const other = indicator?.extendData?.candles;
+      const anchor = indicator?.calcParams?.[0];
+      if (!Array.isArray(other) || other.length === 0 || typeof anchor !== 'number') return list.map(() => ({}));
+      return compareValues(list, other, anchor).map((v) => (v === null ? {} : { v }));
+    },
+  };
 }

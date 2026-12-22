@@ -2,11 +2,19 @@ import { create } from 'zustand';
 import { api } from '../services/api';
 import { pushRecent, toggleIn } from '../utils/lists';
 import { MAX_COMPARE } from '../utils/compare';
-import { type AlertLine, followDrawing, lineFromDrawing, linePriceAt } from '../utils/lineAlerts';
-import { parseHistory, pushHistory } from '../utils/alerts';
+import {
+  type AlertLine,
+  alertsOnDrawings,
+  describeDeleteWithAlerts,
+  followDrawing,
+  lineFromDrawing,
+  linePriceAt,
+} from '../utils/lineAlerts';
+import { CONDITION_LABEL, parseHistory, pushHistory } from '../utils/alerts';
 import { allPanesOn, defaultPanes, paneIdsFor } from '../utils/layouts';
-import { describeOrder, type ConfirmRequest } from '../utils/orderSummary';
-import { addToSection, moveToSection, nextFlag } from '../utils/watchlist';
+import { describeOrder, type ConfirmAnswer, type ConfirmRequest } from '../utils/orderSummary';
+import { addToSection, moveToSection, nextFlag, parseColumns, type SortKey } from '../utils/watchlist';
+import { startFromTab, withActiveSnapshot } from '../utils/workspaceTabs';
 import {
   simulatePaperBarTick,
   sliceCandlesAtReplayTime,
@@ -164,8 +172,18 @@ const LS_SETTINGS_KEY = 'tv_chart_settings';
 const LS_FAV_TOOLS_KEY = 'tv_fav_tools';
 const LS_FAV_POS_KEY = 'tv_fav_pos_v2';
 
+/** After undo or redo: the alerts follow a drawing that went back to where it was, and go with one that is gone. */
+function syncAlertsToDrawings(st: ChartStore, before: DrawingItem[], after: DrawingItem[]) {
+  after.forEach((d) => st.followAlertDrawing(d));
+  const kept = new Set(after.map((d) => d.id));
+  const gone = before.map((d) => d.id).filter((id) => !kept.has(id));
+  if (alertsOnDrawings(st.alerts, st.alertLines, gone).length === 0) return;
+  void st.settleDrawingAlerts(gone, false);
+  st.showToast('info', 'The alert on that drawing was removed with it');
+}
+
 /** Resolves the confirmation dialog that is open now, if any. */
-let confirmResolver: ((ok: boolean) => void) | null = null;
+let confirmResolver: ((answer: ConfirmAnswer) => void) | null = null;
 const LS_FAV_INDICATORS_KEY = 'tv_fav_indicators';
 const LS_RECENT_SYMBOLS_KEY = 'tv_recent_symbols';
 const LS_LAYOUTS_KEY = 'tv_saved_layouts_v1';
@@ -223,6 +241,8 @@ const INITIAL_TABS_STATE = loadInitialTabs();
 const INITIAL_ACTIVE_TAB =
   INITIAL_TABS_STATE.tabs.find((t) => t.id === INITIAL_TABS_STATE.activeTabId) ||
   INITIAL_TABS_STATE.tabs[0];
+// A reload opens on the active tab's symbol, interval and chart type
+const START = startFromTab(INITIAL_ACTIVE_TAB);
 
 const DEFAULT_FAV_TOOLS = [
   'segment',
@@ -421,6 +441,9 @@ interface ChartStore {
   openSymbolSearchWithQuery: (query: string) => void;
   clearSymbolSearchInitialQuery: () => void;
   setWatchlistSymbols: (symbols: string[]) => void;
+  /** Which value columns the watchlist shows, in display order */
+  watchlistColumns: SortKey[];
+  setWatchlistColumns: (columns: SortKey[]) => void;
   setChartType: (type: ChartType) => void;
   setCandles: (candles: Candle[], hasMore?: boolean) => void;
   prependCandles: (older: Candle[], hasMore: boolean) => void;
@@ -513,7 +536,7 @@ interface ChartStore {
 
   setAlerts: (alerts: PriceAlertItem[]) => void;
   setChartNews: (events: EconomicEventItem[], currencies: string[], label: string) => void;
-  addAlert: (alert: PriceAlertItem) => Promise<void>;
+  addAlert: (alert: PriceAlertItem, message?: string) => Promise<void>;
   updateAlertPrice: (
     id: string,
     price: number,
@@ -523,6 +546,10 @@ interface ChartStore {
   markAlertTriggered: (id: string, level?: number) => Promise<void>;
   addLineAlert: (drawing: DrawingItem, condition: AlertCondition) => Promise<void>;
   followAlertDrawing: (drawing: DrawingItem) => void;
+  /** Runs `go` (a deletion) at once when no alert follows these drawings; else asks first, and does nothing on Cancel. */
+  afterDrawingAlerts: (drawingIds: string[], go: () => void) => void;
+  /** The alerts that followed deleted drawings go too, or (keep) the line ones stay as plain price alerts. */
+  settleDrawingAlerts: (drawingIds: string[], keep: boolean) => Promise<void>;
   clearAlertHistory: () => void;
   rearmAlert: (id: string) => Promise<void>;
   dismissTriggeredAlert: () => void;
@@ -555,7 +582,9 @@ interface ChartStore {
   confirmRequest: ConfirmRequest | null;
   /** Opens the confirmation dialog; resolves true on Confirm, false on Cancel, Esc or a newer question. */
   askConfirm: (req: ConfirmRequest) => Promise<boolean>;
-  answerConfirm: (ok: boolean) => void;
+  /** Like `askConfirm`, for a question with a second way to say yes. */
+  askChoice: (req: ConfirmRequest) => Promise<ConfirmAnswer>;
+  answerConfirm: (answer: ConfirmAnswer) => void;
   refreshTradeState: () => Promise<void>;
 
   // Account Switcher & Replay Paper Backtest actions
@@ -663,23 +692,21 @@ function loadInitialWatchlist(): string[] {
 }
 
 export const useChartStore = create<ChartStore>((set, get) => ({
-  symbol: 'XAUUSD',
+  symbol: START.symbol,
   symbolReloadNonce: 0,
-  symbolInfo: {
-    symbol: 'XAUUSD',
-    description: 'Gold vs US Dollar',
-    digits: 2,
-    point: 0.01,
-    category: 'Metals',
-  },
-  timeframe: '15m',
+  // The name, digits and class of another start symbol arrive with its first candles
+  symbolInfo:
+    START.symbol === 'XAUUSD'
+      ? { symbol: 'XAUUSD', description: 'Gold vs US Dollar', digits: 2, point: 0.01, category: 'Metals' }
+      : { symbol: START.symbol, description: START.symbol, digits: 2, point: 0.01, category: 'Other' },
+  timeframe: START.timeframe,
   pinnedTimeframes: sortTimeframesAsc(loadLSArray(LS_PINNED_TFS_KEY, DEFAULT_PINNED_TIMEFRAMES)),
   customTimeframes: sortTimeframesAsc(loadLSArray(LS_CUSTOM_TFS_KEY, ['3m', '45m', '2h', '2D'])),
   symbolSearchInitialQuery: '',
   symbolSearchInitialCategory: '',
   watchlistAddTarget: null,
   watchlistFlags: loadWatchlistFlags(),
-  chartType: 'candle_solid',
+  chartType: START.chartType,
 
   candles: [],
   isLoadingCandles: false,
@@ -731,6 +758,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   watchlistSymbols: loadInitialWatchlist(),
   collapsedSections: {},
   watchlistVisible: true,
+  watchlistColumns: parseColumns(readLS('tv_watchlist_columns')),
   isChartFullscreen: false,
   watchlistTicks: {},
   symbolModalOpen: false,
@@ -1086,6 +1114,11 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     set({ watchlistSymbols });
   },
 
+  setWatchlistColumns: (watchlistColumns) => {
+    saveLS('tv_watchlist_columns', watchlistColumns);
+    set({ watchlistColumns });
+  },
+
   setChartType: (chartType) => set({ chartType }),
 
   setCandles: (candles, hasMore = true) => set({ candles, hasMoreHistory: hasMore }),
@@ -1284,6 +1317,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       selectedOverlayIds: [],
     });
     state.bridge.restoreDrawingsSnapshot?.(prev);
+    syncAlertsToDrawings(get(), current, prev);
   },
 
   redoDrawing: () => {
@@ -1309,6 +1343,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       selectedOverlayIds: [],
     });
     state.bridge.restoreDrawingsSnapshot?.(next);
+    syncAlertsToDrawings(get(), current, next);
   },
 
   toggleFavoriteTool: (toolId) =>
@@ -1861,11 +1896,11 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   setChartNews: (chartNewsEvents, chartNewsCurrencies, chartNewsLabel) =>
     set({ chartNewsEvents, chartNewsCurrencies, chartNewsLabel }),
 
-  addAlert: async (alert) => {
+  addAlert: async (alert, message) => {
     try {
       const saved = await api.saveAlert(alert);
       set((state) => ({ alerts: [saved, ...state.alerts.filter((a) => a.id !== saved.id)] }));
-      get().showToast('info', `Alert set on ${saved.symbol} @ ${saved.price}`);
+      get().showToast('info', message ?? `Alert set on ${saved.symbol} @ ${saved.price}`);
     } catch (err: any) {
       get().showToast('error', err?.message || 'Failed to save alert');
     }
@@ -1911,6 +1946,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       get().showToast('error', 'This drawing cannot carry an alert');
       return;
     }
+    const channel = line.kind === 'channel';
     const digits =
       drawing.symbol === get().symbol
         ? get().symbolInfo.digits
@@ -1920,11 +1956,11 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       symbol: drawing.symbol,
       price: Number(price.toFixed(digits ?? 5)),
       condition,
-      note: `${line.label} alert`,
+      note: channel ? `${line.label} · ${CONDITION_LABEL[condition]}` : `${line.label} alert`,
       active: true,
       triggered: false,
     };
-    await get().addAlert(alert);
+    await get().addAlert(alert, channel ? `Alert set on ${alert.symbol}: ${CONDITION_LABEL[condition].toLowerCase()}` : undefined);
     if (!get().alerts.some((a) => a.id === alert.id)) return;
     const alertLines = { ...get().alertLines, [alert.id]: line };
     saveLS('tv_alert_lines', alertLines);
@@ -1937,6 +1973,38 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     if (!alertLines) return;
     saveLS('tv_alert_lines', alertLines);
     set({ alertLines });
+  },
+
+  afterDrawingAlerts: (drawingIds, go) => {
+    const { alerts, alertLines } = get();
+    const on = alertsOnDrawings(alerts, alertLines, drawingIds);
+    if (on.length === 0) return go();
+    void get()
+      .askChoice(describeDeleteWithAlerts(on, alertLines))
+      .then((answer) => {
+        if (answer === 'cancel') return;
+        go();
+        void get().settleDrawingAlerts(drawingIds, answer === 'alt');
+      });
+  },
+
+  settleDrawingAlerts: async (drawingIds, keep) => {
+    const { alerts, alertLines } = get();
+    for (const a of alertsOnDrawings(alerts, alertLines, drawingIds)) {
+      const line = alertLines[a.id];
+      // A kept line alert stays as a plain price alert at the line's price now; a channel's has nothing to stay on
+      const price = keep && line.kind !== 'channel' ? linePriceAt(line, Date.now()) : null;
+      if (price === null) {
+        await get().removeAlert(a.id);
+        continue;
+      }
+      const digits = a.symbol === get().symbol ? get().symbolInfo.digits : get().watchlistTicks[a.symbol]?.digits;
+      const plain: PriceAlertItem = { ...a, price: Number(price.toFixed(digits ?? 5)) };
+      const { [a.id]: _gone, ...rest } = get().alertLines;
+      saveLS('tv_alert_lines', rest);
+      set((state) => ({ alertLines: rest, alerts: state.alerts.map((x) => (x.id === a.id ? plain : x)) }));
+      api.saveAlert(plain).catch(() => {});
+    }
   },
 
   clearAlertHistory: () => {
@@ -2622,18 +2690,20 @@ export const useChartStore = create<ChartStore>((set, get) => ({
     } catch {}
   },
 
-  askConfirm: (req) =>
-    new Promise<boolean>((resolve) => {
-      confirmResolver?.(false);
+  askChoice: (req) =>
+    new Promise<ConfirmAnswer>((resolve) => {
+      confirmResolver?.('cancel');
       confirmResolver = resolve;
       set({ confirmRequest: req });
     }),
 
-  answerConfirm: (ok) => {
+  askConfirm: async (req) => (await get().askChoice(req)) === 'ok',
+
+  answerConfirm: (answer) => {
     const resolve = confirmResolver;
     confirmResolver = null;
     set({ confirmRequest: null });
-    resolve?.(ok);
+    resolve?.(answer);
   },
 
   executeOrder: async (payload) => {
@@ -2988,3 +3058,27 @@ export const useChartStore = create<ChartStore>((set, get) => ({
       };
     }),
 }));
+
+// Keep what a reload needs current: the active tab's symbol, interval, chart type, layout and panes
+let saveTabsTimer: ReturnType<typeof setTimeout> | undefined;
+useChartStore.subscribe((s, p) => {
+  if (
+    s.symbol === p.symbol &&
+    s.timeframe === p.timeframe &&
+    s.chartType === p.chartType &&
+    s.layoutMode === p.layoutMode &&
+    s.activePaneId === p.activePaneId &&
+    s.secondaryPanes === p.secondaryPanes &&
+    s.activeTabId === p.activeTabId
+  ) {
+    return;
+  }
+  clearTimeout(saveTabsTimer);
+  saveTabsTimer = setTimeout(() => {
+    const st = useChartStore.getState();
+    saveWorkspaceTabs(withActiveSnapshot(st.workspaceTabs, st.activeTabId, st), st.activeTabId);
+    try {
+      localStorage.setItem('tv_secondary_panes', JSON.stringify(st.secondaryPanes));
+    } catch {}
+  }, 300);
+});
