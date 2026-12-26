@@ -1,4 +1,4 @@
-// @expect version=5 plots=2 inputs=3
+// @expect version=5 plots=2 inputs=3 trades=11 closed=11
 //@version=5
 strategy("ATR bracket", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=10, initial_capital=10000, commission_type=strategy.commission.percent, commission_value=0.05)
 len = input.int(20, "Channel length", minval=2)
