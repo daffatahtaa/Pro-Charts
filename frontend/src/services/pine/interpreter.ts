@@ -1,0 +1,591 @@
+// Tree-walking interpreter. The script runs once per bar, top to bottom. Every variable is a Slot:
+// `cur` is its value on the bar being calculated, `hist` its values on earlier bars (what `x[n]` reads).
+// A user function call site owns a child Instance, so a function keeps its own history and `var`s per
+// call site, and a stateful built-in (ta.*) keeps its state keyed by the syntax node that calls it.
+
+import * as A from './ast';
+import { CallCtx, FnSpec, lookupFn, lookupVar, methodOf, seriesAt } from './builtins';
+import type { CompiledScript } from './check';
+import { Outputs, RunResult } from './outputs';
+import { Bar, ExecContext, isNa, NA, PineError, Rt, Slot } from './values';
+import type { VersionRules } from './versions';
+
+export interface RunOptions {
+  /** values of the inputs by call-site index (what the chart stores in calcParams) */
+  inputs?: any[];
+  /** absolute `performance.now()` time after which the run is stopped */
+  deadline?: number;
+  /** longest time one bar may take, as in Pine ("loop takes too long") */
+  perBarMs?: number;
+}
+
+interface Instance {
+  slots: Slot[];
+  states: Map<string | number, Record<string, any>>;
+  children: Map<string | number, Instance>;
+}
+const newInstance = (): Instance => ({ slots: [], states: new Map(), children: new Map() });
+
+const NONE = 0;
+const BREAK = 1;
+const CONTINUE = 2;
+const EMPTY: Record<string, any> = Object.freeze({}) as Record<string, any>;
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+export const truthy = (v: any): boolean => (typeof v === 'number' ? v !== 0 && v === v : Boolean(v));
+
+function toText(v: any): string {
+  if (typeof v === 'string') return v;
+  if (v === undefined || v === null) return 'na';
+  if (typeof v === 'number') {
+    if (v !== v) return 'na';
+    return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(10)));
+  }
+  if (typeof v === 'object' && v.__enum) return v.title ?? v.name;
+  return String(v);
+}
+
+class Runner implements Rt {
+  bar = 0;
+  line = 0;
+  readonly version: number;
+  readonly rules: VersionRules;
+  readonly out: Outputs;
+  private global = newInstance();
+  private cur: Instance = this.global;
+  private loopPath = '';
+  private flow = NONE;
+  private touched: Slot[] = [];
+  private persist: Slot[] = [];
+  private ops = 0;
+  private barStart = 0;
+  private depth = 0;
+  private enumValues = new Map<string, any>();
+  private readonly warnedAt = new Set<string>();
+
+  constructor(
+    private readonly script: CompiledScript,
+    readonly bars: Bar[],
+    readonly ctx: ExecContext,
+    private readonly opts: RunOptions,
+  ) {
+    this.version = script.version;
+    this.rules = script.rules;
+    this.out = new Outputs(bars.length);
+  }
+
+  // ------------------------------------------------------------------ Rt
+
+  stateOf(node: { id: number }): Record<string, any> {
+    const key = this.loopPath ? `${node.id}|${this.loopPath}` : node.id;
+    let st = this.cur.states.get(key);
+    if (!st) {
+      st = {};
+      this.cur.states.set(key, st);
+    }
+    return st;
+  }
+  inputOverride(i: number): any {
+    const v = this.opts.inputs?.[i];
+    return v === null || v === undefined || (typeof v === 'number' && v !== v) ? undefined : v;
+  }
+  warn(message: string, line?: number): void {
+    this.out.warn(line ? `Line ${line}: ${message}` : message);
+  }
+
+  // ----------------------------------------------------------------- run
+
+  execute(): RunResult {
+    const n = this.bars.length;
+    const budget = this.opts.perBarMs ?? 500;
+    try {
+      for (let b = 0; b < n; b++) {
+        this.bar = b;
+        this.barStart = now();
+        this.cur = this.global;
+        this.loopPath = '';
+        this.flow = NONE;
+        this.budget = budget;
+        for (const s of this.script.program.body) this.exec(s);
+        this.commit();
+      }
+    } catch (err) {
+      if (err instanceof PineError) throw err;
+      const msg = err instanceof RangeError ? 'Call stack too deep' : err instanceof Error ? err.message : String(err);
+      throw new PineError(msg, this.line || undefined);
+    }
+    return this.out.finish(this.script.warnings);
+  }
+  private budget = 500;
+
+  private commit(): void {
+    const t = this.touched;
+    for (let i = 0; i < t.length; i++) t[i].hist.push(t[i].cur);
+    t.length = 0;
+    const p = this.persist;
+    for (let i = 0; i < p.length; i++) p[i].hist.push(p[i].cur);
+  }
+
+  private tick(): void {
+    if ((++this.ops & 1023) !== 0) return;
+    const t = now();
+    if (t - this.barStart > this.budget) throw new PineError('The script takes too long on one bar (loop limit of 500 ms)', this.line);
+    if (this.opts.deadline !== undefined && t > this.opts.deadline) throw new PineError('The script took too long to calculate and was stopped', this.line);
+  }
+
+  private slotOf(g: boolean, idx: number): Slot {
+    const arr = g ? this.global.slots : this.cur.slots;
+    let s = arr[idx];
+    if (!s) s = arr[idx] = { cur: NA, hist: [], lastBar: -1, persistent: false };
+    return s;
+  }
+  private touch(s: Slot): void {
+    if (s.persistent || s.lastBar === this.bar) return;
+    s.lastBar = this.bar;
+    this.touched.push(s);
+  }
+  private persistent(s: Slot): void {
+    s.persistent = true;
+    this.persist.push(s);
+  }
+
+  // ----------------------------------------------------------- statements
+
+  private exec(s: A.Stmt): any {
+    this.tick();
+    this.line = s.line;
+    switch (s.type) {
+      case 'VarDecl': {
+        const slot = this.slotOf(s.res.g, s.res.slot);
+        if (s.mode !== '') {
+          if (!slot.inited) {
+            slot.inited = true;
+            this.persistent(slot);
+            slot.cur = this.ev(s.init);
+          }
+          return slot.cur;
+        }
+        const v = this.ev(s.init);
+        slot.cur = v;
+        this.touch(slot);
+        return v;
+      }
+      case 'TupleDecl': {
+        const v = this.ev(s.init);
+        if (!Array.isArray(v) || (v as any).__isPineArray) throw new PineError('A tuple declaration needs a function or expression that returns a tuple', s.line);
+        const slots: number[] = s.res.slots;
+        for (let i = 0; i < slots.length; i++) {
+          if (slots[i] < 0) continue;
+          const slot = this.slotOf(s.res.g, slots[i]);
+          slot.cur = v[i] === undefined ? NA : v[i];
+          this.touch(slot);
+        }
+        return v;
+      }
+      case 'Assign': return this.assign(s);
+      case 'ExprStmt': return this.ev(s.expr);
+      case 'Break': this.flow = BREAK; return undefined;
+      case 'Continue': this.flow = CONTINUE; return undefined;
+      default: return undefined; // function, type, enum and import definitions are resolved by the checker
+    }
+  }
+
+  private assign(s: A.Assign): any {
+    const r = s.res;
+    let v = this.ev(s.value);
+    if (r.field) {
+      const t = s.target as A.Member;
+      const obj = this.ev(t.object);
+      if (!obj || typeof obj !== 'object') throw new PineError(`Cannot assign the field '${t.prop}' of an na object`, s.line);
+      if (s.op !== ':=' && s.op !== '=') v = this.arith(s.op[0], obj[t.prop], v, s);
+      obj[t.prop] = v;
+      return v;
+    }
+    const slot = this.slotOf(r.g, r.slot);
+    if (s.op !== ':=' && s.op !== '=') v = this.arith(s.op[0], slot.cur, v, s);
+    slot.cur = v;
+    this.touch(slot);
+    return v;
+  }
+
+  private execBlock(body: A.Stmt[]): any {
+    let last: any;
+    for (let i = 0; i < body.length; i++) {
+      last = this.exec(body[i]);
+      if (this.flow !== NONE) return last;
+    }
+    return last;
+  }
+
+  // ---------------------------------------------------------- expressions
+
+  private ev(e: A.Expr): any {
+    switch (e.type) {
+      case 'Num': return e.value;
+      case 'Str': return e.value;
+      case 'Bool': return e.value;
+      case 'Color': return e.value;
+      case 'Ident': return this.ident(e);
+      case 'Unary': {
+        const a = this.ev(e.arg);
+        if (e.op === 'not') return !truthy(a);
+        if (typeof a === 'string') return NA;
+        return e.op === '-' ? -Number(a) : Number(a);
+      }
+      case 'Binary': return this.binary(e);
+      case 'Ternary': return truthy(this.ev(e.cond)) ? this.ev(e.then) : this.ev(e.else);
+      case 'Tuple': return e.items.map((i) => this.ev(i));
+      case 'Index': return this.index(e);
+      case 'Member': return this.member(e);
+      case 'Call': return this.call(e);
+      case 'If': {
+        for (const br of e.branches) if (truthy(this.ev(br.cond))) return this.execBlock(br.body);
+        return e.else ? this.execBlock(e.else) : NA;
+      }
+      case 'Switch': return this.switchExpr(e);
+      case 'For': return this.forExpr(e);
+      case 'ForIn': return this.forIn(e);
+      case 'While': return this.whileExpr(e);
+    }
+  }
+
+  private ident(e: A.Ident): any {
+    const r = e.res;
+    switch (r.k) {
+      case 'var': return this.slotOf(r.g, r.slot).cur;
+      case 'const': return r.value;
+      case 'bvar': return this.bvar(e, r);
+    }
+    throw new PineError(`'${e.name}' cannot be used as a value`, e.line);
+  }
+
+  private bvar(e: A.Ident | A.Member, r: any): any {
+    if (r.series) return seriesAt(this, r.name, this.bar);
+    const spec = r.spec ?? (r.spec = lookupVar(r.name));
+    if (!spec || !spec.get) return NA;
+    return spec.get(this, spec.stateful ? this.stateOf(e) : EMPTY);
+  }
+
+  private member(e: A.Member): any {
+    const r = e.res;
+    switch (r.k) {
+      case 'bvar': return this.bvar(e, r);
+      case 'const': return r.value;
+      case 'enumval': return this.enumValue(r.enumName, r.member);
+    }
+    const o = this.ev(e.object);
+    if (o && typeof o === 'object') {
+      if (Object.prototype.hasOwnProperty.call(o, e.prop)) return o[e.prop];
+      if (o.__type) throw new PineError(`The type ${o.__type} has no field '${e.prop}'`, e.line);
+    }
+    throw new PineError(`Cannot read the field '${e.prop}' of ${isNa(o) ? 'an na object' : 'this value'}`, e.line);
+  }
+
+  private enumValue(enumName: string, member: string): any {
+    const key = `${enumName}.${member}`;
+    let v = this.enumValues.get(key);
+    if (!v) {
+      const def = this.script.enums.get(enumName)!;
+      const m = def.members.find((x) => x.name === member)!;
+      const title = m.title && m.title.type === 'Str' ? m.title.value : undefined;
+      v = { __enum: enumName, name: member, title: title ?? member };
+      this.enumValues.set(key, v);
+    }
+    return v;
+  }
+
+  private index(e: A.Index): any {
+    const r = e.res;
+    const nv = this.ev(e.index);
+    const n = typeof nv === 'number' ? Math.trunc(nv) : Number(nv);
+    if (r.mode === 'series') {
+      if (!(n >= 0)) return NA;
+      return seriesAt(this, r.name, this.bar - n);
+    }
+    if (r.mode === 'hidden') {
+      const v = this.ev(e.object);
+      const s = this.slotOf(r.g, r.slot);
+      s.cur = v;
+      this.touch(s);
+      return this.history(s, n, v);
+    }
+    const s = this.slotOf(r.g, r.slot);
+    return this.history(s, n, s.cur);
+  }
+  private history(s: Slot, n: number, cur: any): any {
+    if (n === 0) return cur;
+    if (!(n > 0)) return NA;
+    const i = s.hist.length - n;
+    return i >= 0 ? s.hist[i] : NA;
+  }
+
+  // ----------------------------------------------------------- operators
+
+  private binary(e: A.Binary): any {
+    const op = e.op;
+    if (op === 'and' || op === 'or') {
+      const l = truthy(this.ev(e.left));
+      if (this.rules.shortCircuit) {
+        if (op === 'and') return l ? truthy(this.ev(e.right)) : false;
+        return l ? true : truthy(this.ev(e.right));
+      }
+      const r = truthy(this.ev(e.right));
+      return op === 'and' ? l && r : l || r;
+    }
+    const a = this.ev(e.left);
+    const b = this.ev(e.right);
+    return this.arith(op, a, b, e);
+  }
+
+  private arith(op: string, a: any, b: any, at: { line: number; res?: any }): any {
+    switch (op) {
+      case '+':
+        if (typeof a === 'string' || typeof b === 'string') return toText(a) + toText(b);
+        return Number(a) + Number(b);
+      case '-': return Number(a) - Number(b);
+      case '*': return Number(a) * Number(b);
+      case '/': {
+        const d = Number(b);
+        if (d === 0) return NA;
+        const q = Number(a) / d;
+        return at.res?.trunc ? Math.trunc(q) : q;
+      }
+      case '%': {
+        const x = Number(a);
+        const d = Number(b);
+        if (d === 0) return NA;
+        return this.rules.modFloor ? x - d * Math.floor(x / d) : x % d;
+      }
+      case '==': return this.equal(a, b);
+      case '!=': return !this.equal(a, b);
+      case '<': return this.compare(a, b) < 0;
+      case '>': return this.compare(a, b) > 0;
+      case '<=': { const c = this.compare(a, b); return c <= 0; }
+      case '>=': { const c = this.compare(a, b); return c >= 0; }
+    }
+    throw new PineError(`Unknown operator '${op}'`, at.line);
+  }
+
+  private equal(a: any, b: any): boolean {
+    if (typeof a === 'boolean' && typeof b === 'number') return Number(a) === b;
+    if (typeof b === 'boolean' && typeof a === 'number') return Number(b) === a;
+    return a === b;
+  }
+  /** negative, zero or positive; NaN when either side is na, which makes every ordering test false */
+  private compare(a: any, b: any): number {
+    if (typeof a === 'string' && typeof b === 'string') return a < b ? -1 : a > b ? 1 : 0;
+    const x = Number(a);
+    const y = Number(b);
+    if (x !== x || y !== y) return NaN;
+    return x - y;
+  }
+
+  // -------------------------------------------------------------- control
+
+  private switchExpr(e: A.SwitchExpr): any {
+    const subject = e.subject ? this.ev(e.subject) : undefined;
+    for (const c of e.cases) {
+      if (!c.test) return this.execBlock(c.body);
+      const t = this.ev(c.test);
+      if (e.subject ? this.equal(subject, t) : truthy(t)) return this.execBlock(c.body);
+    }
+    return NA;
+  }
+
+  private enterIteration(i: number): string {
+    const saved = this.loopPath;
+    this.loopPath = saved ? `${saved}/${i}` : String(i);
+    return saved;
+  }
+
+  private forExpr(e: A.ForExpr): any {
+    const from = Number(this.ev(e.from));
+    let to = Number(this.ev(e.to));
+    const by = e.by ? Number(this.ev(e.by)) : from <= to ? 1 : -1;
+    if (!(by !== 0) || from !== from || to !== to) return NA;
+    const slot = this.slotOf(e.res.g, e.res.slot);
+    let last: any = NA;
+    let iter = 0;
+    for (let i = from; by > 0 ? i <= to : i >= to; i += by, iter++) {
+      this.tick();
+      slot.cur = i;
+      this.touch(slot);
+      const saved = this.enterIteration(iter);
+      last = this.execBlock(e.body);
+      this.loopPath = saved;
+      if (this.flow === BREAK) { this.flow = NONE; break; }
+      if (this.flow === CONTINUE) this.flow = NONE;
+      if (!this.rules.forBoundOnce) to = Number(this.ev(e.to));
+    }
+    return last;
+  }
+
+  private forIn(e: A.ForInExpr): any {
+    const arr = this.ev(e.iter);
+    if (!Array.isArray(arr)) return NA;
+    const vslot = this.slotOf(e.res.g, e.res.slot);
+    const islot = e.res.indexSlot !== undefined ? this.slotOf(e.res.g, e.res.indexSlot) : undefined;
+    let last: any = NA;
+    for (let i = 0; i < arr.length; i++) {
+      this.tick();
+      vslot.cur = arr[i];
+      this.touch(vslot);
+      if (islot) { islot.cur = i; this.touch(islot); }
+      const saved = this.enterIteration(i);
+      last = this.execBlock(e.body);
+      this.loopPath = saved;
+      if (this.flow === BREAK) { this.flow = NONE; break; }
+      if (this.flow === CONTINUE) this.flow = NONE;
+    }
+    return last;
+  }
+
+  private whileExpr(e: A.WhileExpr): any {
+    let last: any = NA;
+    for (let iter = 0; truthy(this.ev(e.cond)); iter++) {
+      this.tick();
+      const saved = this.enterIteration(iter);
+      last = this.execBlock(e.body);
+      this.loopPath = saved;
+      if (this.flow === BREAK) { this.flow = NONE; break; }
+      if (this.flow === CONTINUE) this.flow = NONE;
+    }
+    return last;
+  }
+
+  // ---------------------------------------------------------------- calls
+
+  private call(e: A.Call): any {
+    this.tick();
+    this.line = e.line;
+    const r = e.res;
+    switch (r.k) {
+      case 'builtin': return this.callBuiltin(e, r);
+      case 'user': return this.callUser(e, r.def, this.bindArgs(e, r.map, r.def.params.length));
+      case 'typenew': return this.typeNew(e, r);
+      case 'method': return this.callMethod(e, r);
+    }
+    throw new PineError('This expression cannot be called', e.line);
+  }
+
+  private bindArgs(e: A.Call, map: number[], n: number): any[] {
+    const args = new Array(n).fill(undefined);
+    for (let i = 0; i < e.args.length; i++) args[map[i]] = this.ev(e.args[i].value);
+    return args;
+  }
+
+  private callBuiltin(e: A.Call, r: { spec: FnSpec; map: number[]; nparams: number }): any {
+    const spec = r.spec;
+    const args = this.bindArgs(e, r.map, spec.variadic ? e.args.length : r.nparams);
+    this.line = e.line;
+    if (!spec.impl) return NA;
+    return spec.impl(args, { rt: this, node: e, spec } as CallCtx);
+  }
+
+  /** run a user-defined function or method with already evaluated arguments */
+  private callUser(e: A.Call, def: A.FuncDef, argv: any[]): any {
+    if (this.depth > 64) throw new PineError('Function calls are nested too deeply', e.line);
+    const key = this.loopPath ? `${e.id}|${this.loopPath}` : e.id;
+    let inst = this.cur.children.get(key);
+    if (!inst) {
+      inst = newInstance();
+      this.cur.children.set(key, inst);
+    }
+    const saveInst = this.cur;
+    const saveLoop = this.loopPath;
+    this.cur = inst;
+    this.loopPath = '';
+    this.depth++;
+    try {
+      const pslots: number[] = def.res.paramSlots;
+      for (let i = 0; i < def.params.length; i++) {
+        let v = argv[i];
+        if (v === undefined) v = def.params[i].default ? this.ev(def.params[i].default!) : NA;
+        const s = this.slotOf(false, pslots[i]);
+        s.cur = v;
+        this.touch(s);
+      }
+      const saveFlow = this.flow;
+      const out = this.execBlock(def.body);
+      this.flow = saveFlow;
+      return out;
+    } finally {
+      this.cur = saveInst;
+      this.loopPath = saveLoop;
+      this.depth--;
+    }
+  }
+
+  private typeNew(e: A.Call, r: { def: A.TypeDef; map: number[] }): any {
+    const def = r.def;
+    const given = this.bindArgs(e, r.map, def.fields.length);
+    const obj: Record<string, any> = { __type: def.name };
+    def.fields.forEach((f, i) => {
+      let v = given[i];
+      if (v === undefined) v = f.default ? this.ev(f.default) : /^bool/.test(f.typeStr) ? false : NA;
+      obj[f.name] = v;
+    });
+    return obj;
+  }
+
+  private typeMatches(typeStr: string | undefined, recv: any): boolean {
+    if (!typeStr) return true;
+    if (recv && typeof recv === 'object' && recv.__type) return recv.__type === typeStr;
+    if (typeStr.startsWith('array')) return Array.isArray(recv);
+    if (typeStr.startsWith('map')) return Boolean(recv?.__isPineMap);
+    if (typeStr.startsWith('matrix')) return Boolean(recv?.__isPineMatrix);
+    if (typeStr === 'string') return typeof recv === 'string';
+    if (typeStr === 'bool') return typeof recv === 'boolean';
+    if (typeStr === 'int' || typeStr === 'float') return typeof recv === 'number';
+    if (typeStr === 'color') return typeof recv === 'string';
+    return false;
+  }
+
+  private callMethod(e: A.Call, r: { name: string }): any {
+    const callee = e.callee as A.Member;
+    const recv = this.ev(callee.object);
+    const name = r.name;
+
+    const overloads = this.script.methods.get(name);
+    if (overloads) {
+      const def = overloads.find((d) => this.typeMatches(d.params[0]?.typeStr, recv)) ?? (overloads.length === 1 ? overloads[0] : undefined);
+      if (def) {
+        const argv = new Array(def.params.length).fill(undefined);
+        argv[0] = recv;
+        let pos = 1;
+        for (const a of e.args) {
+          let idx = pos;
+          if (a.name) {
+            idx = def.params.findIndex((p) => p.name === a.name);
+            if (idx < 0) throw new PineError(`Unknown argument '${a.name}' in the call to ${name}()`, e.line);
+          } else pos++;
+          argv[idx] = this.ev(a.value);
+        }
+        return this.callUser(e, def, argv);
+      }
+    }
+
+    const argv = e.args.map((a) => this.ev(a.value));
+    if (recv && typeof recv === 'object' && recv.__type) {
+      if (name === 'copy') return { ...recv };
+      throw new PineError(`The type ${recv.__type} has no method '${name}'`, e.line);
+    }
+    const kind = methodOf(recv);
+    const prefixes = kind ? [kind.ns] : ['label', 'line', 'box', 'table', 'linefill', 'polyline', 'chart.point', 'array', 'map', 'matrix', 'str'];
+    for (const ns of prefixes) {
+      const spec = lookupFn(`${ns}.${name}`);
+      if (!spec) continue;
+      if (spec.unsupported) {
+        this.warn(`'${ns}.${name}' is ${spec.unsupported}; it returns na`, e.line);
+        return NA;
+      }
+      if (spec.impl) return spec.impl([recv, ...argv], { rt: this, node: e, spec } as CallCtx);
+    }
+    throw new PineError(`Cannot call the method '${name}' on this value`, e.line);
+  }
+}
+
+/** run a compiled script over the bars and return what it draws */
+export function run(script: CompiledScript, bars: Bar[], ctx: ExecContext, opts: RunOptions = {}): RunResult {
+  return new Runner(script, bars, ctx, opts).execute();
+}
