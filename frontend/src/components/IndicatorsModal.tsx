@@ -619,8 +619,8 @@ export const IndicatorsModal: React.FC = () => {
             {/* Footer Actions */}
             <div className="px-4 py-2.5 border-t border-line bg-surface flex items-center justify-between gap-2">
               <span className="text-[11px] text-muted">
-                Pine v6: type/method/enum, map/matrix/array, line/box/label/table/linefill/polyline,
-                plotcandle, MTF request.security, dynamic ta.*
+                Pine v1 to v6: type/method/enum, map/matrix/array, plot, plotshape, plotchar, plotarrow,
+                plotcandle, hline, fill, bgcolor, barcolor, dynamic ta.*
               </span>
               <button
                 onClick={handleCompileAndAdd}
