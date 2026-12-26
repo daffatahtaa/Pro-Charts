@@ -1,0 +1,18 @@
+// @expect version=5 plots=3 inputs=2 bgcolors=1
+//@version=5
+indicator("Percentile channel", overlay=true)
+len = input.int(50, "Window", minval=5)
+pct = input.int(90, "Upper percentile", minval=51, maxval=99)
+var window = array.new_float()
+array.push(window, close)
+if array.size(window) > len
+    array.shift(window)
+upper = array.percentile_linear_interpolation(window, pct)
+lower = array.percentile_linear_interpolation(window, 100 - pct)
+mid = array.percentile_nearest_rank(window, 50)
+plot(upper, "Upper", color.red)
+plot(lower, "Lower", color.green)
+plot(mid, "Median", color.gray)
+// where the close stands among the bars of the window, in percent
+rank = array.percentrank(window, array.size(window) - 1)
+bgcolor(rank >= 95 ? color.new(color.red, 85) : rank <= 5 ? color.new(color.green, 85) : na)

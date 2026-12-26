@@ -1,0 +1,8 @@
+// @expect version=6 plots=2 warning=request\.dividends
+//@version=6
+indicator("Data this build does not have", overlay=true)
+// MetaTrader 5 has no dividend or company data: these give na, and the legend shows a warning that says why
+div = request.dividends(syminfo.tickerid, dividends.gross)
+sector = syminfo.sector
+plot(close, "Close", color.gray)
+plot(na(div) and na(sector) ? ta.sma(close, 20) : na, "SMA while the data is missing", color.orange)

@@ -1,0 +1,28 @@
+// @expect version=6 plots=3 inputs=2
+//@version=6
+indicator("Regression channel by matrix", overlay=true)
+len = input.int(30, "Window", minval=5)
+width = input.float(2.0, "Channel width (standard deviations)", minval=0.1, step=0.1)
+// the design matrix is the same on every bar: a column of ones and the position in the window
+var x = matrix.new<float>(len, 2, 1.0)
+if barstate.isfirst
+    for i = 0 to len - 1
+        x.set(i, 1, i)
+float fit = na
+float band = na
+if bar_index >= len - 1
+    y = array.new_float()
+    for i = len - 1 to 0
+        array.push(y, close[i])
+    // least squares through the pseudo inverse: [a, b] = pinv(x) * y
+    coef = matrix.mult(matrix.pinv(x), y)
+    a = array.get(coef, 0)
+    b = array.get(coef, 1)
+    fit := a + b * (len - 1)
+    residuals = array.new_float()
+    for i = 0 to len - 1
+        array.push(residuals, array.get(y, i) - (a + b * i))
+    band := width * array.stdev(residuals)
+plot(fit, "Regression", color.blue, 2)
+plot(fit + band, "Upper", color.new(color.blue, 40))
+plot(fit - band, "Lower", color.new(color.blue, 40))

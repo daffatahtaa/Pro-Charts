@@ -409,18 +409,114 @@ function sarStep(st: St, rt: Rt, start: number, inc: number, max: number): numbe
   return sar;
 }
 
-function vwapStep(st: St, rt: Rt, src: number): number {
+/** volume weighted average price; it starts again every day, or where `anchor` is true. With `mult` the result is [vwap, upper, lower] */
+function vwapStep(st: St, rt: Rt, src: number, anchor?: any, mult?: any): any {
   const b = rt.bars[rt.bar];
   const day = calendarFields(b.time, rt.ctx.timezone || 'UTC');
   const key = day.year * 10000 + day.month * 100 + day.dayofmonth;
-  if (st.key !== key) {
-    st.key = key;
+  if (st.v === undefined || (typeof anchor === 'boolean' ? anchor : st.key !== key)) {
     st.pv = 0;
     st.v = 0;
+    st.pv2 = 0;
   }
+  st.key = key;
   st.pv += src * b.volume;
   st.v += b.volume;
-  return st.pv / st.v;
+  st.pv2 += src * src * b.volume;
+  const vwap = st.pv / st.v;
+  if (isN(mult)) return vwap;
+  const dev = mult * Math.sqrt(Math.max(0, st.pv2 / st.v - vwap * vwap));
+  return [vwap, vwap + dev, vwap - dev];
+}
+
+/** the most frequent value of the window; the smallest one when several are */
+function modeOf(w: number[]): number {
+  const counts = new Map<number, number>();
+  for (const v of w) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let best = nan;
+  let most = 0;
+  for (const [v, k] of [...counts].sort((x, y) => x[0] - y[0])) if (k > most) { most = k; best = v; }
+  return best;
+}
+
+/** Spearman rank correlation of the last `len` values with their age, times 100 (100 = rising all the way, -100 = falling); na when all the values are equal */
+function rciStep(st: St, src: number, len: number): number {
+  const w = windowOf(hist(st, 'b', src), len);
+  if (!w || w.some(isN) || w.length < 2) return nan;
+  const n = w.length;
+  const mid = (n + 1) / 2;
+  let cov = 0;
+  let spread = 0;
+  for (let k = 0; k < n; k++) {
+    const v = w[n - 1 - k]; // k = 0 is the newest value
+    let greater = 0;
+    let equal = 0;
+    for (const x of w) {
+      if (x > v) greater++;
+      else if (x === v) equal++;
+    }
+    const priceRank = greater + (equal + 1) / 2; // ties share the average of their ranks
+    cov += (k + 1 - mid) * (priceRank - mid);
+    spread += (priceRank - mid) ** 2;
+  }
+  // the ranks of the time have the spread n(n^2-1)/12, so the correlation is cov / sqrt(that * the spread of the price ranks)
+  return spread === 0 ? nan : (100 * cov) / Math.sqrt(((n * (n * n - 1)) / 12) * spread);
+}
+
+/** levels [P, R1, S1, R2, S2, R3, S3, R4, S4, R5, S5] from the high, low, close of the period before (or of the developing one) */
+function pivotLevels(type: string, h: number, l: number, c: number, o: number, po: number): number[] {
+  const out = new Array(11).fill(nan);
+  const set = (...v: number[]) => v.forEach((x, i) => { out[i] = x; });
+  const r = h - l;
+  const p = (h + l + c) / 3;
+  switch (type) {
+    case 'Traditional':
+      set(p, 2 * p - l, 2 * p - h, p + r, p - r, h + 2 * (p - l), l - 2 * (h - p), p * 3 + (h - 3 * l), p * 3 - (3 * h - l), p * 4 + (h - 4 * l), p * 4 - (4 * h - l));
+      break;
+    case 'Fibonacci':
+      set(p, p + 0.382 * r, p - 0.382 * r, p + 0.618 * r, p - 0.618 * r, p + r, p - r);
+      break;
+    case 'Woodie': {
+      const pp = (h + l + 2 * po) / 4;
+      const r3 = h + 2 * (pp - l);
+      const s3 = l - 2 * (h - pp);
+      set(pp, 2 * pp - l, 2 * pp - h, pp + r, pp - r, r3, s3, r3 + r, s3 - r);
+      break;
+    }
+    case 'Classic':
+      set(p, 2 * p - l, 2 * p - h, p + r, p - r, p + 2 * r, p - 2 * r, p + 3 * r, p - 3 * r);
+      break;
+    case 'DM': {
+      const x = c === o ? h + l + 2 * c : c > o ? 2 * h + l + c : h + 2 * l + c;
+      set(x / 4, x / 2 - l, x / 2 - h);
+      break;
+    }
+    case 'Camarilla': {
+      const k = 1.1 * r;
+      const r5 = (h / l) * c;
+      set(p, c + k / 12, c - k / 12, c + k / 6, c - k / 6, c + k / 4, c - k / 4, c + k / 2, c - k / 2, r5, c - (r5 - c));
+      break;
+    }
+    default:
+      throw new Error(`ta.pivot_point_levels() has no type '${type}'; use Traditional, Fibonacci, Woodie, Classic, DM or Camarilla`);
+  }
+  return out;
+}
+
+function pivotLevelsStep(st: St, rt: Rt, type: string, anchor: any, developing: boolean): number[] {
+  const b = rt.bars[rt.bar];
+  if (!st.cur || anchor === true) {
+    if (st.cur) st.prev = st.cur;
+    st.cur = { o: b.open, h: b.high, l: b.low, c: b.close };
+  } else {
+    st.cur.h = Math.max(st.cur.h, b.high);
+    st.cur.l = Math.min(st.cur.l, b.low);
+    st.cur.c = b.close;
+  }
+  const use = developing ? st.cur : st.prev;
+  const levels = use ? pivotLevels(type, use.h, use.l, use.c, use.o, st.cur.o) : new Array(11).fill(nan);
+  (levels as any).__isPineArray = true;
+  return levels;
 }
 
 // -------------------------------------------------------------- the table
@@ -497,7 +593,16 @@ export const TA: Record<string, TaFn> = {
     const ll = lowestStep(sub(st, 'l'), b.low, a[0]);
     return (100 * (b.close - hh)) / (hh - ll);
   },
-  'ta.vwap': (st, a, rt) => vwapStep(st, rt, a[0]),
+  'ta.vwap': (st, a, rt) => vwapStep(st, rt, a[0], a[1], a[2]),
+  // all-time extremes of the source (na values are skipped)
+  'ta.max': (st, a) => (isN(a[0]) || (!isN(st.m) && a[0] <= st.m) ? (st.m ?? nan) : (st.m = a[0])),
+  'ta.min': (st, a) => (isN(a[0]) || (!isN(st.m) && a[0] >= st.m) ? (st.m ?? nan) : (st.m = a[0])),
+  'ta.mode': (st, a) => {
+    const w = windowOf(hist(st, 'b', a[0]), a[1]);
+    return !w || w.some(isN) ? nan : modeOf(w);
+  },
+  'ta.rci': (st, a) => rciStep(st, a[0], a[1]),
+  'ta.pivot_point_levels': (st, a, rt) => pivotLevelsStep(st, rt, String(a[0]), a[1], a[2] === true),
   'ta.pivothigh': (st, a, rt) => (a[2] === undefined ? pivotStep(st, bar(rt).high, a[0], a[1], true) : pivotStep(st, a[0], a[1], a[2], true)),
   'ta.pivotlow': (st, a, rt) => (a[2] === undefined ? pivotStep(st, bar(rt).low, a[0], a[1], false) : pivotStep(st, a[0], a[1], a[2], false)),
   'ta.crossover': (st, a) => {
@@ -564,6 +669,7 @@ export const TA: Record<string, TaFn> = {
 /** ta.* variables evaluated once per bar */
 export const TA_VARS: Record<string, (st: St, rt: Rt) => number> = {
   'ta.tr': (st, rt) => trStep(st, rt, false),
+  'ta.vwap': (st, rt) => vwapStep(st, rt, (bar(rt).high + bar(rt).low + bar(rt).close) / 3),
   'ta.obv': (st, rt) => {
     const b = bar(rt);
     const p = rt.bar > 0 ? rt.bars[rt.bar - 1] : undefined;

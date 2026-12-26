@@ -1,0 +1,12 @@
+// @expect version=6 plots=4 hlines=2 inputs=1
+//@version=6
+indicator("Rank correlation index", overlay=false)
+len = input.int(21, "Length", minval=3)
+rci = ta.rci(close, len)
+plot(rci, "RCI", color.blue)
+plot(ta.max(rci), "Highest so far", color.green)
+plot(ta.min(rci), "Lowest so far", color.red)
+// the level, to the nearest 20, that came up most often among the last ten bars
+plot(ta.mode(math.round(rci / 20) * 20, 10), "Usual level", color.orange, style=plot.style_stepline)
+hline(80, "Overbought", color.gray)
+hline(-80, "Oversold", color.gray)

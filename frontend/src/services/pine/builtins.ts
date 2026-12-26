@@ -3,7 +3,9 @@
 
 import type * as A from './ast';
 import { PINE_ARRAY_OBJECT, PINE_MAP_OBJECT, PINE_MATH_OBJECT, PINE_MATRIX_OBJECT, PINE_STR_OBJECT, pineColorB, pineColorFromGradient, pineColorG, pineColorNew, pineColorR, pineColorRgb, pineColorT } from './pineTaLib';
+import { ARRAY_MORE, MATRIX_MORE } from './collections';
 import { TA, TA_VARS } from './ta';
+import { UNSUPPORTED } from './unsupported';
 import { V6_CONSTANTS, V6_FUNCTIONS, V6_VARIABLES } from './v6Names';
 import { calendarFields, formatTimeframe, isNa, NA, PineError, Rt, timeframeSeconds } from './values';
 import type { PlotStyle } from './outputs';
@@ -488,25 +490,32 @@ def('timeframe.change', 'timeframe', (a, c) => {
   st.b = bucket;
   return changed;
 });
-def('time', 'timeframe,session,bars_back,timeframe_bars_back', (a, c) => {
-  const rt = c.rt;
+/** open and close time of the bar of timeframe `tf` that holds the current bar; na outside `session` */
+function timeframeBar(rt: Rt, tf: any, session: any): { open: number; close: number } | undefined {
   const t = rt.bars[rt.bar].time;
-  const tf = typeof a[0] === 'string' && a[0] ? a[0] : rt.ctx.timeframe || '60';
-  const sec = timeframeSeconds(tf) * 1000;
+  const frame = typeof tf === 'string' && tf ? tf : rt.ctx.timeframe || '60';
+  const sec = timeframeSeconds(frame) * 1000;
   let open = t;
+  let close = t + chartSeconds(rt) * 1000;
   if (sec > chartSeconds(rt) * 1000) {
     if (sec >= 2592000000) {
       const d = new Date(t);
       open = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+      close = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
     } else if (sec === 604800000) {
       const d = new Date(t);
       open = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-    } else open = Math.floor(t / sec) * sec;
+      close = open + sec;
+    } else {
+      open = Math.floor(t / sec) * sec;
+      close = open + sec;
+    }
   }
-  const session = a[1];
-  if (typeof session === 'string' && session && !inSession(t, session, rt.ctx.timezone || 'UTC', rt.version <= 4)) return NA;
-  return open;
-});
+  if (typeof session === 'string' && session && !inSession(t, session, rt.ctx.timezone || 'UTC', rt.version <= 4)) return undefined;
+  return { open, close };
+}
+def('time', 'timeframe,session,bars_back,timeframe_bars_back', (a, c) => timeframeBar(c.rt, a[0], a[1])?.open ?? NA);
+def('time_close', 'timeframe,session,bars_back,timeframe_bars_back', (a, c) => timeframeBar(c.rt, a[0], a[1])?.close ?? NA);
 
 /** `weekdaysOnly`: v4 and older trade Monday to Friday when the session names no days */
 function inSession(t: number, spec: string, tz: string, weekdaysOnly: boolean): boolean {
@@ -540,6 +549,11 @@ function sym(rt: Rt) {
   const mintick = rt.ctx.point && rt.ctx.point > 0 ? rt.ctx.point : Math.pow(10, -digits);
   return { raw, root, type, base, quote, prefix, mintick, digits };
 }
+// with a symbol they split a ticker id such as "FX:EURUSD"
+const afterColon = (v: any) => String(v).slice(String(v).lastIndexOf(':') + 1);
+const beforeColon = (v: any) => (String(v).includes(':') ? String(v).slice(0, String(v).indexOf(':')) : '');
+def('syminfo.ticker', ['symbol'], (a) => afterColon(a[0]));
+def('syminfo.prefix', ['symbol'], (a) => beforeColon(a[0]));
 defVar('syminfo.ticker', (rt) => sym(rt).raw);
 defVar('syminfo.tickerid', (rt) => `${sym(rt).prefix}:${sym(rt).raw}`);
 defVar('syminfo.prefix', (rt) => sym(rt).prefix);
@@ -591,6 +605,8 @@ for (const [name, fn] of Object.entries(TA)) {
       case 'ta.atr': return ['length'];
       case 'ta.wpr': return ['length'];
       case 'ta.vwap': return ['source', 'anchor', 'stdev_mult'];
+      case 'ta.max': case 'ta.min': return ['source'];
+      case 'ta.pivot_point_levels': return ['type', 'anchor', 'developing'];
       case 'ta.bb': case 'ta.bbw': return ['series', 'length', 'mult'];
       case 'ta.stoch': return ['source', 'high', 'low', 'length'];
       case 'ta.tsi': return ['source', 'short_length', 'long_length'];
@@ -619,6 +635,15 @@ def('fixnan', 'source', (a, c) => {
   if (!isNa(a[0])) st.last = a[0];
   return st.last === undefined ? NA : st.last;
 }, { stateful: true });
+// ticker ids are plain "PREFIX:SYMBOL" texts. The data has no session or adjustment variants, so the modifiers change nothing
+def('ticker.new', ['prefix', 'ticker', 'session', 'adjustment', 'backadjustment', 'settlement_as_close'], (a) => (a[1] === undefined || a[1] === '' ? String(a[0]) : `${a[0]}:${a[1]}`));
+def('ticker.standard', ['symbol'], (a, c) => (a[0] === undefined ? `${sym(c.rt).prefix}:${sym(c.rt).raw}` : String(a[0])));
+def('ticker.inherit', ['from_tickerid', 'symbol'], (a) => String(a[1] ?? a[0]));
+def('ticker.modify', ['tickerid', 'session', 'adjustment', 'backadjustment', 'settlement_as_close'], (a, c) => (a[0] === undefined ? `${sym(c.rt).prefix}:${sym(c.rt).raw}` : String(a[0])));
+def('max_bars_back', ['var', 'num'], () => undefined); // the whole history is always kept
+// a value of a drawing type can be cast from na: label(na)
+for (const t of ['box', 'label', 'line', 'linefill', 'table']) def(t, ['x'], (a) => a[0]);
+defVar('display.pine_screener', () => DISPLAY.pine_screener);
 def('int', 'x', (a) => (isNa(a[0]) ? NA : Math.trunc(Number(a[0]))));
 def('float', 'x', (a) => (isNa(a[0]) ? NA : Number(a[0])));
 def('bool', 'x', (a) => truthy(a[0]));
@@ -705,6 +730,8 @@ function collection(ns: string, obj: Record<string, any>, create: (c: CallCtx, a
     }, { variadic: true });
   }
 }
+Object.assign(PINE_ARRAY_OBJECT, ARRAY_MORE);
+Object.assign(PINE_MATRIX_OBJECT, MATRIX_MORE);
 collection('array', PINE_ARRAY_OBJECT, () => undefined);
 collection('map', PINE_MAP_OBJECT, () => undefined);
 collection('matrix', PINE_MATRIX_OBJECT, () => undefined);
@@ -825,18 +852,18 @@ consts.set('na', NA);
 
 const V6_CONST_SET = new Set(V6_CONSTANTS);
 const V6_VAR_SET = new Set(V6_VARIABLES);
-const NOT_YET = 'not available in this build yet';
+const reasonOf = (name: string): string => (hasOwn(UNSUPPORTED, name) ? UNSUPPORTED[name] : 'not available in this build yet');
 
 export function lookupFn(name: string): FnSpec | undefined {
   const f = fns.get(name);
   if (f) return f;
-  if (hasOwn(V6_FUNCTIONS, name)) return { name, params: paramsOfV6(name), unsupported: NOT_YET };
+  if (hasOwn(V6_FUNCTIONS, name)) return { name, params: paramsOfV6(name), unsupported: reasonOf(name) };
   return undefined;
 }
 export function lookupVar(name: string): VarSpec | undefined {
   const v = vars.get(name);
   if (v) return v;
-  if (V6_VAR_SET.has(name)) return { name, unsupported: NOT_YET };
+  if (V6_VAR_SET.has(name)) return { name, unsupported: reasonOf(name) };
   return undefined;
 }
 export function isConstant(name: string): boolean {

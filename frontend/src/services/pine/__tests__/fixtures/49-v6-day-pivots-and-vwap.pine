@@ -1,0 +1,17 @@
+// @expect version=6 plots=8 inputs=2
+//@version=6
+indicator("Day pivots and VWAP", overlay=true)
+kind = input.string("Traditional", "Pivot type", options=["Traditional", "Fibonacci", "Woodie", "Classic", "DM", "Camarilla"])
+mult = input.float(1.5, "VWAP band width", minval=0.1, step=0.1)
+newDay = timeframe.change("D")
+// the levels are worked out from the day before and stay the same all day
+levels = ta.pivot_point_levels(kind, newDay)
+plot(array.get(levels, 0), "P", color.gray, style=plot.style_stepline)
+plot(array.get(levels, 1), "R1", color.red, style=plot.style_stepline)
+plot(array.get(levels, 2), "S1", color.green, style=plot.style_stepline)
+plot(array.get(levels, 3), "R2", color.new(color.red, 40), style=plot.style_stepline)
+plot(array.get(levels, 4), "S2", color.new(color.green, 40), style=plot.style_stepline)
+[vw, upper, lower] = ta.vwap(hlc3, newDay, mult)
+plot(vw, "VWAP", color.orange)
+plot(upper, "VWAP upper", color.new(color.orange, 50))
+plot(lower, "VWAP lower", color.new(color.orange, 50))
