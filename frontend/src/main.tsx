@@ -11,16 +11,22 @@ applyTheme(readTheme()); // first paint; the saved state may still change the th
 async function start() {
   const synced = await loadUserState().catch(() => false);
   settleTheme();
-  const [{ default: App }, { registerCustomOverlays }, pine, { useChartStore }] = await Promise.all([
+  const [{ default: App }, { registerCustomOverlays }, pine, { useChartStore }, { api }] = await Promise.all([
     import('./App'),
     import('./overlays'),
     import('./services/pineEngine'),
     import('./store/useChartStore'),
+    import('./services/api'),
   ]);
 
   pine.registerPineContextProvider(() => {
     const st = useChartStore.getState();
     return { symbolInfo: st.symbolInfo, timezone: st.timezone };
+  });
+  // request.security() reads other symbols and timeframes from the same candle service the chart uses
+  pine.registerPineDataProvider(async (symbol, timeframe, limit) => {
+    const res = await api.getCandles(symbol, timeframe, limit);
+    return res.candles.map((c) => ({ time: c.timestamp, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }));
   });
   registerCustomOverlays();
 

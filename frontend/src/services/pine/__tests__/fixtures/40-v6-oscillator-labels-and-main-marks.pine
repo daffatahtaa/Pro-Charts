@@ -1,0 +1,16 @@
+// @expect version=6 plots=1 hlines=2 inputs=1 labels=8
+//@version=6
+indicator("RSI with labels", overlay=false)
+len = input.int(14, "Length", minval=2)
+r = ta.rsi(close, len)
+plot(r, "RSI", color.new(color.purple, 0))
+hline(70, "Upper", color.red, hline.style_dashed)
+hline(30, "Lower", color.green, hline.style_dashed)
+crossUp = ta.crossover(r, 30)
+crossDown = ta.crossunder(r, 70)
+if crossUp
+    label.new(bar_index, r, "up " + str.tostring(r, "#.0"), color=color.green, textcolor=color.white, style=label.style_label_up)
+    label.new(bar_index, low, "", style=label.style_triangleup, color=color.green, size=size.small, force_overlay=true)
+if crossDown
+    label.new(bar_index, r, "dn " + str.tostring(r, "#.0"), color=color.red, textcolor=color.white, style=label.style_label_down)
+    label.new(bar_index, high, "", style=label.style_triangledown, color=color.red, size=size.small, force_overlay=true)

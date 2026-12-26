@@ -1,0 +1,11 @@
+// @expect version=5 plots=4 warning=timeframe\sD
+//@version=5
+indicator("Previous day levels", overlay=true)
+// days come from the data service, so a run that has no daily bars says so and still draws the rest
+dOpen = request.security(syminfo.tickerid, "D", open, lookahead=barmerge.lookahead_on)
+pHigh = request.security(syminfo.tickerid, "D", high[1], lookahead=barmerge.lookahead_on)
+pLow = request.security(syminfo.tickerid, "D", low[1], lookahead=barmerge.lookahead_on)
+plot(dOpen, "Day open", color.orange, 1, plot.style_stepline)
+plot(pHigh, "Previous high", color.red, 1, plot.style_linebr)
+plot(pLow, "Previous low", color.green, 1, plot.style_linebr)
+plot(close, "Close", color.new(color.gray, 60))

@@ -1,0 +1,25 @@
+// @expect version=6 inputs=1 boxes=13 tables=1
+//@version=6
+indicator("Daily range box and stats", overlay=true, max_boxes_count=100)
+showTable = input.bool(true, "Show the table")
+var box rangeBox = na
+var float dayHigh = na
+var float dayLow = na
+if timeframe.change("D")
+    dayHigh := high
+    dayLow := low
+    rangeBox := box.new(bar_index, high, bar_index, low, border_color=color.orange, bgcolor=color.new(color.orange, 88), text="day", text_color=color.orange, text_halign=text.align_left, text_valign=text.align_top)
+else
+    dayHigh := math.max(dayHigh, high)
+    dayLow := math.min(dayLow, low)
+    box.set_right(rangeBox, bar_index)
+    box.set_top(rangeBox, dayHigh)
+    box.set_bottom(rangeBox, dayLow)
+var table stats = table.new(position.top_right, 2, 3, bgcolor=color.new(color.gray, 70), border_width=1, border_color=color.gray)
+if barstate.islast and showTable
+    table.cell(stats, 0, 0, "High", text_color=color.white, text_halign=text.align_left)
+    table.cell(stats, 1, 0, str.tostring(dayHigh, format.mintick), text_color=color.white, text_halign=text.align_right)
+    table.cell(stats, 0, 1, "Low", text_color=color.white, text_halign=text.align_left)
+    table.cell(stats, 1, 1, str.tostring(dayLow, format.mintick), text_color=color.white, text_halign=text.align_right)
+    table.cell(stats, 0, 2, "Range", text_color=color.yellow, text_halign=text.align_left)
+    table.cell(stats, 1, 2, str.tostring((dayHigh - dayLow) / syminfo.mintick, "#") + " ticks", text_color=color.yellow, text_halign=text.align_right)

@@ -7,7 +7,10 @@ import * as A from './ast';
 import { CallCtx, FnSpec, lookupFn, lookupVar, methodOf, seriesAt } from './builtins';
 import type { CompiledScript } from './check';
 import { Outputs, RunResult } from './outputs';
-import { Bar, ExecContext, isNa, NA, PineError, Rt, Slot } from './values';
+import { Broker } from './strategyBroker';
+import { buildReport } from './strategyReport';
+import { alignSeries, isTuple, lowerResult, lowerTfSeries, missing, normalizeSymbol, resampleBars } from './requests';
+import { Bar, ExecContext, isNa, NA, PineError, RequestQuery, Rt, Slot, timeframeSeconds } from './values';
 import type { VersionRules } from './versions';
 
 export interface RunOptions {
@@ -17,7 +20,12 @@ export interface RunOptions {
   deadline?: number;
   /** longest time one bar may take, as in Pine ("loop takes too long") */
   perBarMs?: number;
+  /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
+  requestData?: Record<string, Bar[]>;
 }
+
+/** the script run over the bars of another symbol or timeframe, with what request.* calls saw there */
+interface Child { sub: Runner; times: number[]; periodMs: number }
 
 interface Instance {
   slots: Slot[];
@@ -66,15 +74,24 @@ class Runner implements Rt {
   private enumValues = new Map<string, any>();
   private readonly warnedAt = new Set<string>();
 
+  readonly broker: Broker | null;
+  private readonly collected = new Map<number, any[]>();
+  private readonly children = new Map<string, Child | null>();
+  private readonly aligned = new Map<string, any[]>();
+  private chartTimes: number[] | null = null;
+
   constructor(
     private readonly script: CompiledScript,
     readonly bars: Bar[],
     readonly ctx: ExecContext,
     private readonly opts: RunOptions,
+    readonly collecting = false,
   ) {
+    this.broker = script.kind === 'strategy' && !collecting ? new Broker() : null;
     this.version = script.version;
     this.rules = script.rules;
-    this.out = new Outputs(bars.length);
+    this.out = new Outputs(bars.length, script.meta.drawingLimits);
+    this.out.alerts.anyCall = script.meta.callsAlert;
   }
 
   // ------------------------------------------------------------------ Rt
@@ -96,6 +113,66 @@ class Runner implements Rt {
     this.out.warn(line ? `Line ${line}: ${message}` : message);
   }
 
+  // ------------------------------------------------------------- request.*
+
+  collect(site: number, value: any): void {
+    let values = this.collected.get(site);
+    if (!values) this.collected.set(site, (values = []));
+    values[this.bar] = value;
+  }
+
+  request(q: RequestQuery): any {
+    const chartSymbol = normalizeSymbol(this.ctx.symbol || 'CHART'); // the name syminfo.tickerid gives when the chart has none
+    const symbol = normalizeSymbol(q.symbol) || chartSymbol;
+    const chartSec = timeframeSeconds(this.ctx.timeframe);
+    const tf = typeof q.timeframe === 'string' && q.timeframe !== '' ? q.timeframe : this.ctx.timeframe ?? '';
+    const sec = timeframeSeconds(tf);
+    if (!(sec > 0)) throw new PineError(`"${String(q.timeframe)}" is not a timeframe`, this.line);
+    // an expression that is a tuple, [a, b, c], is answered with a tuple
+    const arity = isTuple(q.value) ? q.value.length : 0;
+    if (symbol === chartSymbol && sec === chartSec) return q.lower ? lowerResult([q.value], arity) : q.value;
+    const key = `${symbol}|${sec}`;
+    const child = this.childFor(key, symbol, chartSymbol, tf, sec, chartSec);
+    if (!child) return q.lower ? lowerResult([], arity) : missing(arity);
+    const lookahead = typeof q.lookahead === 'boolean' ? q.lookahead : this.rules.lookaheadDefault;
+    const gaps = q.gaps === true;
+    const id = `${key}|${q.site}|${q.lower}|${lookahead}|${gaps}`;
+    let series = this.aligned.get(id);
+    if (!series) {
+      const values = child.sub.collected.get(q.site) ?? [];
+      const spacing = this.bars.length > 1 ? this.bars[this.bars.length - 1].time - this.bars[this.bars.length - 2].time : 60000;
+      const chartPeriodMs = chartSec > 0 ? chartSec * 1000 : spacing;
+      const chartTimes = (this.chartTimes ??= this.bars.map((b) => b.time));
+      series = q.lower
+        ? lowerTfSeries({ childTimes: child.times, values, chartTimes, chartPeriodMs })
+        : alignSeries({ childTimes: child.times, childPeriodMs: child.periodMs, values, chartTimes, chartPeriodMs, gaps, lookahead, live: this.ctx.live === true });
+      this.aligned.set(id, series);
+    }
+    const v = series[this.bar];
+    if (q.lower) return lowerResult(v ?? [], arity);
+    return isNa(v) ? missing(arity) : v;
+  }
+
+  private childFor(key: string, symbol: string, chartSymbol: string, tf: string, sec: number, chartSec: number): Child | null {
+    const known = this.children.get(key);
+    if (known !== undefined) return known;
+    let data = this.opts.requestData?.[key];
+    // a longer bar of the chart's own symbol is built from the bars at hand; anything else has to come from outside
+    if (!data && symbol === chartSymbol && chartSec > 0 && sec > chartSec && sec < 86400 && sec % chartSec === 0) data = resampleBars(this.bars, sec);
+    if (!data || data.length === 0) {
+      if (!this.out.requests.some((r) => r.key === key)) this.out.requests.push({ symbol, timeframe: tf, key });
+      this.warn(`No ${symbol} bars on timeframe ${tf} were available to this run, so request.security() gives na.`, this.line);
+      this.children.set(key, null);
+      return null;
+    }
+    const ctx: ExecContext = { ...this.ctx, symbol: symbol === chartSymbol ? this.ctx.symbol : symbol, timeframe: tf, live: false };
+    const sub = new Runner(this.script, data, ctx, { ...this.opts, requestData: undefined }, true);
+    sub.execute();
+    const child: Child = { sub, times: data.map((b) => b.time), periodMs: sec * 1000 };
+    this.children.set(key, child);
+    return child;
+  }
+
   // ----------------------------------------------------------------- run
 
   execute(): RunResult {
@@ -109,15 +186,26 @@ class Runner implements Rt {
         this.loopPath = '';
         this.flow = NONE;
         this.budget = budget;
+        this.broker?.beginBar(b, this.bars[b]);
         for (const s of this.script.program.body) this.exec(s);
+        this.broker?.endBar(b, this.bars[b]);
         this.commit();
       }
     } catch (err) {
+      // a run that lacks the bars of another symbol or timeframe may fail only for want of them: hand back what
+      // it has, with the list of what to fetch, and let the caller run it again
+      if (this.out.requests.length > 0 && !this.collecting) return this.out.finish(this.script.warnings, (i) => this.bars[i]?.time ?? NaN);
       if (err instanceof PineError) throw err;
       const msg = err instanceof RangeError ? 'Call stack too deep' : err instanceof Error ? err.message : String(err);
       throw new PineError(msg, this.line || undefined);
     }
-    return this.out.finish(this.script.warnings);
+    return this.out.finish(this.script.warnings, (i) => this.bars[i]?.time ?? NaN, this.strategyResult());
+  }
+
+  private strategyResult(): { report: ReturnType<typeof buildReport>; orders: Broker['s']['markers'] } | null {
+    const b = this.broker;
+    if (!b || this.bars.length === 0) return null;
+    return { report: buildReport(b, this.bars[0].open, this.bars[this.bars.length - 1].close), orders: b.s.markers };
   }
   private budget = 500;
 

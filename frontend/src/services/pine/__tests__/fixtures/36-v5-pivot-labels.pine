@@ -1,0 +1,11 @@
+// @expect version=5 inputs=2 labels=38
+//@version=5
+indicator("Pivot labels", overlay=true, max_labels_count=500)
+len = input.int(5, "Pivot length", minval=1)
+showPrice = input.bool(true, "Show the price in the label")
+ph = ta.pivothigh(high, len, len)
+pl = ta.pivotlow(low, len, len)
+if not na(ph)
+    label.new(bar_index - len, ph, showPrice ? str.tostring(ph, "#.##") : "H", style=label.style_label_down, color=color.new(color.red, 15), textcolor=color.white)
+if not na(pl)
+    label.new(bar_index - len, pl, showPrice ? str.tostring(pl, "#.##") : "L", style=label.style_label_up, color=color.new(color.green, 15), textcolor=color.white)

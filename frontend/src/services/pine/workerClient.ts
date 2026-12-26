@@ -13,6 +13,8 @@ export interface RunInput {
   bars: ReadonlyArray<Bar>;
   ctx: ExecContext;
   inputs?: any[];
+  /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
+  requestData?: Record<string, ReadonlyArray<Bar>>;
 }
 
 /** time a script may run; the worker is cut off a little later in case the script never checks */
@@ -93,6 +95,7 @@ export function runScript(input: RunInput, timeoutMs = SCRIPT_TIME_LIMIT_MS): Pr
     bars: toColumns(input.bars),
     ctx: input.ctx,
     inputs: input.inputs,
+    requestData: input.requestData && Object.fromEntries(Object.entries(input.requestData).map(([k, v]) => [k, toColumns(v)])),
     timeoutMs,
   };
   const w = startWorker();

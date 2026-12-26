@@ -1,8 +1,9 @@
 // Where a script gets facts about the chart it runs on (symbol, timezone). The app registers one
 // provider at start-up; scripts read it each time they run, so a symbol change is picked up.
 
-import type { ExecContext } from './values';
-import { appTimeframeToPine } from './values';
+import { pineTfToApp, RequestNeed } from './requests';
+import type { Bar, ExecContext } from './values';
+import { appTimeframeToPine, timeframeSeconds } from './values';
 
 export interface PineExecContext {
   symbolInfo?: {
@@ -55,4 +56,35 @@ export function execContextFor(spacingSec: number, lastBarTime: number, base: Pi
     timeframe,
     live: spacingSec > 0 && Date.now() < lastBarTime + spacingSec * 1000,
   };
+}
+
+// ------------------------------------------------------------------ bars of other symbols and timeframes
+
+/** the latest `limit` bars of a symbol on a timeframe (the app's names for it: "15m", "1h", "1D") */
+export type PineDataProvider = (symbol: string, timeframe: string, limit: number) => Promise<Bar[]>;
+
+let dataProvider: PineDataProvider | null = null;
+
+export function registerPineDataProvider(fn: PineDataProvider | null): void {
+  dataProvider = fn;
+}
+
+const MAX_REQUEST_BARS = 10000;
+
+/**
+ * The bars a request.security() call asked for, as many as cover the span of the chart; null when there is no
+ * way to get them (no provider, a timeframe in seconds, an unknown symbol, the server not answering).
+ */
+export async function fetchRequestedBars(need: RequestNeed, chartSpanMs: number): Promise<Bar[] | null> {
+  const tf = pineTfToApp(need.timeframe);
+  const sec = timeframeSeconds(need.timeframe);
+  if (!dataProvider || !tf || !(sec > 0)) return null;
+  const limit = Math.min(MAX_REQUEST_BARS, Math.max(100, Math.ceil(chartSpanMs / (sec * 1000)) + 50));
+  try {
+    const bars = await dataProvider(need.symbol, tf, limit);
+    const sorted = [...bars].filter((b) => Number.isFinite(b.time)).sort((a, b) => a.time - b.time);
+    return sorted.length > 0 ? sorted : null;
+  } catch {
+    return null;
+  }
 }
