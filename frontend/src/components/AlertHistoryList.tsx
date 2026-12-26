@@ -1,6 +1,6 @@
 import React from 'react';
 import { useChartStore } from '../store/useChartStore';
-import { CONDITION_LABEL } from '../utils/alerts';
+import { conditionLabel } from '../utils/alerts';
 
 const when = (ms: number) =>
   new Date(ms).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -28,7 +28,7 @@ export const AlertHistoryList: React.FC = () => {
                 </span>
               </div>
               <div className="text-[10.5px] text-muted truncate">
-                {when(h.at)} · {CONDITION_LABEL[h.condition]}
+                {when(h.at)} · {conditionLabel(h.condition)}
                 {h.line ? ` · ${h.line}` : h.note ? ` · ${h.note}` : ''}
               </div>
             </div>
