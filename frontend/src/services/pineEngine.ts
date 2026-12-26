@@ -248,6 +248,10 @@ export function validatePineScript(code: string): PineValidation {
 
 // ------------------------------------------------------------------ saved scripts
 
+let lastStamp = 0;
+/** milliseconds since 1970 that are never the same twice: two scripts saved within one millisecond still get names of their own */
+const uniqueStamp = (): number => (lastStamp = Math.max(Date.now(), lastStamp + 1));
+
 export function compileAndRegisterPineScript(code: string, existingId?: string): SavedPineIndicator {
   const check = validatePineScript(code);
   if (!check.ok || !check.parsed) {
@@ -257,8 +261,9 @@ export function compileAndRegisterPineScript(code: string, existingId?: string):
 
   const list = getSavedPineIndicators();
   const existing = existingId ? list.find((s) => s.id === existingId) : undefined;
-  const id = existing?.id || `pine_${Date.now()}`;
-  const name = existing?.name || `PINE_${Date.now().toString(36).toUpperCase()}`;
+  const stamp = existing ? 0 : uniqueStamp();
+  const id = existing?.id || `pine_${stamp}`;
+  const name = existing?.name || `PINE_${stamp.toString(36).toUpperCase()}`;
 
   const saved: SavedPineIndicator = {
     id,
