@@ -422,6 +422,8 @@ interface ChartStore {
   // Phase 3.5 & Backtest Telemetry state
   accountModalOpen: boolean;
   backtestModalOpen: boolean;
+  /** The Strategy Tester panel above the trading dock. */
+  strategyTesterOpen: boolean;
   analyticsHubOpen: boolean;
   analyticsHubTab: 'report' | 'journal' | 'calendar';
   paperAccount: PaperAccountState;
@@ -590,6 +592,7 @@ interface ChartStore {
   // Account Switcher & Replay Paper Backtest actions
   setAccountModalOpen: (open: boolean) => void;
   setBacktestModalOpen: (open: boolean) => void;
+  setStrategyTesterOpen: (open: boolean) => void;
   openAnalyticsHub: (tab?: 'report' | 'journal' | 'calendar') => void;
   setAnalyticsHubOpen: (open: boolean) => void;
   setAnalyticsHubTab: (tab: 'report' | 'journal' | 'calendar') => void;
@@ -818,6 +821,7 @@ export const useChartStore = create<ChartStore>((set, get) => ({
 
   accountModalOpen: false,
   backtestModalOpen: false,
+  strategyTesterOpen: false,
   analyticsHubOpen: false,
   analyticsHubTab: 'report',
   paperAccount: {
@@ -2729,6 +2733,8 @@ export const useChartStore = create<ChartStore>((set, get) => ({
   setAccountModalOpen: (accountModalOpen) => set({ accountModalOpen }),
 
   setBacktestModalOpen: (backtestModalOpen) => set({ backtestModalOpen }),
+
+  setStrategyTesterOpen: (strategyTesterOpen) => set({ strategyTesterOpen }),
 
   openAnalyticsHub: (tab = 'report') =>
     set({ analyticsHubOpen: true, analyticsHubTab: tab }),
