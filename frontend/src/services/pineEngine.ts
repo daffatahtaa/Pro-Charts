@@ -12,7 +12,7 @@ import {
 } from './pine/pineTypes';
 import { CompiledScript } from './pine/check';
 import { PineSyntaxError } from './pine/lexer';
-import { registerPineContextProvider, PineExecContext } from './pine/context';
+import { registerPineContextProvider, registerPineDataProvider, PineExecContext } from './pine/context';
 import {
   clearPineRuntimeDiagnostic,
   getAllPineRuntimeDiagnostics,
@@ -42,6 +42,7 @@ export {
   getAllPineRuntimeDiagnostics,
   getPineRuntimeDiagnostic,
   registerPineContextProvider,
+  registerPineDataProvider,
   subscribePineDiagnostics,
 };
 
@@ -211,7 +212,8 @@ function infoOf(script: CompiledScript): PineScriptInfo {
     plotCandles: placeholders(m.candles),
     hlines: placeholders(m.hlines),
     warnings,
-    needsMainPane: !script.overlay && (m.forceOverlay || m.barcolors > 0),
+    // a strategy marks its fills on the price chart
+    needsMainPane: !script.overlay && (m.forceOverlay || m.barcolors > 0 || script.kind === 'strategy'),
   };
 }
 
@@ -294,8 +296,8 @@ export function hasPineForceOverlay(name: string): boolean {
   if (!saved || saved.isMain) return false;
   if (saved.needsMainPane !== undefined) return saved.needsMainPane;
   try {
-    const m = compileCached(saved.code).meta;
-    return m.forceOverlay || m.barcolors > 0;
+    const compiled = compileCached(saved.code);
+    return compiled.meta.forceOverlay || compiled.meta.barcolors > 0 || compiled.kind === 'strategy';
   } catch {
     return false;
   }

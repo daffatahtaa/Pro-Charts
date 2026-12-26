@@ -23,6 +23,8 @@ export interface RunRequest {
   ctx: ExecContext;
   /** values of the script inputs, by position */
   inputs?: any[];
+  /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
+  requestData?: Record<string, BarColumns>;
   /** the script is stopped when it runs longer than this */
   timeoutMs: number;
 }
@@ -84,7 +86,9 @@ export function plainMessage(message: string): string {
 export function serve(req: RunRequest): RunReply {
   try {
     const script = compileCached(req.code);
-    const result = run(script, fromColumns(req.bars), req.ctx, { inputs: req.inputs, deadline: deadlineIn(req.timeoutMs) });
+    const requestData: Record<string, Bar[]> = {};
+    for (const [key, columns] of Object.entries(req.requestData ?? {})) requestData[key] = fromColumns(columns);
+    const result = run(script, fromColumns(req.bars), req.ctx, { inputs: req.inputs, requestData, deadline: deadlineIn(req.timeoutMs) });
     return { id: req.id, ok: true, result };
   } catch (err) {
     const e = err as { message?: string; line?: number };

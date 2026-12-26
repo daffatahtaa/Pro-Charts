@@ -7,6 +7,12 @@ import { TA, TA_VARS } from './ta';
 import { V6_CONSTANTS, V6_FUNCTIONS, V6_VARIABLES } from './v6Names';
 import { calendarFields, formatTimeframe, isNa, NA, PineError, Rt, timeframeSeconds } from './values';
 import type { PlotStyle } from './outputs';
+import { registerDrawings } from './drawings';
+import { registerStrategy } from './strategy';
+import { isTuple, lowerResult } from './requests';
+import type { AlertFacts } from './outputs';
+import { ANY_CALL, freqOf } from './scriptAlerts';
+import { formatTime, pineFormat, valueToString } from './strings';
 
 export interface CallCtx {
   rt: Rt;
@@ -271,8 +277,40 @@ const noop: Impl = () => undefined;
 def('indicator', 'title,shorttitle,overlay,format,precision,scale,max_bars_back,timeframe,timeframe_gaps,explicit_plot_zorder,max_lines_count,max_labels_count,max_boxes_count,calc_bars_count,max_polylines_count,dynamic_requests,behind_chart', noop);
 def('strategy', 'title,shorttitle,overlay,format,precision,scale,pyramiding,calc_on_order_fills,calc_on_every_tick,max_bars_back,backtest_fill_limits_assumption,default_qty_type,default_qty_value,initial_capital,currency,slippage,commission_type,commission_value,process_orders_on_close,close_entries_rule,margin_long,margin_short,explicit_plot_zorder,max_lines_count,max_labels_count,max_boxes_count,risk_free_rate,use_bar_magnifier,fill_orders_on_standard_ohlc,max_polylines_count,dynamic_requests,behind_chart', noop);
 def('library', 'title,overlay,dynamic_requests', noop);
-def('alertcondition', 'condition,title,message', noop);
-def('alert', 'message,freq', noop);
+/** facts a message placeholder can name, taken on the bar the alert belongs to */
+function alertFacts(rt: Rt, bar: number): AlertFacts {
+  const b = rt.bars[bar];
+  const sym = rt.ctx.symbol ?? '';
+  const colon = sym.indexOf(':');
+  return {
+    open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, time: b.time,
+    ticker: colon >= 0 ? sym.slice(colon + 1) : sym, exchange: colon >= 0 ? sym.slice(0, colon) : '',
+    interval: rt.ctx.timeframe ?? '', timezone: rt.ctx.timezone ?? 'UTC', now: Date.now(), mintick: rt.ctx.point ?? 0.01,
+  };
+}
+// only the last two bars matter to an alert: the forming one, and the one that has just closed
+const alertBar = (rt: Rt): boolean => rt.bar >= rt.bars.length - 2;
+def('alertcondition', 'condition,title,message', (a, c) => {
+  const st = c.rt.stateOf(c.node);
+  if (st.title === undefined) {
+    st.title = typeof a[1] === 'string' && a[1] !== '' ? a[1] : `Condition ${c.rt.out.alerts.conditions.length + 1}`;
+    st.message = typeof a[2] === 'string' ? a[2] : '';
+    c.rt.out.declareAlert(st.title, st.message);
+  }
+  if (a[0] === true && alertBar(c.rt)) {
+    const b = c.rt.bars[c.rt.bar];
+    c.rt.out.alertEvent({ title: st.title, message: st.message, bar: c.rt.bar, time: b.time, price: b.close }, alertFacts(c.rt, c.rt.bar));
+  }
+  return undefined;
+});
+def('alert', 'message,freq', (a, c) => {
+  // alert() speaks only on a chart whose last bar is still forming
+  if (c.rt.ctx.live && alertBar(c.rt)) {
+    const b = c.rt.bars[c.rt.bar];
+    c.rt.out.alertEvent({ title: ANY_CALL, message: typeof a[0] === 'string' ? a[0] : valueToString(a[0]), bar: c.rt.bar, time: b.time, price: b.close, freq: freqOf(a[1]) }, alertFacts(c.rt, c.rt.bar));
+  }
+  return undefined;
+});
 
 // --------------------------------------------------------------------- inputs
 
@@ -627,9 +665,11 @@ def('math.round_to_mintick', ['number'], (a, c) => {
 for (const k of Object.keys(PINE_STR_OBJECT)) {
   def(`str.${k}`, null, (a) => (PINE_STR_OBJECT as any)[k](...a), { variadic: true });
 }
-fns.get('str.tostring')!.params = ['value', 'format'];
-fns.get('str.tostring')!.variadic = false;
-fns.get('str.format')!.params = ['formatString'];
+const mintickOf = (rt: Rt): number => (vars.get('syminfo.mintick')!.get as any)(rt) as number;
+const zoneOf = (rt: Rt): string => rt.ctx.timezone || 'UTC';
+def('str.tostring', ['value', 'format'], (a, c) => valueToString(a[0], typeof a[1] === 'string' ? a[1] : undefined, mintickOf(c.rt)));
+def('str.format', ['formatString'], (a, c) => pineFormat(a[0], a.slice(1), mintickOf(c.rt), zoneOf(c.rt)), { variadic: true });
+def('str.format_time', ['time', 'format', 'timezone'], (a, c) => formatTime(a[0], typeof a[1] === 'string' ? a[1] : undefined, typeof a[2] === 'string' ? a[2] : zoneOf(c.rt)));
 def('str.tonumber', ['string'], (a) => PINE_STR_OBJECT.tonumber(a[0]));
 def('str.length', ['string'], (a) => String(a[0] ?? '').length);
 def('str.repeat', ['source', 'repeat', 'separator'], (a) => Array(Math.max(0, Math.trunc(a[1]))).fill(String(a[0])).join(a[2] ?? ''));
@@ -720,28 +760,32 @@ export function methodOf(recv: any): { ns: string; obj: Record<string, any> } | 
   if (recv && typeof recv === 'object') {
     if (recv.__isPineMap) return { ns: 'map', obj: PINE_MAP_OBJECT };
     if (recv.__isPineMatrix) return { ns: 'matrix', obj: PINE_MATRIX_OBJECT };
+    if (typeof recv.__kind === 'string') return { ns: recv.__kind, obj: {} };
   }
   if (typeof recv === 'string') return { ns: 'str', obj: PINE_STR_OBJECT as any };
   return undefined;
 }
 
+// ------------------------------------------------------------ drawing objects
+
+registerDrawings(def, defVar);
+registerStrategy(def, defVar, { mintick: (rt) => mintickOf(rt), currency: (rt) => sym(rt).quote });
+
 // ---------------------------------------------------------------- request.*
 
-def('request.security', ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'], (a, c) => {
-  const rt = c.rt;
-  const tf = a[1];
-  const sameTf = tf === undefined || tf === '' || tf === rt.ctx.timeframe || timeframeSeconds(String(tf)) === timeframeSeconds(rt.ctx.timeframe);
-  const symbol = String(a[0] ?? '');
-  const sameSym = !symbol || symbol === rt.ctx.symbol || symbol === `FX:${rt.ctx.symbol}` || symbol.endsWith(`:${rt.ctx.symbol}`);
-  if (sameTf && sameSym) return a[2];
-  rt.warn('request.security() for another symbol or timeframe is not supported in this build yet; the value is na.', rt.line);
-  return NA;
-});
+/** request.security and request.security_lower_tf: the expression is calculated on the other bars (see Runner.request) */
+function requestCall(lower: boolean) {
+  return (a: any[], c: CallCtx) => {
+    if (c.rt.collecting) {
+      c.rt.collect(c.node.id, a[2]);
+      return lower ? lowerResult([a[2]], isTuple(a[2]) ? a[2].length : 0) : a[2];
+    }
+    return c.rt.request({ site: c.node.id, symbol: a[0], timeframe: a[1], value: a[2], gaps: lower ? undefined : a[3], lookahead: lower ? undefined : a[4], lower });
+  };
+}
+def('request.security', ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'], requestCall(false));
 fns.set('security', fns.get('request.security')!);
-def('request.security_lower_tf', ['symbol', 'timeframe', 'expression', 'ignore_invalid_symbol'], (_a, c) => {
-  c.rt.warn('request.security_lower_tf() is not supported in this build yet.', c.rt.line);
-  return NA;
-});
+def('request.security_lower_tf', ['symbol', 'timeframe', 'expression', 'ignore_invalid_symbol', 'currency', 'ignore_invalid_timeframe', 'calc_bars_count'], requestCall(true));
 
 // ----------------------------------------------------------------- runtime.*
 
@@ -768,6 +812,7 @@ export function constantValue(name: string, palette: Record<string, string>): an
     case 'dayofweek': return DAYS.indexOf(member) + 1;
     case 'math': return MATH_CONSTS[member];
     case 'barmerge': return member === 'gaps_on' || member === 'lookahead_on';
+    case 'strategy': return member.slice(member.lastIndexOf('.') + 1);
     case 'plot': case 'hline': case 'line': case 'label': return member.replace(/^style_/, '');
     default: return member;
   }

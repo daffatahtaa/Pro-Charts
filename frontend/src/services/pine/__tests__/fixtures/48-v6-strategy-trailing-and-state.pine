@@ -1,0 +1,13 @@
+// @expect version=6 plots=2 inputs=2
+//@version=6
+strategy("Trail and report", overlay=false, default_qty_type=strategy.fixed, default_qty_value=1, initial_capital=1000)
+lookback = input.int(30, "Breakout lookback", minval=3)
+trail = input.int(150, "Trail offset (ticks)", minval=1)
+top = ta.highest(close, lookback)[1]
+if close > top and strategy.position_size == 0
+    strategy.entry("Trend", strategy.long, comment="breakout")
+if strategy.position_size > 0
+    strategy.exit("Trail", "Trend", trail_points=100, trail_offset=trail, comment_trailing="trailed out")
+// the account as the script sees it
+plot(strategy.equity, "Equity", color.teal)
+plot(strategy.netprofit + strategy.openprofit, "Total profit", color.purple)

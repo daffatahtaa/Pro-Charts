@@ -2,6 +2,15 @@
 // Collected per call site while the script runs, then handed to the renderer as plain data (typed
 // arrays and string arrays only, so the result can cross the worker boundary).
 
+import { DrawingLimits, DrawingStore, DrawingsOut, emptyDrawings, hasDrawings } from './drawings';
+import type { RequestNeed } from './requests';
+import type { Marker } from './strategyBroker';
+import type { StrategyReport } from './strategyTypes';
+import { AlertEventOut, AlertFreq, AlertsOut, emptyAlerts, fillPlaceholders } from './scriptAlerts';
+
+/** what a message placeholder can name, without the plots (those are read when the run ends) */
+export type AlertFacts = Omit<import('./scriptAlerts').PlaceholderFacts, 'plot'>;
+
 export type PlotStyle =
   | 'line' | 'linebr' | 'stepline' | 'stepline_diamond' | 'histogram' | 'columns' | 'circles' | 'cross' | 'area' | 'areabr';
 
@@ -96,6 +105,16 @@ export interface RunResult {
   bgcolors: ColorBarsOut[];
   barcolors: ColorBarsOut[];
   candles: CandleOut[];
+  /** labels, lines, boxes, tables, polylines and linefills that are alive at the end of the run */
+  drawings: DrawingsOut;
+  /** alertcondition() declarations and the alert events of the last bars */
+  alerts: AlertsOut;
+  /** series of other symbols or timeframes the script asked for and the run did not have */
+  requests: RequestNeed[];
+  /** what the Strategy Tester shows, for a script declared with strategy() */
+  strategy: StrategyReport | null;
+  /** where the strategy's orders were filled, for the chart */
+  orders: Marker[];
   warnings: string[];
   /** why the chart shows nothing; empty when something is drawn */
   explain: string[];
@@ -113,7 +132,21 @@ export class Outputs {
   readonly barcolors = new Map<number, ColorBarsOut>();
   readonly candles = new Map<number, CandleOut>();
   readonly warnings: string[] = [];
-  constructor(readonly n: number) {}
+  readonly drawings: DrawingStore;
+  readonly alerts: AlertsOut = emptyAlerts();
+  readonly requests: RequestNeed[] = [];
+  private readonly alertDrafts: Array<Omit<AlertEventOut, 'message'> & { template: string; facts: AlertFacts }> = [];
+  constructor(readonly n: number, drawingLimits: Partial<DrawingLimits> = {}) {
+    this.drawings = new DrawingStore(drawingLimits);
+  }
+
+  declareAlert(title: string, message: string): void {
+    if (!this.alerts.conditions.some((c) => c.title === title)) this.alerts.conditions.push({ title, message });
+  }
+  /** an alert that fired on `bar`; its message is completed when the run ends, once every plot has its value */
+  alertEvent(e: Omit<AlertEventOut, 'message' | 'freq'> & { message: string; freq?: AlertFreq }, facts: AlertFacts): void {
+    this.alertDrafts.push({ title: e.title, bar: e.bar, time: e.time, price: e.price, freq: e.freq ?? 'bar', template: e.message, facts });
+  }
 
   warn(message: string): void {
     if (!this.warnings.includes(message) && this.warnings.length < 50) this.warnings.push(message);
@@ -161,7 +194,21 @@ export class Outputs {
     return c;
   }
 
-  finish(extraWarnings: string[] = []): RunResult {
+  private finishAlerts(): AlertsOut {
+    const plots = [...this.plots.values()].sort((a, b) => a.site - b.site);
+    const events = this.alertDrafts.map((d): AlertEventOut => {
+      const plot = (key: string): number => {
+        const slot = /^plot_(\d+)$/.exec(key);
+        const p = slot ? plots[Number(slot[1])] : plots.find((x) => x.title === key);
+        return p ? p.values[d.bar] ?? NaN : NaN;
+      };
+      const message = fillPlaceholders(d.template, { ...d.facts, plot });
+      return { title: d.title, message, bar: d.bar, time: d.time, price: d.price, freq: d.freq };
+    });
+    return { conditions: this.alerts.conditions, events, anyCall: this.alerts.anyCall };
+  }
+
+  finish(extraWarnings: string[] = [], timeAt: (i: number) => number = () => NaN, strategy: { report: StrategyReport; orders: Marker[] } | null = null): RunResult {
     const sorted = <T extends { site: number }>(m: Map<number, T>) => [...m.values()].sort((a, b) => a.site - b.site);
     const result: RunResult = {
       n: this.n,
@@ -172,6 +219,11 @@ export class Outputs {
       bgcolors: sorted(this.bgcolors),
       barcolors: sorted(this.barcolors),
       candles: sorted(this.candles),
+      drawings: this.drawings.snapshot(this.n, timeAt),
+      alerts: this.finishAlerts(),
+      requests: this.requests,
+      strategy: strategy?.report ?? null,
+      orders: strategy?.orders ?? [],
       warnings: [...this.warnings, ...extraWarnings],
       explain: [],
     };
@@ -248,9 +300,14 @@ export function explainEmpty(r: RunResult): string[] {
     if (any && drawnColors(c.colors)) visible = true;
     else reasons.push(`"${c.title}" candles are all na or transparent.`);
   }
-  if (visible) return [];
+  if (visible || hasDrawings(r.drawings ?? emptyDrawings()) || (r.orders?.length ?? 0) > 0) return [];
+  const empty = r.plots.length + r.shapes.length + r.hlines.length + r.bgcolors.length + r.barcolors.length + r.candles.length === 0;
+  if (r.strategy && empty) return ['The strategy placed no orders on these bars, so there is nothing to mark on the chart and the Strategy Tester has no trades.'];
+  if (r.plots.length + r.shapes.length + r.hlines.length + r.bgcolors.length + r.barcolors.length + r.candles.length === 0 && r.alerts && (r.alerts.conditions.length > 0 || r.alerts.anyCall)) {
+    return ['The script only sets alerts, so nothing is drawn. Create an alert on it from the Alerts panel.'];
+  }
   if (r.plots.length + r.shapes.length + r.hlines.length + r.bgcolors.length + r.barcolors.length + r.candles.length === 0) {
-    return ['The script ran but never called plot, plotshape, plotchar, plotarrow, plotcandle, hline, fill or bgcolor, so nothing is drawn.'];
+    return ['The script ran but never called plot, plotshape, plotchar, plotarrow, plotcandle, hline, fill, bgcolor, label.new, line.new, box.new, table.new or polyline.new, so nothing is drawn.'];
   }
   return reasons;
 }
