@@ -280,6 +280,13 @@ export class Broker {
     this.s = structuredClone(state);
   }
 
+  /** a broker that goes on from here without changing this one */
+  fork(): Broker {
+    const b = new Broker(this.cfg);
+    b.s = structuredClone(this.s);
+    return b;
+  }
+
   configure(cfg: Partial<BrokerConfig>): void {
     this.cfg = { ...this.cfg, ...cfg };
     if (this.s.curve.length === 0) {

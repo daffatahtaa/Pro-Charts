@@ -54,11 +54,15 @@ export interface Slot {
   persistent: boolean;
   /** a `var` initialiser has run */
   inited?: boolean;
+  /** `varip`: not rolled back between the ticks of the bar that is forming */
+  keep?: boolean;
 }
 
 /** the part of the interpreter that built-in functions may use */
 export interface Rt {
   readonly bar: number;
+  /** how many times the bar that is forming has been calculated before this time; 0 on history and on its first tick */
+  readonly tickNo: number;
   readonly bars: Bar[];
   readonly ctx: ExecContext;
   readonly version: number;

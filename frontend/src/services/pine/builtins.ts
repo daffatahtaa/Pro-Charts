@@ -453,7 +453,7 @@ bs('isfirst', (rt) => rt.bar === 0);
 bs('islast', (rt) => rt.bar === rt.bars.length - 1);
 bs('ishistory', (rt) => !(rt.ctx.live && rt.bar === rt.bars.length - 1));
 bs('isrealtime', (rt) => Boolean(rt.ctx.live) && rt.bar === rt.bars.length - 1);
-bs('isnew', () => true);
+bs('isnew', (rt) => !(rt.ctx.live && rt.bar === rt.bars.length - 1 && rt.tickNo > 0));
 bs('isconfirmed', (rt) => !(rt.ctx.live && rt.bar === rt.bars.length - 1));
 bs('islastconfirmedhistory', (rt) => (rt.ctx.live ? rt.bar === rt.bars.length - 2 : rt.bar === rt.bars.length - 1));
 

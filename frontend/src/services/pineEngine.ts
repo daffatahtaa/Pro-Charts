@@ -21,7 +21,7 @@ import {
 } from './pine/diagnostics';
 import { deadlineIn, run } from './pine/interpreter';
 import { compileCached } from './pine/protocol';
-import { registerPineInstance, releasePineInstance } from './pine/renderer';
+import { registerPineInstance, releasePineInstance, setPineRedraw } from './pine/renderer';
 import { sampleBars } from './pine/sample';
 
 export type {
@@ -318,4 +318,7 @@ export function mountPine(savedName: string): { name: string; mainName?: string 
 
 /** forget the result of a copy taken off the chart */
 export const unmountPine = releasePineInstance;
+
+/** `redraw` makes the chart calculate its indicators again, for the last tick a copy had no time to calculate */
+export const setPineRedrawer = setPineRedraw;
 

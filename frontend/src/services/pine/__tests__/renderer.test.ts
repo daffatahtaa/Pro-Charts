@@ -339,6 +339,80 @@ describe('copies of one script', () => {
     expect(await inst.run(grown, [5])).not.toBe(first);
   });
 
+  describe('the last tick of a burst', () => {
+    const lastClose = (run: { plots: Array<{ values: Float64Array }> } | null) => (run ? run.plots[0].values[klines.length - 1] : NaN);
+    const withClose = (close: number): KLineData[] => {
+      const next = klines.slice();
+      next[next.length - 1] = { ...next[next.length - 1], close };
+      return next;
+    };
+    const plainCode = '//@version=6\nindicator("T", overlay=true)\nplot(close)';
+
+    afterEach(() => vi.useRealTimers());
+
+    it('is calculated once the fresh result has aged, and the chart is told to draw it', async () => {
+      vi.useFakeTimers();
+      const inst = new PineInstance(spec(plainCode));
+      const redraw = vi.fn();
+      inst.onStale = redraw;
+      const first = await inst.run(klines, []);
+      // three ticks in a row are answered with the first result, one timer waits for the newest data
+      for (const c of [101, 102, 103]) expect(await inst.run(withClose(c), [])).toBe(first);
+      expect(redraw).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(redraw).toHaveBeenCalledTimes(1);
+      // what the chart asks for next is the newest tick, at once
+      const now = await inst.run(withClose(103), []);
+      expect(lastClose(now)).toBe(103);
+      expect(now).not.toBe(first);
+    });
+
+    it('takes the newest data, not the data of the first tick of the burst', async () => {
+      vi.useFakeTimers();
+      const inst = new PineInstance(spec(plainCode));
+      inst.onStale = () => undefined;
+      await inst.run(klines, []);
+      const live = withClose(101);
+      await inst.run(live, []);
+      // the chart changes the forming candle in place
+      live[live.length - 1] = { ...live[live.length - 1], close: 250 };
+      await vi.advanceTimersByTimeAsync(600);
+      expect(lastClose(await inst.run(live, []))).toBe(250);
+    });
+
+    it('does nothing for a copy that nobody asked to draw again, or that is gone', async () => {
+      vi.useFakeTimers();
+      const quiet = new PineInstance(spec(plainCode));
+      await quiet.run(klines, []);
+      await quiet.run(withClose(101), []);
+      expect(vi.getTimerCount()).toBe(0);
+      const gone = new PineInstance(spec(plainCode));
+      const redraw = vi.fn();
+      gone.onStale = redraw;
+      await gone.run(klines, []);
+      await gone.run(withClose(101), []);
+      expect(vi.getTimerCount()).toBe(1);
+      gone.dispose();
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(redraw).not.toHaveBeenCalled();
+    });
+
+    it('is not asked for again when the chart has the newest result already', async () => {
+      vi.useFakeTimers();
+      const inst = new PineInstance(spec(plainCode));
+      const redraw = vi.fn();
+      inst.onStale = redraw;
+      await inst.run(klines, []);
+      await inst.run(withClose(101), []);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(redraw).toHaveBeenCalledTimes(1);
+      // the redraw asks again with the same data: answered from the result, no new timer
+      await inst.run(withClose(101), []);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('reports a runtime error with its line and clears it after a good run', async () => {
     const bad = new PineInstance(spec('//@version=6\nindicator("T")\nx = array.new_float(0)\nplot(array.get(x, 2))'));
     expect(await bad.run(klines, [])).toBeNull();
