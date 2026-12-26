@@ -6,6 +6,7 @@
 import * as A from './ast';
 import { CallCtx, FnSpec, lookupFn, lookupVar, methodOf, seriesAt } from './builtins';
 import type { CompiledScript } from './check';
+import { DrawingStore } from './drawings';
 import { Outputs, RunResult } from './outputs';
 import { Broker } from './strategyBroker';
 import { buildReport } from './strategyReport';
@@ -58,10 +59,11 @@ function toText(v: any): string {
 
 class Runner implements Rt {
   bar = 0;
+  tickNo = 0;
   line = 0;
   readonly version: number;
   readonly rules: VersionRules;
-  readonly out: Outputs;
+  out: Outputs;
   private global = newInstance();
   private cur: Instance = this.global;
   private loopPath = '';
@@ -72,19 +74,21 @@ class Runner implements Rt {
   private barStart = 0;
   private depth = 0;
   private enumValues = new Map<string, any>();
-  private readonly warnedAt = new Set<string>();
+  private warnedAt = new Set<string>();
 
-  readonly broker: Broker | null;
-  private readonly collected = new Map<number, any[]>();
-  private readonly children = new Map<string, Child | null>();
-  private readonly aligned = new Map<string, any[]>();
+  broker: Broker | null;
+  /** `varip` values to put back when `bar` is done: the bar that was forming when the last run ended */
+  handover: { bar: number; values: Map<string, any> } | null = null;
+  private collected = new Map<number, any[]>();
+  private children = new Map<string, Child | null>();
+  private aligned = new Map<string, any[]>();
   private chartTimes: number[] | null = null;
 
   constructor(
     private readonly script: CompiledScript,
-    readonly bars: Bar[],
-    readonly ctx: ExecContext,
-    private readonly opts: RunOptions,
+    public bars: Bar[],
+    public ctx: ExecContext,
+    private opts: RunOptions,
     readonly collecting = false,
   ) {
     this.broker = script.kind === 'strategy' && !collecting ? new Broker() : null;
@@ -175,11 +179,11 @@ class Runner implements Rt {
 
   // ----------------------------------------------------------------- run
 
-  execute(): RunResult {
-    const n = this.bars.length;
+  /** calculate bars `from` to `to - 1`; false when the run stopped for want of the bars of another symbol or timeframe */
+  advance(from: number, to: number): boolean {
     const budget = this.opts.perBarMs ?? 500;
     try {
-      for (let b = 0; b < n; b++) {
+      for (let b = from; b < to; b++) {
         this.bar = b;
         this.barStart = now();
         this.cur = this.global;
@@ -189,17 +193,92 @@ class Runner implements Rt {
         this.broker?.beginBar(b, this.bars[b]);
         for (const s of this.script.program.body) this.exec(s);
         this.broker?.endBar(b, this.bars[b]);
+        if (this.handover?.bar === b) this.carryIn(this.handover.values);
         this.commit();
       }
     } catch (err) {
       // a run that lacks the bars of another symbol or timeframe may fail only for want of them: hand back what
       // it has, with the list of what to fetch, and let the caller run it again
-      if (this.out.requests.length > 0 && !this.collecting) return this.out.finish(this.script.warnings, (i) => this.bars[i]?.time ?? NaN);
+      if (this.out.requests.length > 0 && !this.collecting) return false;
       if (err instanceof PineError) throw err;
       const msg = err instanceof RangeError ? 'Call stack too deep' : err instanceof Error ? err.message : String(err);
       throw new PineError(msg, this.line || undefined);
     }
-    return this.out.finish(this.script.warnings, (i) => this.bars[i]?.time ?? NaN, this.strategyResult());
+    return true;
+  }
+
+  execute(): RunResult {
+    return this.result(this.advance(0, this.bars.length));
+  }
+
+  /** what the run has drawn so far; `whole` is false for a run that stopped early */
+  result(whole = true): RunResult {
+    return this.out.finish(this.script.warnings, (i) => this.bars[i]?.time ?? NaN, whole ? this.strategyResult() : null);
+  }
+
+  // ----------------------------------------------------------- realtime
+
+  /** the run has asked for, or been given, the bars of another symbol or timeframe */
+  usesRequests(): boolean {
+    return this.children.size > 0 || this.out.requests.length > 0;
+  }
+
+  /**
+   * A copy of this run as it stands, with state of its own, that goes on with `bars`, `ctx` and `opts`: the
+   * same bars up to the last one, which may have moved. This run is left as it was.
+   */
+  fork(bars: Bar[], ctx: ExecContext, opts: RunOptions): Runner {
+    const f = Object.assign(Object.create(Runner.prototype), this) as Runner;
+    // one clone call, so slots, collections and drawings that point at one another still do
+    const w = structuredClone({
+      global: this.global, enumValues: this.enumValues, warnedAt: this.warnedAt,
+      touched: this.touched, persist: this.persist, out: this.out,
+    });
+    // a clone keeps the data of a class instance, not its methods
+    Object.setPrototypeOf(w.out, Outputs.prototype);
+    Object.setPrototypeOf(w.out.drawings, DrawingStore.prototype);
+    f.global = f.cur = w.global;
+    f.enumValues = w.enumValues;
+    f.warnedAt = w.warnedAt;
+    f.touched = w.touched;
+    f.persist = w.persist;
+    f.out = w.out;
+    f.broker = this.broker?.fork() ?? null;
+    f.collected = new Map();
+    f.children = new Map();
+    f.aligned = new Map();
+    f.chartTimes = null;
+    f.bars = bars;
+    f.ctx = ctx;
+    f.opts = opts;
+    f.loopPath = '';
+    f.flow = NONE;
+    f.depth = 0;
+    f.ops = 0;
+    return f;
+  }
+
+  /** the values of the `varip` variables, by where they are, to carry into the next tick */
+  varips(): Map<string, any> {
+    const m = new Map<string, any>();
+    const walk = (inst: Instance, path: string): void => {
+      inst.slots.forEach((s, i) => { if (s?.keep) m.set(`${path}#${i}`, s.cur); });
+      for (const [k, c] of inst.children) walk(c, `${path}/${k}`);
+    };
+    walk(this.global, '');
+    return m;
+  }
+
+  /** put the `varip` values of the last tick back: Pine rolls everything else back before a tick, not these */
+  carryIn(m: Map<string, any>): void {
+    const walk = (inst: Instance, path: string): void => {
+      inst.slots.forEach((s, i) => {
+        const key = `${path}#${i}`;
+        if (s?.keep && m.has(key)) s.cur = m.get(key);
+      });
+      for (const [k, c] of inst.children) walk(c, `${path}/${k}`);
+    };
+    walk(this.global, '');
   }
 
   private strategyResult(): { report: ReturnType<typeof buildReport>; orders: Broker['s']['markers'] } | null {
@@ -251,6 +330,7 @@ class Runner implements Rt {
         if (s.mode !== '') {
           if (!slot.inited) {
             slot.inited = true;
+            if (s.mode === 'varip') slot.keep = true;
             this.persistent(slot);
             slot.cur = this.ev(s.init);
           }
@@ -683,4 +763,101 @@ class Runner implements Rt {
 /** run a compiled script over the bars and return what it draws */
 export function run(script: CompiledScript, bars: Bar[], ctx: ExecContext, opts: RunOptions = {}): RunResult {
   return new Runner(script, bars, ctx, opts).execute();
+}
+
+// -------------------------------------------------------------------- the bar that is forming
+
+/** what identifies the closed bars a `Live` was made from, and the inputs it was made with */
+const liveKey = (bars: Bar[], inputs?: any[]): string => {
+  const n = bars.length;
+  const z = bars[n - 2];
+  const m = bars[n >> 1];
+  return `${n}|${bars[0].time}|${m.time}|${m.close}|${z.time}|${z.open}|${z.high}|${z.low}|${z.close}|${z.volume}|${bars[n - 1].time}|${JSON.stringify(inputs ?? [])}`;
+};
+
+/**
+ * What a script keeps between the ticks of the bar that is forming: the run as it stood after the last closed
+ * bar. A tick forks that run, so the forming bar starts from the state of the last closed bar, as Pine rolls
+ * back before every tick, and only that bar is calculated. `varip` variables are the exception: they go on from
+ * the previous tick.
+ */
+export class Live {
+  private ticks = 0;
+  private carry: Map<string, any> | null = null;
+  private dead = false;
+  private readonly n: number;
+  private readonly firstTime: number;
+  private readonly formingTime: number;
+  private readonly inputs: string;
+
+  constructor(private readonly script: CompiledScript, private readonly base: Runner, private readonly key: string, bars: Bar[], inputs?: any[]) {
+    this.n = bars.length;
+    this.firstTime = bars[0].time;
+    this.formingTime = bars[bars.length - 1].time;
+    this.inputs = JSON.stringify(inputs ?? []);
+  }
+
+  /**
+   * True when `bars` are what this had plus one new bar, so the bar that was forming is closed now and the new
+   * one is forming. The `varip` values of its last tick are what Pine carries across.
+   */
+  follows(script: CompiledScript, bars: Bar[], opts: RunOptions): Map<string, any> | null {
+    const n = bars.length;
+    const same = !this.dead && script === this.script && n === this.n + 1 && bars[0].time === this.firstTime && bars[n - 2].time === this.formingTime;
+    return same && JSON.stringify(opts.inputs ?? []) === this.inputs ? this.carry : null;
+  }
+
+  get alive(): boolean {
+    return !this.dead;
+  }
+
+  /** true when `bars` are the closed bars this was made from followed by the forming bar, with the same inputs */
+  fits(script: CompiledScript, bars: Bar[], opts: RunOptions): boolean {
+    return !this.dead && script === this.script && bars.length >= 3 && liveKey(bars, opts.inputs) === this.key;
+  }
+
+  tick(bars: Bar[], ctx: ExecContext, opts: RunOptions): RunResult {
+    const f = this.base.fork(bars, ctx, opts);
+    f.tickNo = this.ticks++;
+    if (this.carry) f.carryIn(this.carry);
+    const whole = f.advance(bars.length - 1, bars.length);
+    this.carry = f.varips();
+    // a script that asks for other bars is calculated whole from now on
+    if (f.usesRequests()) this.dead = true;
+    return f.result(whole);
+  }
+}
+
+/**
+ * Calculate `bars`, the last of which may still be forming. Hand back `live` with the next call for the same
+ * script and chart: while only the forming bar moves, that call calculates one bar instead of all of them.
+ */
+export function runLive(prev: Live | null, script: CompiledScript, bars: Bar[], ctx: ExecContext, opts: RunOptions = {}): { result: RunResult; live: Live | null } {
+  const n = bars.length;
+  const asked = opts.requestData !== undefined && Object.keys(opts.requestData).length > 0;
+  if (!ctx.live || n < 3 || asked) return { result: run(script, bars, ctx, opts), live: null };
+  if (prev?.fits(script, bars, opts)) {
+    try {
+      const result = prev.tick(bars, ctx, opts);
+      return { result, live: prev.alive ? prev : null };
+    } catch (err) {
+      // a fork that cannot be made (a value that cannot be copied) is no reason to fail: calculate it whole
+      if (err instanceof PineError || !(err instanceof Error) || err.name !== 'DataCloneError') throw err;
+    }
+  }
+  const base = new Runner(script, bars, ctx, opts);
+  const carry = prev?.follows(script, bars, opts);
+  if (carry) base.handover = { bar: n - 2, values: carry };
+  const closed = base.advance(0, n - 1);
+  if (!closed) return { result: base.result(false), live: null };
+  if (base.usesRequests()) return { result: base.result(base.advance(n - 1, n)), live: null };
+  base.handover = null;
+  const live = new Live(script, base, liveKey(bars, opts.inputs), bars, opts.inputs);
+  try {
+    const result = live.tick(bars, ctx, opts);
+    return { result, live: live.alive ? live : null };
+  } catch (err) {
+    if (err instanceof PineError || !(err instanceof Error) || err.name !== 'DataCloneError') throw err;
+    return { result: run(script, bars, ctx, opts), live: null };
+  }
 }

@@ -20,7 +20,7 @@ import { plainMessage } from './protocol';
 import { paintOrders } from './orderMarks';
 import { setScriptAlertSource } from './scriptAlerts';
 import { setStrategyReport } from './strategyReports';
-import { runScript, type RunInput } from './workerClient';
+import { dropLive, runScript, type RunInput } from './workerClient';
 
 // ---------------------------------------------------------------- what is drawn where
 
@@ -586,6 +586,7 @@ const TICK_MIN_MS = 250;
 /** how long fetched bars of another symbol are used before they are fetched again, and how many rounds of fetching a run may take */
 const REQUEST_TTL_MS = 60000;
 const REQUEST_ROUNDS = 3;
+let liveSeq = 0;
 
 const spacingSeconds = (data: KLineData[]): number => {
   let best = Infinity;
@@ -614,6 +615,13 @@ export class PineInstance {
   private views = new Map<Scope, PineRows>();
   /** bars fetched for request.security(), by `symbol|seconds`; kept for a while so a recalculation does not fetch again */
   private fetched = new Map<string, { bars: Bar[]; at: number }>();
+  /** what the worker keeps for the forming bar of this copy is kept under this name */
+  private readonly session = `pine${++liveSeq}`;
+  /** the newest data a call was given while the last result was still fresh, and the timer that calculates it */
+  private latest: { data: KLineData[]; params: unknown[] } | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** makes the chart calculate its indicators again; set by the chart that shows this copy */
+  onStale: (() => void) | undefined;
   disposed = false;
 
   constructor(readonly spec: PineInstanceSpec) {}
@@ -634,10 +642,30 @@ export class PineInstance {
     const { sig, shape } = dataKeys(data, params);
     const done = this.done;
     if (done && done.sig === sig) return Promise.resolve(done.run);
-    if (done && done.shape === shape && Date.now() - done.at < Math.max(TICK_MIN_MS, this.lastMs * 2)) return Promise.resolve(done.run);
+    if (done && done.shape === shape && Date.now() - done.at < Math.max(TICK_MIN_MS, this.lastMs * 2)) {
+      this.refreshLater(data, params);
+      return Promise.resolve(done.run);
+    }
     const job = this.chain.then(() => this.calculate(data, params));
     this.chain = job.catch(() => undefined);
     return job;
+  }
+
+  /**
+   * The forming bar moved while the last result was still fresh and was answered with it. Calculate the newest
+   * data once that time is over and have the chart draw it, so the last tick of a burst is never left out.
+   */
+  private refreshLater(data: KLineData[], params: unknown[]): void {
+    this.latest = { data, params };
+    if (this.timer !== undefined || !this.onStale || !this.done) return;
+    const wait = Math.max(TICK_MIN_MS, this.lastMs * 2) - (Date.now() - this.done.at);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      const l = this.latest;
+      this.latest = undefined;
+      if (!l || this.disposed) return;
+      this.run(l.data, l.params).then(() => { if (!this.disposed) this.onStale?.(); }, () => undefined);
+    }, Math.max(20, wait + 10));
   }
 
   private async calculate(data: KLineData[], params: unknown[]): Promise<RunResult | null> {
@@ -649,7 +677,7 @@ export class PineInstance {
     const started = Date.now();
     try {
       const ctx = execContextFor(spacing, bars[bars.length - 1].time);
-      const run = await this.runWithRequests({ code: this.spec.code, bars, ctx, inputs: params as any[] });
+      const run = await this.runWithRequests({ code: this.spec.code, bars, ctx, inputs: params as any[], session: this.session });
       this.lastMs = Date.now() - started;
       this.done = { sig, shape, run, at: Date.now() };
       report(this.spec.savedName, run);
@@ -704,6 +732,11 @@ export class PineInstance {
 
   dispose(): void {
     this.disposed = true;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.latest = undefined;
+    this.onStale = undefined;
+    dropLive(this.session);
     this.fetched.clear();
     this.done = null;
     this.views.clear();
@@ -807,6 +840,15 @@ export function registerPineInstance(spec: PineInstanceSpec, withMainPart: boole
 }
 
 /** forget the result of a copy that left the chart (klinecharts cannot unregister the indicator itself) */
+/**
+ * `redraw` makes the chart calculate its indicators again. A copy calls it when it has newer data than the chart
+ * shows: ticks that came while its last result was still fresh.
+ */
+export function setPineRedraw(name: string, redraw: (() => void) | null): void {
+  const entry = instances.get(name);
+  if (entry) entry.inst.onStale = redraw ?? undefined;
+}
+
 export function releasePineInstance(name: string): void {
   const entry = instances.get(name);
   if (!entry) return;
