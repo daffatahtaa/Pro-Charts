@@ -1,4 +1,4 @@
-// @expect version=6 plots=2 inputs=2
+// @expect version=6 plots=2 inputs=2 trades=11 closed=11
 //@version=6
 strategy("Scale in", overlay=true, pyramiding=3, default_qty_type=strategy.fixed, default_qty_value=2, initial_capital=50000, commission_type=strategy.commission.cash_per_contract, commission_value=0.1, slippage=2)
 fast = input.int(10, "Fast", minval=2)

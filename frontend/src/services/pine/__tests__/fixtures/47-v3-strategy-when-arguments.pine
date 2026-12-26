@@ -1,4 +1,4 @@
-// @expect version=3 plots=1
+// @expect version=3 plots=1 trades=10 closed=9
 //@version=3
 strategy("Legacy conditions", overlay=true, pyramiding=0, default_qty_type=strategy.cash, default_qty_value=5000, initial_capital=20000)
 src = close

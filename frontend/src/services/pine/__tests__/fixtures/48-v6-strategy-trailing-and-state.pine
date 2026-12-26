@@ -1,4 +1,4 @@
-// @expect version=6 plots=2 inputs=2
+// @expect version=6 plots=2 inputs=2 trades=13 closed=12
 //@version=6
 strategy("Trail and report", overlay=false, default_qty_type=strategy.fixed, default_qty_value=1, initial_capital=1000)
 lookback = input.int(30, "Breakout lookback", minval=3)
