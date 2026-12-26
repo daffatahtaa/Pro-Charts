@@ -149,12 +149,12 @@ export const StrategyTesterPanel = React.memo(function StrategyTesterPanel() {
             >
               {names.map((n) => (
                 <option key={n} value={n}>
-                  {n}
+                  {reports[n].title || n}
                 </option>
               ))}
             </select>
           ) : (
-            name !== undefined && <span className="max-w-[220px] truncate text-[11.5px] text-muted">{name}</span>
+            name !== undefined && <span className="max-w-[220px] truncate text-[11.5px] text-muted">{report?.title || name}</span>
           )}
           {report && (
             <>
