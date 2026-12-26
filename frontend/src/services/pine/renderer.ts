@@ -9,12 +9,18 @@
 
 import { registerIndicator } from 'klinecharts';
 import type { IndicatorDrawParams, IndicatorSeries, IndicatorTooltipData, KLineData, TooltipLegend } from 'klinecharts';
-import { execContextFor } from './context';
+import { execContextFor, fetchRequestedBars } from './context';
 import { clearPineRuntimeDiagnostic, setPineRuntimeDiagnostic } from './diagnostics';
+import { paintDrawings } from './drawPaint';
+import { paintGlyph } from './glyphs';
 import type { ColorBarsOut, FillOut, HlineOut, PlotOut, RunResult, ShapeOut } from './outputs';
+import type { Bar } from './values';
 import { pineColorNew, pineColorT } from './pineTaLib';
 import { plainMessage } from './protocol';
-import { runScript } from './workerClient';
+import { paintOrders } from './orderMarks';
+import { setScriptAlertSource } from './scriptAlerts';
+import { setStrategyReport } from './strategyReports';
+import { dropLive, runScript, type RunInput } from './workerClient';
 
 // ---------------------------------------------------------------- what is drawn where
 
@@ -65,7 +71,36 @@ export function priceBounds(run: RunResult, scope: Scope, overlayScript: boolean
     if (!s.visible || s.kind === 'arrow' || s.location !== 'absolute' || !owns(scope, overlayScript, s.forceOverlay)) continue;
     for (let j = 0; j < n; j++) if (s.flags[j]) put(j + s.offset, s.values[j]);
   }
+  drawingBounds(run, scope, overlayScript, put);
   return { lo, hi };
+}
+
+/**
+ * What labels, lines, boxes and polylines add to the scale: each point counts on the bar it sits on, a box on
+ * every bar it spans. Anything further out than a few bars past the data is left out, as it is not on screen.
+ */
+function drawingBounds(run: RunResult, scope: Scope, overlayScript: boolean, put: (d: number, v: number) => void): void {
+  const n = run.n;
+  const d = run.drawings;
+  if (!d || n === 0) return;
+  const mine = (forceOverlay: boolean) => owns(scope, overlayScript, forceOverlay);
+  const bar = (x: number): number => (x >= -0.5 && x <= n + 10 ? Math.min(n - 1, Math.max(0, Math.round(x))) : -1);
+  const at = (x: number, v: number) => { const j = bar(x); if (j >= 0) put(j, v); };
+  for (const l of d.labels) if (mine(l.forceOverlay) && l.yloc === 'price') at(l.x, l.y);
+  for (const l of d.lines) {
+    if (!mine(l.forceOverlay)) continue;
+    at(l.x1, l.y1);
+    at(l.x2, l.y2);
+  }
+  for (const p of d.polylines) if (mine(p.forceOverlay)) for (const q of p.points) at(q.index, q.price);
+  for (const b of d.boxes) {
+    if (!mine(b.forceOverlay)) continue;
+    const lo = Math.min(b.left, b.right);
+    const hi = Math.max(b.left, b.right);
+    const from = b.extend === 'left' || b.extend === 'both' ? 0 : Math.max(0, Math.round(lo));
+    const to = b.extend === 'right' || b.extend === 'both' ? n - 1 : Math.min(n - 1, Math.round(hi));
+    for (let j = from; j <= to; j++) { put(j, b.top); put(j, b.bottom); }
+  }
 }
 
 export function buildRows(run: RunResult, scope: Scope, overlayScript: boolean, length = run.n): PineRows {
@@ -346,39 +381,6 @@ function paintOhlcBar(v: View, d: number, o: number, h: number, l: number, c: nu
   ctx.stroke();
 }
 
-function paintGlyph(ctx: CanvasRenderingContext2D, style: string, cx: number, cy: number, r: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  switch (style) {
-    case 'square': ctx.rect(cx - r, cy - r, 2 * r, 2 * r); ctx.fill(); break;
-    case 'diamond': ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath(); ctx.fill(); break;
-    case 'triangleup': ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy + r); ctx.lineTo(cx - r, cy + r); ctx.closePath(); ctx.fill(); break;
-    case 'triangledown': ctx.moveTo(cx, cy + r); ctx.lineTo(cx + r, cy - r); ctx.lineTo(cx - r, cy - r); ctx.closePath(); ctx.fill(); break;
-    case 'arrowup': {
-      const s = r * 0.4;
-      ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx + s, cy); ctx.lineTo(cx + s, cy + r);
-      ctx.lineTo(cx - s, cy + r); ctx.lineTo(cx - s, cy); ctx.lineTo(cx - r, cy); ctx.closePath(); ctx.fill();
-      break;
-    }
-    case 'arrowdown': {
-      const s = r * 0.4;
-      ctx.moveTo(cx, cy + r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx + s, cy); ctx.lineTo(cx + s, cy - r);
-      ctx.lineTo(cx - s, cy - r); ctx.lineTo(cx - s, cy); ctx.lineTo(cx - r, cy); ctx.closePath(); ctx.fill();
-      break;
-    }
-    case 'cross': ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke(); break;
-    case 'xcross': ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke(); break;
-    case 'flag':
-      ctx.moveTo(cx - r, cy + r); ctx.lineTo(cx - r, cy - r); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy - r / 2); ctx.lineTo(cx - r, cy); ctx.closePath(); ctx.fill();
-      break;
-    default: ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-  }
-}
-
 /** a text bubble with a pointer; `pointUp` puts the pointer on its top edge */
 function paintLabel(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: number, h: number, pointUp: boolean, color: string, textColor: string): void {
   const w = Math.max(h * 1.4, ctx.measureText(text).width + 8);
@@ -560,6 +562,9 @@ export function paintRun(params: IndicatorDrawParams, run: RunResult, scope: Sco
     if (s.kind === 'arrow') paintArrows(v, s);
     else paintShapes(v, s, stack);
   }
+  paintDrawings(v, run.drawings, mine);
+  // the fills of a strategy belong to the price chart
+  if (mine(true)) paintOrders(v, run.orders ?? []);
   ctx.restore();
 }
 
@@ -578,6 +583,10 @@ export interface PineInstanceSpec {
 
 /** a forming bar changes on every tick; recalculating the whole script that often would starve the page */
 const TICK_MIN_MS = 250;
+/** how long fetched bars of another symbol are used before they are fetched again, and how many rounds of fetching a run may take */
+const REQUEST_TTL_MS = 60000;
+const REQUEST_ROUNDS = 3;
+let liveSeq = 0;
 
 const spacingSeconds = (data: KLineData[]): number => {
   let best = Infinity;
@@ -604,6 +613,15 @@ export class PineInstance {
   private chain: Promise<unknown> = Promise.resolve();
   private lastMs = 0;
   private views = new Map<Scope, PineRows>();
+  /** bars fetched for request.security(), by `symbol|seconds`; kept for a while so a recalculation does not fetch again */
+  private fetched = new Map<string, { bars: Bar[]; at: number }>();
+  /** what the worker keeps for the forming bar of this copy is kept under this name */
+  private readonly session = `pine${++liveSeq}`;
+  /** the newest data a call was given while the last result was still fresh, and the timer that calculates it */
+  private latest: { data: KLineData[]; params: unknown[] } | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** makes the chart calculate its indicators again; set by the chart that shows this copy */
+  onStale: (() => void) | undefined;
   disposed = false;
 
   constructor(readonly spec: PineInstanceSpec) {}
@@ -624,10 +642,30 @@ export class PineInstance {
     const { sig, shape } = dataKeys(data, params);
     const done = this.done;
     if (done && done.sig === sig) return Promise.resolve(done.run);
-    if (done && done.shape === shape && Date.now() - done.at < Math.max(TICK_MIN_MS, this.lastMs * 2)) return Promise.resolve(done.run);
+    if (done && done.shape === shape && Date.now() - done.at < Math.max(TICK_MIN_MS, this.lastMs * 2)) {
+      this.refreshLater(data, params);
+      return Promise.resolve(done.run);
+    }
     const job = this.chain.then(() => this.calculate(data, params));
     this.chain = job.catch(() => undefined);
     return job;
+  }
+
+  /**
+   * The forming bar moved while the last result was still fresh and was answered with it. Calculate the newest
+   * data once that time is over and have the chart draw it, so the last tick of a burst is never left out.
+   */
+  private refreshLater(data: KLineData[], params: unknown[]): void {
+    this.latest = { data, params };
+    if (this.timer !== undefined || !this.onStale || !this.done) return;
+    const wait = Math.max(TICK_MIN_MS, this.lastMs * 2) - (Date.now() - this.done.at);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      const l = this.latest;
+      this.latest = undefined;
+      if (!l || this.disposed) return;
+      this.run(l.data, l.params).then(() => { if (!this.disposed) this.onStale?.(); }, () => undefined);
+    }, Math.max(20, wait + 10));
   }
 
   private async calculate(data: KLineData[], params: unknown[]): Promise<RunResult | null> {
@@ -638,10 +676,17 @@ export class PineInstance {
     const bars = data.map((k) => ({ time: k.timestamp, open: k.open, high: k.high, low: k.low, close: k.close, volume: k.volume ?? 0 }));
     const started = Date.now();
     try {
-      const run = await runScript({ code: this.spec.code, bars, ctx: execContextFor(spacing, bars[bars.length - 1].time), inputs: params as any[] });
+      const ctx = execContextFor(spacing, bars[bars.length - 1].time);
+      const run = await this.runWithRequests({ code: this.spec.code, bars, ctx, inputs: params as any[], session: this.session });
       this.lastMs = Date.now() - started;
       this.done = { sig, shape, run, at: Date.now() };
       report(this.spec.savedName, run);
+      setStrategyReport(this.spec.savedName, run.strategy ? { ...run.strategy, title: run.strategy.title || this.spec.title } : null);
+      setScriptAlertSource(this.spec.savedName, {
+        script: this.spec.savedName, title: this.spec.title, symbol: ctx.symbol ?? '', alerts: run.alerts,
+        periodMs: bars.length > 1 ? bars[bars.length - 1].time - bars[bars.length - 2].time : 0,
+        lastBarTime: bars[bars.length - 1].time,
+      });
       return run;
     } catch (err) {
       this.done = null;
@@ -651,8 +696,48 @@ export class PineInstance {
     }
   }
 
+  /**
+   * Run the script; when it asked for bars it did not have (another symbol, a shorter timeframe), fetch them and
+   * run it again, up to a few rounds because what a script asks for can depend on what it got.
+   */
+  private async runWithRequests(input: RunInput): Promise<RunResult> {
+    const span = input.bars[input.bars.length - 1].time - input.bars[0].time;
+    const fresh = () => {
+      const data: Record<string, Bar[]> = {};
+      const now = Date.now();
+      for (const [key, v] of this.fetched) {
+        const sec = Number(key.slice(key.lastIndexOf('|') + 1));
+        if (now - v.at < Math.min(REQUEST_TTL_MS, (sec * 1000) / 2)) data[key] = v.bars;
+        else this.fetched.delete(key);
+      }
+      return data;
+    };
+    let requestData = fresh();
+    let run = await runScript({ ...input, requestData });
+    for (let round = 0; round < REQUEST_ROUNDS && run.requests.length > 0; round++) {
+      const missing = run.requests.filter((r) => !(r.key in requestData));
+      const got = await Promise.all(missing.map(async (r) => [r.key, await fetchRequestedBars(r, span)] as const));
+      let any = false;
+      for (const [key, bars] of got) {
+        if (!bars) continue;
+        this.fetched.set(key, { bars, at: Date.now() });
+        requestData = { ...requestData, [key]: bars };
+        any = true;
+      }
+      if (!any) break;
+      run = await runScript({ ...input, requestData });
+    }
+    return run;
+  }
+
   dispose(): void {
     this.disposed = true;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    this.latest = undefined;
+    this.onStale = undefined;
+    dropLive(this.session);
+    this.fetched.clear();
     this.done = null;
     this.views.clear();
   }
@@ -755,6 +840,15 @@ export function registerPineInstance(spec: PineInstanceSpec, withMainPart: boole
 }
 
 /** forget the result of a copy that left the chart (klinecharts cannot unregister the indicator itself) */
+/**
+ * `redraw` makes the chart calculate its indicators again. A copy calls it when it has newer data than the chart
+ * shows: ticks that came while its last result was still fresh.
+ */
+export function setPineRedraw(name: string, redraw: (() => void) | null): void {
+  const entry = instances.get(name);
+  if (entry) entry.inst.onStale = redraw ?? undefined;
+}
+
 export function releasePineInstance(name: string): void {
   const entry = instances.get(name);
   if (!entry) return;
@@ -766,5 +860,7 @@ export function releasePineInstance(name: string): void {
   else {
     copies.delete(saved);
     clearPineRuntimeDiagnostic(saved);
+    setScriptAlertSource(saved, null);
+    setStrategyReport(saved, null);
   }
 }

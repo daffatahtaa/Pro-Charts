@@ -9,6 +9,8 @@ type RailItem = {
   /** Panel shown in the right column. Items without one launch something instead. */
   panel?: 'watchlist' | 'alerts' | 'objects';
   run?: () => void;
+  /** Shows the item as pressed while that bottom panel is open (run toggles it). */
+  toggles?: 'tester';
 };
 
 /** The right rail. Calendar, screener and the EA manager add their entries here. */
@@ -21,7 +23,11 @@ const RAIL_ITEMS: RailItem[] = [
     id: 'tester',
     label: 'Strategy tester',
     icon: FlaskConical,
-    run: () => useChartStore.getState().setBacktestModalOpen(true),
+    toggles: 'tester',
+    run: () => {
+      const st = useChartStore.getState();
+      st.setStrategyTesterOpen(!st.strategyTesterOpen);
+    },
   },
 ];
 
@@ -30,21 +36,23 @@ export const RightRail: React.FC = () => {
   const visible = useChartStore((s) => s.watchlistVisible);
   const setTab = useChartStore((s) => s.setRightSidebarTab);
   const toggle = useChartStore((s) => s.toggleWatchlist);
+  const testerOpen = useChartStore((s) => s.strategyTesterOpen);
 
   return (
     <nav
       aria-label="Right panel"
       className="w-[44px] shrink-0 rounded-md bg-panel flex flex-col items-center py-1.5 gap-1"
     >
-      {RAIL_ITEMS.map(({ id, label, icon: Icon, panel, run }) => {
-        const active = !!panel && visible && tab === panel;
+      {RAIL_ITEMS.map(({ id, label, icon: Icon, panel, run, toggles }) => {
+        const active = panel ? visible && tab === panel : toggles === 'tester' && testerOpen;
         return (
           <button
             key={id}
             type="button"
             title={label}
             aria-label={label}
-            aria-pressed={panel ? active : undefined}
+            data-rail={id}
+            aria-pressed={panel || toggles ? active : undefined}
             onClick={() => (panel ? (active ? toggle() : setTab(panel)) : run?.())}
             className={`p-2 rounded cursor-pointer transition-colors ${
               active ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-line hover:text-fg'

@@ -2,7 +2,7 @@
 // function runs inside the worker and, when no worker is available, in the page.
 
 import { CompiledScript, compileScript } from './check';
-import { deadlineIn, run } from './interpreter';
+import { deadlineIn, Live, run, runLive } from './interpreter';
 import type { RunResult } from './outputs';
 import type { Bar, ExecContext } from './values';
 
@@ -23,8 +23,20 @@ export interface RunRequest {
   ctx: ExecContext;
   /** values of the script inputs, by position */
   inputs?: any[];
+  /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
+  requestData?: Record<string, BarColumns>;
   /** the script is stopped when it runs longer than this */
   timeoutMs: number;
+  /**
+   * Name of the copy of a script on a chart. The run of its last closed bar is kept under it, so a tick of
+   * the forming bar calculates that bar alone.
+   */
+  session?: string;
+}
+
+/** a message that asks the worker to forget what it kept under a session name */
+export interface ForgetRequest {
+  forget: string;
 }
 
 export type RunReply =
@@ -80,11 +92,30 @@ export function plainMessage(message: string): string {
   return message.replace(/^Line \d+: /, '');
 }
 
+// ------------------------------------------------------------- the bar that is forming
+
+const sessions = new Map<string, Live>();
+const MAX_SESSIONS = 8;
+
+export function forgetSession(session: string): void {
+  sessions.delete(session);
+}
+
 /** compile and run one request; never throws */
 export function serve(req: RunRequest): RunReply {
   try {
     const script = compileCached(req.code);
-    const result = run(script, fromColumns(req.bars), req.ctx, { inputs: req.inputs, deadline: deadlineIn(req.timeoutMs) });
+    const requestData: Record<string, Bar[]> = {};
+    for (const [key, columns] of Object.entries(req.requestData ?? {})) requestData[key] = fromColumns(columns);
+    const bars = fromColumns(req.bars);
+    const opts = { inputs: req.inputs, requestData, deadline: deadlineIn(req.timeoutMs) };
+    if (req.session === undefined) return { id: req.id, ok: true, result: run(script, bars, req.ctx, opts) };
+    const { result, live } = runLive(sessions.get(req.session) ?? null, script, bars, req.ctx, opts);
+    sessions.delete(req.session);
+    if (live) {
+      sessions.set(req.session, live);
+      while (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value as string);
+    }
     return { id: req.id, ok: true, result };
   } catch (err) {
     const e = err as { message?: string; line?: number };

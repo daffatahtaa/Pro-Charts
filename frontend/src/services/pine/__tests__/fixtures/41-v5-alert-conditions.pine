@@ -1,0 +1,13 @@
+// @expect version=5 plots=1 hlines=2 inputs=1
+//@version=5
+indicator("RSI with alerts", overlay=false)
+len = input.int(14, "Length", minval=2)
+r = ta.rsi(close, len)
+plot(r, "RSI", color.purple)
+hline(70, "Upper", color.red, hline.style_dashed)
+hline(30, "Lower", color.green, hline.style_dashed)
+alertcondition(ta.crossover(r, 70), "RSI above 70", "RSI crossed above 70 on {{ticker}} ({{interval}}), close {{close}}")
+alertcondition(ta.crossunder(r, 30), title="RSI below 30", message="RSI crossed below 30 on {{ticker}}")
+// alert() only speaks on a chart whose last bar is still forming
+if barstate.islast and r > 50
+    alert("RSI is above 50: " + str.tostring(r, "#.0"), alert.freq_once_per_bar)

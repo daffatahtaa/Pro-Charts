@@ -6,13 +6,17 @@
 import { PineError } from './values';
 import type { Bar, ExecContext } from './values';
 import type { RunResult } from './outputs';
-import { RunReply, RunRequest, serve, toColumns } from './protocol';
+import { forgetSession, RunReply, RunRequest, serve, toColumns } from './protocol';
 
 export interface RunInput {
   code: string;
   bars: ReadonlyArray<Bar>;
   ctx: ExecContext;
   inputs?: any[];
+  /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
+  requestData?: Record<string, ReadonlyArray<Bar>>;
+  /** name of the copy of a script on a chart: while only the forming bar moves, a run under the same name calculates that bar alone */
+  session?: string;
 }
 
 /** time a script may run; the worker is cut off a little later in case the script never checks */
@@ -93,7 +97,9 @@ export function runScript(input: RunInput, timeoutMs = SCRIPT_TIME_LIMIT_MS): Pr
     bars: toColumns(input.bars),
     ctx: input.ctx,
     inputs: input.inputs,
+    requestData: input.requestData && Object.fromEntries(Object.entries(input.requestData).map(([k, v]) => [k, toColumns(v)])),
     timeoutMs,
+    session: input.session,
   };
   const w = startWorker();
   if (!w) return runInPage(req);
@@ -102,4 +108,10 @@ export function runScript(input: RunInput, timeoutMs = SCRIPT_TIME_LIMIT_MS): Pr
     pending.set(req.id, { req, resolve, reject, timer });
     w.postMessage(req);
   });
+}
+
+/** a copy of a script left the chart: let go of what was kept for its forming bar */
+export function dropLive(session: string): void {
+  forgetSession(session);
+  worker?.postMessage({ forget: session });
 }

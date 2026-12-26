@@ -54,11 +54,15 @@ export interface Slot {
   persistent: boolean;
   /** a `var` initialiser has run */
   inited?: boolean;
+  /** `varip`: not rolled back between the ticks of the bar that is forming */
+  keep?: boolean;
 }
 
 /** the part of the interpreter that built-in functions may use */
 export interface Rt {
   readonly bar: number;
+  /** how many times the bar that is forming has been calculated before this time; 0 on history and on its first tick */
+  readonly tickNo: number;
   readonly bars: Bar[];
   readonly ctx: ExecContext;
   readonly version: number;
@@ -71,6 +75,26 @@ export interface Rt {
   readonly out: import('./outputs').Outputs;
   /** current script line, for error messages */
   line: number;
+  /** the broker of a script declared with strategy(); none for an indicator, and none in a run that only collects */
+  readonly broker: import('./strategyBroker').Broker | null;
+  /** this run only collects the values request.* asked for, on the bars of another symbol or timeframe */
+  readonly collecting: boolean;
+  collect(site: number, value: any): void;
+  /** the value of request.security / request.security_lower_tf on the bar being calculated */
+  request(q: RequestQuery): any;
+}
+
+export interface RequestQuery {
+  /** call site, the same node in the run of the chart and in the runs on other bars */
+  site: number;
+  symbol: unknown;
+  timeframe: unknown;
+  /** the expression, calculated on the bars of the chart (what the call gives when nothing else is asked for) */
+  value: any;
+  gaps: unknown;
+  lookahead: unknown;
+  /** security_lower_tf: an array of the values of the shorter bars */
+  lower: boolean;
 }
 
 // ---------------------------------------------------------------- calendar

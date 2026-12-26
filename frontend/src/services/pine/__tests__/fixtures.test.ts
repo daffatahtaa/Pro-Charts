@@ -2,9 +2,11 @@
 //
 // A fixture states what it must do in a comment on its first lines:
 //   // @expect version=5 plots=2 shapes=1 inputs=3 last0=55 warning=<regex> error=<regex> empty
-// Counts are the number of outputs of each kind the run produced; `lastN` is the value of the Nth
-// plot on the last bar. A fixture without `error` or `empty` must draw something. A script in
-// fixtures/user/ only has to compile and run.
+// Counts are the number of outputs of each kind the run produced (labels, lines, boxes, tables,
+// polylines and linefills are the ones still alive at the end); `lastN` is the value of the Nth
+// plot on the last bar; `trades` and `closed` are the trades of a strategy, all and closed ones. A
+// fixture without `error` or `empty` must draw something. A script in fixtures/user/ only has to
+// compile and run.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -36,6 +38,7 @@ function expectations(src: string): Record<string, string> {
 }
 
 const COUNTS = ['plots', 'hlines', 'fills', 'shapes', 'bgcolors', 'barcolors', 'candles'] as const;
+const DRAWN = ['labels', 'lines', 'boxes', 'tables', 'polylines', 'linefills'] as const;
 
 describe('fixtures', () => {
   const fixtures = filesIn('./fixtures/');
@@ -58,6 +61,9 @@ describe('fixtures', () => {
       if (exp.inputs !== undefined) expect(script.inputs.length).toBe(Number(exp.inputs));
       const result = run(script, bars, CTX);
       for (const k of COUNTS) if (exp[k] !== undefined) expect(result[k].length, k).toBe(Number(exp[k]));
+      for (const k of DRAWN) if (exp[k] !== undefined) expect(result.drawings[k].length, k).toBe(Number(exp[k]));
+      if (exp.trades !== undefined) expect(result.strategy?.trades.length, 'trades').toBe(Number(exp.trades));
+      if (exp.closed !== undefined) expect(result.strategy?.stats.all.totalClosed, 'closed trades').toBe(Number(exp.closed));
       for (const [k, v] of Object.entries(exp)) {
         const m = /^last(\d+)$/.exec(k);
         if (m) expect(result.plots[Number(m[1])].values[bars.length - 1], k).toBeCloseTo(Number(v), 6);

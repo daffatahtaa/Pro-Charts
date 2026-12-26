@@ -6,7 +6,7 @@ import { tokenHex } from '../services/theme';
 import { COLORS } from '../utils/palette';
 import { candleBarStyle, displayDigits } from '../utils/chartStyles';
 import { symbolInfoFrom } from '../utils/symbolInfo';
-import { hasPineForceOverlay, mountPine, unmountPine } from '../services/pineEngine';
+import { hasPineForceOverlay, mountPine, setPineRedrawer, unmountPine } from '../services/pineEngine';
 import { marketWs } from '../services/ws';
 import {
   getHoveredOverlayId,
@@ -2617,6 +2617,16 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         // A saved Pine script gets a klinecharts indicator of its own per copy; built-in indicators keep their name
         const pine = mountPine(ind.name);
         const name = pine?.name ?? ind.name;
+        if (pine) {
+          // a tick that came while the script's last result was fresh is calculated later; the chart takes the same candle again to draw it
+          setPineRedrawer(pine.name, () => {
+            try {
+              const list = chart.getDataList();
+              const last = list[list.length - 1];
+              if (last) chart.updateData(last);
+            } catch {}
+          });
+        }
         if (ind.isMain) {
           chart.createIndicator(
             {

@@ -1,6 +1,8 @@
 import { api } from './api';
 import { playAlertSound } from './sound';
 import { marketWs } from './ws';
+import { subscribeScriptAlertSources } from './pine/scriptAlerts';
+import { useScriptAlerts } from '../store/scriptAlerts';
 import { useChartStore } from '../store/useChartStore';
 import { levelHit } from '../utils/alerts';
 
@@ -9,7 +11,8 @@ const POLL_MS = 2000;
 const STALE_MS = 3000;
 
 /**
- * Checks every price alert against the market, whichever symbol is open on the chart.
+ * Checks every price alert against the market, whichever symbol is open on the chart, and settles the
+ * alerts on scripts when they report.
  * Symbols on the live stream are checked on each tick; the others are polled every few seconds.
  * Returns the function that stops it.
  */
@@ -43,6 +46,9 @@ export function startAlertWatcher(): () => void {
     feed(tick.symbol, tick.bid);
   });
 
+  // alerts on what scripts raise are settled each time a script reports
+  const offScripts = subscribeScriptAlertSources(() => useScriptAlerts.getState().settle());
+
   let polling = false;
   const timer = window.setInterval(async () => {
     if (polling) return;
@@ -68,6 +74,7 @@ export function startAlertWatcher(): () => void {
 
   return () => {
     offTick();
+    offScripts();
     window.clearInterval(timer);
   };
 }
