@@ -452,6 +452,7 @@ class Checker {
       e.res = { k: 'method', name: callee.prop, named: e.args.some((a) => a.name) };
       return;
     }
+    this.expr(callee); // an unknown name inside reports itself first
     this.err('This expression cannot be called', e);
   }
 

@@ -1,0 +1,21 @@
+// @expect version=6 plots=2 last1=300
+//@version=6
+indicator("Typed objects", overlay=false)
+
+type Range
+    float lo
+    float hi
+    int bars = 0
+
+method widen(Range this, float price) =>
+    this.lo := math.min(this.lo, price)
+    this.hi := math.max(this.hi, price)
+    this.bars += 1
+    this
+
+method span(Range this) => this.hi - this.lo
+
+var Range r = Range.new(close, close)
+r.widen(close)
+plot(r.span(), "Range", color.blue)
+plot(r.bars, "Bars", color.orange)

@@ -1,0 +1,11 @@
+// @expect version=5 candles=1 bgcolors=1 barcolors=1
+//@version=5
+indicator("Smoothed candles", overlay=true)
+o = ta.ema(open, 5)
+h = ta.ema(high, 5)
+l = ta.ema(low, 5)
+c = ta.ema(close, 5)
+up = c >= o
+plotcandle(o, h, l, c, title="Smooth", color=up ? color.teal : color.red, wickcolor=color.gray, bordercolor=up ? color.teal : color.red)
+barcolor(up ? color.new(color.teal, 70) : color.new(color.red, 70))
+bgcolor(ta.rsi(close, 14) > 70 ? color.new(color.red, 85) : na)

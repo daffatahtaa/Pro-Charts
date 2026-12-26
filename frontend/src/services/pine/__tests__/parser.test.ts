@@ -163,7 +163,7 @@ describe('parser: statements', () => {
     const p = parse('for i = 0 to 10 by 2\n    a += i\nfor [i, v] in arr\n    a += v\nfor v in arr\n    a += v\nwhile a < 10\n    a += 1\n    if a > 5\n        break\n    continue');
     const types = p.body.map((s) => (s as A.ExprStmt).expr.type);
     expect(types).toEqual(['For', 'ForIn', 'ForIn', 'While']);
-    expect(((p.body[0] as A.ExprStmt).expr as A.For).by?.type).toBe('Num');
+    expect(((p.body[0] as A.ExprStmt).expr as A.ForExpr).by?.type).toBe('Num');
     expect(((p.body[1] as A.ExprStmt).expr as A.ForInExpr).indexName).toBe('i');
   });
 

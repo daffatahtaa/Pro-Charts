@@ -122,13 +122,18 @@ for (const f of TA_VARS) V4_VARS[f] = `ta.${f}`;
  * Canonical (v6) name for a bare identifier or function name written in an older version, or undefined
  * when the name is the same in every version. Only called for names the script did not declare itself.
  */
+const own = (t: Record<string, string>, k: string): string | undefined => (Object.prototype.hasOwnProperty.call(t, k) ? t[k] : undefined);
+
 export function renameBare(name: string, version: PineVer, isCall: boolean): string | undefined {
   if (isCall) {
     if (version <= 3 && name === 'color') return 'color.new';
-    return version <= 4 ? V4_FUNCS[name] : undefined;
+    return version <= 4 ? own(V4_FUNCS, name) : undefined;
   }
-  if (version <= 3 && RENAME_V3[name]) return RENAME_V3[name];
-  return version <= 4 ? V4_VARS[name] : undefined;
+  if (version <= 3) {
+    const r = own(RENAME_V3, name);
+    if (r) return r;
+  }
+  return version <= 4 ? own(V4_VARS, name) : undefined;
 }
 
 // ----------------------------------------------------------- argument order

@@ -1,0 +1,9 @@
+// @expect version=3 plots=2 fills=1 hlines=1
+//@version=3
+study(title="Band", shorttitle="Band", overlay=true)
+mid = sma(close, 20)
+dev = 2 * stdev(close, 20)
+upper = plot(mid + dev, color=red, transp=40, title="Upper")
+lower = plot(mid - dev, color=blue, transp=40, title="Lower")
+fill(upper, lower, color=aqua, transp=88, title="Channel")
+hline(100, color=gray, linestyle=dashed)

@@ -303,8 +303,9 @@ function mfiStep(st: St, rt: Rt, src: number, len: number): number {
   const prev = st.p;
   st.p = src;
   const ch = isN(prev) ? nan : src - prev;
-  const up = sumStep(sub(st, 'u'), isN(ch) ? nan : ch <= 0 ? 0 : vol * src, len);
-  const dn = sumStep(sub(st, 'd'), isN(ch) ? nan : ch >= 0 ? 0 : vol * src, len);
+  // on the first bar the change is na, both comparisons are false and the bar counts on both sides
+  const up = sumStep(sub(st, 'u'), isN(ch) ? vol * src : ch <= 0 ? 0 : vol * src, len);
+  const dn = sumStep(sub(st, 'd'), isN(ch) ? vol * src : ch >= 0 ? 0 : vol * src, len);
   return 100 - 100 / (1 + up / dn);
 }
 

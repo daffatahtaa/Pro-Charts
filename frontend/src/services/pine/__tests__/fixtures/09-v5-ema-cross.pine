@@ -1,0 +1,13 @@
+// @expect version=5 plots=3 shapes=2 inputs=3
+//@version=5
+indicator("EMA cross", overlay=true)
+fastLen = input.int(12, "Fast", minval=1)
+slowLen = input.int(26, "Slow", minval=2)
+src = input.source(close, "Source")
+fast = ta.ema(src, fastLen)
+slow = ta.ema(src, slowLen)
+plot(fast, "Fast", color.new(color.teal, 0), 2)
+plot(slow, "Slow", color.orange, 2)
+plot(ta.sma(close, 50), "Trend", color.new(color.gray, 40))
+plotshape(ta.crossover(fast, slow), "Up", shape.triangleup, location.belowbar, color.green, size=size.small)
+plotshape(ta.crossunder(fast, slow), "Down", shape.triangledown, location.abovebar, color.red, size=size.small)

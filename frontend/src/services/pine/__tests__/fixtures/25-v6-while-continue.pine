@@ -1,0 +1,11 @@
+// @expect version=6 plots=1 last0=110
+//@version=6
+indicator("Loop control")
+i = 0
+evens = 0
+while i < 20
+    i += 1
+    if i % 2 == 1
+        continue
+    evens += i
+plot(evens, "Sum of evens", color.green)

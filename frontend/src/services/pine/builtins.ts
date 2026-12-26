@@ -44,8 +44,10 @@ const consts = new Map<string, any>();
 const DEFAULT_PLOT_COLOR = '#2962FF';
 const truthy = (v: any) => (typeof v === 'number' ? v !== 0 && v === v : Boolean(v));
 
+const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+
 function paramsOfV6(name: string): string[] {
-  const sig = V6_FUNCTIONS[name];
+  const sig = hasOwn(V6_FUNCTIONS, name) ? V6_FUNCTIONS[name] : undefined;
   if (!sig) return [];
   return sig.split('|').map((p) => p.split(':')[0].replace('?', ''));
 }
@@ -464,11 +466,12 @@ def('time', 'timeframe,session,bars_back,timeframe_bars_back', (a, c) => {
     } else open = Math.floor(t / sec) * sec;
   }
   const session = a[1];
-  if (typeof session === 'string' && session && !inSession(t, session, rt.ctx.timezone || 'UTC')) return NA;
+  if (typeof session === 'string' && session && !inSession(t, session, rt.ctx.timezone || 'UTC', rt.version <= 4)) return NA;
   return open;
 });
 
-function inSession(t: number, spec: string, tz: string): boolean {
+/** `weekdaysOnly`: v4 and older trade Monday to Friday when the session names no days */
+function inSession(t: number, spec: string, tz: string, weekdaysOnly: boolean): boolean {
   const [range, daysPart] = spec.split(':');
   const m = /^(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(range);
   if (!m) return true;
@@ -476,7 +479,7 @@ function inSession(t: number, spec: string, tz: string): boolean {
   if (daysPart) {
     const days = daysPart.split('').map(Number);
     if (days.length && !days.includes(f.dayofweek)) return false;
-  }
+  } else if (weekdaysOnly && (f.dayofweek === 1 || f.dayofweek === 7)) return false;
   const mins = f.hour * 60 + f.minute;
   const from = Number(m[1]) * 60 + Number(m[2]);
   const to = Number(m[3]) * 60 + Number(m[4]);
@@ -675,6 +678,36 @@ def('array.new', ['size', 'initial_value'], (a, c) => naFill(c, a, c.node.typeAr
 for (const [t, d] of [['float', NA], ['int', NA], ['bool', false], ['string', NA], ['color', NA], ['label', NA], ['line', NA], ['box', NA], ['table', NA], ['linefill', NA]] as const) {
   def(`array.new_${t}`, ['size', 'initial_value'], (a, c) => naFill(c, a, d));
 }
+// Out-of-range access is a runtime error, as in Pine; a negative index counts from the end only in v6.
+function arrIndex(c: CallCtx, arr: any, idx: any, name: string, allowEnd = false): number {
+  if (!Array.isArray(arr)) throw new PineError(`Cannot call ${name}() on an na array`, c.rt.line);
+  let i = Math.trunc(Number(idx));
+  if (i < 0 && c.rt.rules.negativeIndexWraps) i += arr.length;
+  if (!(i >= 0 && i <= (allowEnd ? arr.length : arr.length - 1))) throw new PineError(`Index ${Number(idx)} is out of bounds, array size is ${arr.length}`, c.rt.line);
+  return i;
+}
+const nonEmpty = (c: CallCtx, arr: any, name: string): any[] => {
+  if (!Array.isArray(arr)) throw new PineError(`Cannot call ${name}() on an na array`, c.rt.line);
+  if (arr.length === 0) throw new PineError(`Cannot call ${name}() on an empty array`, c.rt.line);
+  return arr;
+};
+def('array.get', ['id', 'index'], (a, c) => a[0][arrIndex(c, a[0], a[1], 'array.get')]);
+def('array.set', ['id', 'index', 'value'], (a, c) => {
+  a[0][arrIndex(c, a[0], a[1], 'array.set')] = a[2];
+  return undefined;
+});
+def('array.remove', ['id', 'index'], (a, c) => a[0].splice(arrIndex(c, a[0], a[1], 'array.remove'), 1)[0]);
+def('array.insert', ['id', 'index', 'value'], (a, c) => {
+  a[0].splice(arrIndex(c, a[0], a[1], 'array.insert', true), 0, a[2]);
+  return undefined;
+});
+def('array.pop', ['id'], (a, c) => nonEmpty(c, a[0], 'array.pop').pop());
+def('array.shift', ['id'], (a, c) => nonEmpty(c, a[0], 'array.shift').shift());
+def('array.first', ['id'], (a, c) => nonEmpty(c, a[0], 'array.first')[0]);
+def('array.last', ['id'], (a, c) => {
+  const arr = nonEmpty(c, a[0], 'array.last');
+  return arr[arr.length - 1];
+});
 def('array.from', null, (a) => {
   const arr = [...a];
   (arr as any).__isPineArray = true;
@@ -752,7 +785,7 @@ const NOT_YET = 'not available in this build yet';
 export function lookupFn(name: string): FnSpec | undefined {
   const f = fns.get(name);
   if (f) return f;
-  if (V6_FUNCTIONS[name] !== undefined) return { name, params: paramsOfV6(name), unsupported: NOT_YET };
+  if (hasOwn(V6_FUNCTIONS, name)) return { name, params: paramsOfV6(name), unsupported: NOT_YET };
   return undefined;
 }
 export function lookupVar(name: string): VarSpec | undefined {

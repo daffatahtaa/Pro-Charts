@@ -165,7 +165,9 @@ class Runner implements Rt {
           }
           return slot.cur;
         }
-        const v = this.ev(s.init);
+        let v = this.ev(s.init);
+        // from v6 on a bool is never na
+        if (!this.rules.boolNa && s.typeStr === 'bool' && isNa(v)) v = false;
         slot.cur = v;
         this.touch(slot);
         return v;
@@ -197,6 +199,7 @@ class Runner implements Rt {
       const t = s.target as A.Member;
       const obj = this.ev(t.object);
       if (!obj || typeof obj !== 'object') throw new PineError(`Cannot assign the field '${t.prop}' of an na object`, s.line);
+      if (!Object.prototype.hasOwnProperty.call(obj, t.prop) || t.prop === '__type') throw new PineError(`The type ${obj.__type ?? 'of this value'} has no field '${t.prop}'`, s.line);
       if (s.op !== ':=' && s.op !== '=') v = this.arith(s.op[0], obj[t.prop], v, s);
       obj[t.prop] = v;
       return v;
@@ -519,7 +522,8 @@ class Runner implements Rt {
   private typeNew(e: A.Call, r: { def: A.TypeDef; map: number[] }): any {
     const def = r.def;
     const given = this.bindArgs(e, r.map, def.fields.length);
-    const obj: Record<string, any> = { __type: def.name };
+    const obj: Record<string, any> = Object.create(null);
+    obj.__type = def.name;
     def.fields.forEach((f, i) => {
       let v = given[i];
       if (v === undefined) v = f.default ? this.ev(f.default) : /^bool/.test(f.typeStr) ? false : NA;
@@ -567,7 +571,7 @@ class Runner implements Rt {
 
     const argv = e.args.map((a) => this.ev(a.value));
     if (recv && typeof recv === 'object' && recv.__type) {
-      if (name === 'copy') return { ...recv };
+      if (name === 'copy') return Object.assign(Object.create(null), recv);
       throw new PineError(`The type ${recv.__type} has no method '${name}'`, e.line);
     }
     const kind = methodOf(recv);

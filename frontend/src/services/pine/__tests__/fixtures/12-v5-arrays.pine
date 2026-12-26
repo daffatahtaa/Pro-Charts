@@ -1,0 +1,12 @@
+// @expect version=5 plots=2 inputs=1
+//@version=5
+indicator("Array stats")
+len = input.int(10, "Length", minval=2)
+var window = array.new_float(0)
+array.push(window, close)
+if array.size(window) > len
+    array.shift(window)
+avg = array.avg(window)
+spread = array.max(window) - array.min(window)
+plot(avg, "Average", color.blue)
+plot(spread, "Range", color.red)

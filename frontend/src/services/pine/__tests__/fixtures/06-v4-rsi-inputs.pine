@@ -1,0 +1,10 @@
+// @expect version=4 plots=1 hlines=3 inputs=2
+//@version=4
+study("RSI pane", overlay=false)
+src = input(close, title="Source", type=input.source)
+len = input(14, title="Length", type=input.integer, minval=1)
+r = rsi(src, len)
+plot(r, color=color.purple, title="RSI")
+hline(70, color=color.red)
+hline(50, color=color.gray)
+hline(30, color=color.green)

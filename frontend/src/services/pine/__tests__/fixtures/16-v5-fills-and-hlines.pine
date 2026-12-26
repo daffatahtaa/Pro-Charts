@@ -1,0 +1,10 @@
+// @expect version=5 plots=2 fills=2 hlines=2
+//@version=5
+indicator("Fill forms")
+top = hline(80, "Top", color.red)
+bottom = hline(20, "Bottom", color.green)
+fill(top, bottom, color.new(color.gray, 90))
+r = ta.rsi(close, 14)
+p1 = plot(r, "RSI", color.blue)
+p2 = plot(50, "Mid", color.gray)
+fill(p1, p2, r, 50, color.new(color.red, 20), color.new(color.green, 20))

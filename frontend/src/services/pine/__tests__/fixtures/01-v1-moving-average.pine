@@ -1,0 +1,7 @@
+// @expect version=1 plots=2
+// No version line means version 1: study(), bare function names and bare colour names.
+study("Fast and slow average", overlay=true)
+fast = sma(close, 9)
+slow = ema(close, 21)
+plot(fast, color=red, linewidth=2, title="Fast")
+plot(slow, color=blue, title="Slow")

@@ -1,0 +1,12 @@
+// @expect version=5 plots=3 hlines=1 inputs=3
+//@version=5
+indicator("MACD view", format=format.price, precision=4)
+fast = input.int(12, "Fast")
+slow = input.int(26, "Slow")
+sig = input.int(9, "Signal")
+[macdLine, signalLine, histLine] = ta.macd(close, fast, slow, sig)
+col = histLine >= 0 ? (histLine > histLine[1] ? color.teal : color.new(color.teal, 60)) : (histLine < histLine[1] ? color.red : color.new(color.red, 60))
+plot(histLine, "Histogram", col, style=plot.style_columns)
+plot(macdLine, "MACD", color.blue)
+plot(signalLine, "Signal", color.orange)
+hline(0, "Zero", color.gray, hline.style_dotted)
