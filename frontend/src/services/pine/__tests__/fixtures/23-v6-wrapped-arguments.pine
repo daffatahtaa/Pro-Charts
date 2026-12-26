@@ -1,0 +1,17 @@
+// @expect version=6 plots=1
+//@version=6
+indicator(
+  title = "Wrapped call",
+  overlay = true
+)
+smooth = ta.sma(
+  ta.ema(
+    close,
+    5),
+  3)
+plot(smooth,
+  title = "Smooth",
+  color = color.new(
+      color.blue,
+      20),
+  linewidth = 2)

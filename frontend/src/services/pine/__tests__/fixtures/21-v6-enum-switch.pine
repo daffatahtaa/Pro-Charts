@@ -1,0 +1,14 @@
+// @expect version=6 plots=1 last0=2
+//@version=6
+indicator("Enum choice")
+enum Mode
+    fast = "Fast"
+    slow = "Slow"
+    off
+
+pick = Mode.slow
+value = switch pick
+    Mode.fast => 1
+    Mode.slow => 2
+    Mode.off => 3
+plot(value, "Mode", color.teal)

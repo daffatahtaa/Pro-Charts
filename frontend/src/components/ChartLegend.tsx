@@ -453,13 +453,26 @@ export const ChartLegend: React.FC = () => {
                     <span className="font-medium">{displayName}</span>
                     {paramSummary && <span className="text-muted">{paramSummary}</span>}
                   </button>
-                  {pineDiags[ind.name] && (
+                  {pineDiags[ind.name]?.level === 'error' && (
                     <span
                       title={`Pine Runtime Error${pineDiags[ind.name].line ? ` (Line ${pineDiags[ind.name].line})` : ''}: ${pineDiags[ind.name].message}`}
                       className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-down/20 border border-down/40 text-down text-[9.5px] font-medium max-w-[160px] truncate"
                     >
                       <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
-                      <span className="truncate">Runtime Error</span>
+                      <span className="truncate">Runtime Error{pineDiags[ind.name].line ? ` · line ${pineDiags[ind.name].line}` : ''}</span>
+                    </span>
+                  )}
+                  {pineDiags[ind.name]?.level === 'warning' && (
+                    <span
+                      title={[...(pineDiags[ind.name].explain ?? []), ...(pineDiags[ind.name].warnings ?? [])].join('\n') || pineDiags[ind.name].message}
+                      className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-warn/15 border border-warn/40 text-warn text-[9.5px] font-medium max-w-[160px] truncate"
+                    >
+                      <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                      <span className="truncate">
+                        {pineDiags[ind.name].explain?.length
+                          ? 'Nothing drawn'
+                          : `${pineDiags[ind.name].warnings?.length ?? 1} notice${(pineDiags[ind.name].warnings?.length ?? 1) > 1 ? 's' : ''}`}
+                      </span>
                     </span>
                   )}
                   <button

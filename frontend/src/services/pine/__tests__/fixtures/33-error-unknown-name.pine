@@ -1,0 +1,5 @@
+// @expect error=Line\s4
+//@version=6
+indicator("Blocked name")
+x = globalThis.process
+plot(close)

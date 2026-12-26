@@ -28,3 +28,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# The user's own Pine scripts, run by the fixture tests but never committed
+frontend/src/services/pine/__tests__/fixtures/user/

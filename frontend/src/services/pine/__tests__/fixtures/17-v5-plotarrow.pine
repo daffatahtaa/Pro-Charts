@@ -1,0 +1,7 @@
+// @expect version=5 plots=1 shapes=1 hlines=1
+//@version=5
+indicator("Momentum arrows")
+mom = ta.mom(close, 10)
+plot(mom, "Momentum", color.gray)
+plotarrow(mom, "Arrow", color.teal, color.maroon, minheight=4, maxheight=24)
+hline(0, "Zero", linestyle=hline.style_solid)

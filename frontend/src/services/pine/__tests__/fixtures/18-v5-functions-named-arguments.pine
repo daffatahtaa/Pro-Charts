@@ -1,0 +1,8 @@
+// @expect version=5 plots=2
+//@version=5
+indicator("Functions", overlay=true)
+band(src, len = 20, mult = 2.0) =>
+    basis = ta.sma(src, len)
+    basis + mult * ta.stdev(src, len)
+plot(band(close), "Default", color.blue)
+plot(band(src = close, mult = 1.0, len = 10), "Named", color.red)

@@ -1,0 +1,13 @@
+// @expect version=5 plots=1 inputs=8
+//@version=5
+indicator("Input zoo", overlay=true)
+a = input.int(10, "Int", minval=1, maxval=100, step=1, group="Numbers")
+b = input.float(1.5, "Float", minval=0.1, step=0.1, group="Numbers")
+c = input.bool(true, "Bool", group="Flags")
+d = input.string("EMA", "Kind", options=["SMA", "EMA", "RMA"], group="Flags")
+e = input.color(color.purple, "Color")
+f = input.source(hl2, "Source")
+g = input.timeframe("60", "Timeframe")
+h = input.session("0900-1700", "Session")
+ma = d == "SMA" ? ta.sma(f, a) : d == "EMA" ? ta.ema(f, a) : ta.rma(f, a)
+plot(c ? ma * b : na, "MA", e, 2)

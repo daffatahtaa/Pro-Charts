@@ -6,7 +6,7 @@ import { tokenHex } from '../services/theme';
 import { COLORS } from '../utils/palette';
 import { candleBarStyle, displayDigits } from '../utils/chartStyles';
 import { symbolInfoFrom } from '../utils/symbolInfo';
-import { hasPineForceOverlay } from '../services/pineEngine';
+import { hasPineForceOverlay, mountPine, unmountPine } from '../services/pineEngine';
 import { marketWs } from '../services/ws';
 import {
   getHoveredOverlayId,
@@ -264,6 +264,10 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         isMain: boolean;
         revision?: number;
         hasCompanionOverlay?: boolean;
+        /** name of the part of a Pine script that draws on the main chart */
+        companionName?: string;
+        /** Pine scripts register one klinecharts indicator per copy; this is what to release */
+        pineName?: string;
       }
     >
   >(new Map());
@@ -1998,6 +2002,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       offCrosshairSync();
       offViewSync();
       ro.disconnect();
+      mountedIndicatorsRef.current.forEach((m) => m.pineName && unmountPine(m.pineName));
       mountedIndicatorsRef.current.clear();
       dispose(el);
       chartRef.current = null;
@@ -2575,15 +2580,19 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     const mounted = mountedIndicatorsRef.current;
     const activeMap = new Map(activeIndicators.map((i) => [i.id, i]));
 
-    const unmountEntry = (id: string, info: { name: string; paneId: string; hasCompanionOverlay?: boolean }) => {
+    const unmountEntry = (
+      id: string,
+      info: { name: string; paneId: string; hasCompanionOverlay?: boolean; companionName?: string; pineName?: string }
+    ) => {
       try {
         chart.removeIndicator(info.paneId, info.name);
       } catch {}
-      if (info.hasCompanionOverlay) {
+      if (info.hasCompanionOverlay && info.companionName) {
         try {
-          chart.removeIndicator('candle_pane', `${info.name}__FORCE_OVERLAY`);
+          chart.removeIndicator('candle_pane', info.companionName);
         } catch {}
       }
+      if (info.pineName) unmountPine(info.pineName);
       mounted.delete(id);
     };
 
@@ -2605,10 +2614,13 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       const existing = mounted.get(ind.id);
       const needsCompanion = !ind.isMain && hasPineForceOverlay(ind.name);
       if (!existing) {
+        // A saved Pine script gets a klinecharts indicator of its own per copy; built-in indicators keep their name
+        const pine = mountPine(ind.name);
+        const name = pine?.name ?? ind.name;
         if (ind.isMain) {
           chart.createIndicator(
             {
-              name: ind.name,
+              name,
               calcParams: ind.calcParams as any[],
               styles: { tooltip: { showRule: 'none' } } as any,
             },
@@ -2616,23 +2628,25 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
             { id: 'candle_pane' }
           );
           mounted.set(ind.id, {
-            name: ind.name,
+            name,
             paneId: 'candle_pane',
             visible: true,
             isMain: true,
             revision: ind.revision,
+            pineName: pine?.name,
           });
         } else {
           const paneId = chart.createIndicator(
-            { name: ind.name, calcParams: ind.calcParams as any[] },
+            { name, calcParams: ind.calcParams as any[] },
             false,
             { height: 110, dragEnabled: true }
           );
-          if (needsCompanion) {
+          const companionName = pine?.mainName;
+          if (needsCompanion && companionName) {
             try {
               chart.createIndicator(
                 {
-                  name: `${ind.name}__FORCE_OVERLAY`,
+                  name: companionName,
                   calcParams: ind.calcParams as any[],
                   styles: { tooltip: { showRule: 'none' } } as any,
                 },
@@ -2643,30 +2657,32 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           }
           if (paneId) {
             mounted.set(ind.id, {
-              name: ind.name,
+              name,
               paneId,
               visible: true,
               isMain: false,
               revision: ind.revision,
               hasCompanionOverlay: needsCompanion,
+              companionName,
+              pineName: pine?.name,
             });
-          }
+          } else if (pine) unmountPine(pine.name);
         }
       } else {
         // Keep calcParams synced when editing inputs of an already-mounted indicator
         try {
           chart.overrideIndicator(
             {
-              name: ind.name,
+              name: existing.name,
               calcParams: ind.calcParams as any[],
               ...(ind.isMain ? { styles: { tooltip: { showRule: 'none' } } as any } : {}),
             },
             existing.paneId
           );
-          if (existing.hasCompanionOverlay) {
+          if (existing.hasCompanionOverlay && existing.companionName) {
             chart.overrideIndicator(
               {
-                name: `${ind.name}__FORCE_OVERLAY`,
+                name: existing.companionName,
                 calcParams: ind.calcParams as any[],
                 styles: { tooltip: { showRule: 'none' } } as any,
               },

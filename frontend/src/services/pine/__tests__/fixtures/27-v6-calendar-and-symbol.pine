@@ -1,0 +1,7 @@
+// @expect version=6 plots=1 shapes=1
+//@version=6
+indicator("Calendar", overlay=false)
+isMonday = dayofweek == dayofweek.monday
+newDay = timeframe.change("D")
+plotchar(newDay and isMonday, "Monday open", "M", location.top, color.orange, text=syminfo.ticker, textcolor=color.white)
+plot(hour, "Hour", color.gray)

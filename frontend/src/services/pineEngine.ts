@@ -5,24 +5,24 @@ import {
   PineParamValue,
   PinePlotDef,
   PineRuntimeDiagnostic,
+  PineScriptInfo,
   PineStarterTemplate,
   PineVersion,
   SavedPineIndicator,
 } from './pine/pineTypes';
-import { parsePineScript } from './pine/pineParser';
+import { CompiledScript } from './pine/check';
+import { PineSyntaxError } from './pine/lexer';
+import { registerPineContextProvider, PineExecContext } from './pine/context';
 import {
   clearPineRuntimeDiagnostic,
-  executeParsedPine,
   getAllPineRuntimeDiagnostics,
   getPineRuntimeDiagnostic,
-  hasPineForceOverlay,
-  PineExecContext,
-  registerPineContextProvider,
-  registerSavedPineWithKLine,
-  resampleCandlesToTf,
   subscribePineDiagnostics,
-  validatePineScript,
-} from './pine/pineRuntime';
+} from './pine/diagnostics';
+import { deadlineIn, run } from './pine/interpreter';
+import { compileCached } from './pine/protocol';
+import { registerPineInstance, releasePineInstance } from './pine/renderer';
+import { sampleBars } from './pine/sample';
 
 export type {
   ParsedPineScript,
@@ -32,21 +32,17 @@ export type {
   PineParamValue,
   PinePlotDef,
   PineRuntimeDiagnostic,
+  PineScriptInfo,
   PineStarterTemplate,
   PineVersion,
   SavedPineIndicator,
 };
 export {
   clearPineRuntimeDiagnostic,
-  executeParsedPine,
   getAllPineRuntimeDiagnostics,
   getPineRuntimeDiagnostic,
-  hasPineForceOverlay,
-  parsePineScript,
   registerPineContextProvider,
-  resampleCandlesToTf,
   subscribePineDiagnostics,
-  validatePineScript,
 };
 
 const LS_PINE_KEY = 'tv_custom_pine_indicators_v1';
@@ -184,19 +180,73 @@ function savePineList(list: SavedPineIndicator[]) {
   } catch {}
 }
 
-export function initSavedPineIndicators() {
-  const list = getSavedPineIndicators();
-  for (const item of list) {
-    try {
-      registerSavedPineWithKLine(item);
-    } catch {}
+// ------------------------------------------------------------------ checking a script
+
+export interface PineValidation {
+  ok: boolean;
+  parsed?: PineScriptInfo;
+  error?: string;
+  /** `parse`: the script does not compile; `runtime`: it compiles but fails on sample bars */
+  phase?: 'parse' | 'runtime';
+  warnings: string[];
+}
+
+const placeholders = (n: number) => new Array(n).fill(null);
+
+function infoOf(script: CompiledScript): PineScriptInfo {
+  const m = script.meta;
+  const warnings = [...script.warnings];
+  if (script.kind === 'indicator' && m.plots + m.hlines + m.shapes + m.candles + m.bgcolors + m.barcolors + m.fills === 0) {
+    warnings.push('The script has no plot, hline, plotshape, plotchar, plotcandle, bgcolor or similar call, so it draws nothing.');
+  }
+  return {
+    version: script.version,
+    title: script.title || 'Untitled script',
+    shortTitle: script.shortTitle,
+    isMain: script.overlay,
+    inputs: script.inputs,
+    plots: m.plotInfo.map((p) => ({ title: p.title })),
+    fills: placeholders(m.fills),
+    shapes: placeholders(m.shapes),
+    plotCandles: placeholders(m.candles),
+    hlines: placeholders(m.hlines),
+    warnings,
+    needsMainPane: !script.overlay && (m.forceOverlay || m.barcolors > 0),
+  };
+}
+
+/** run the script over generated bars so mistakes that only show at run time surface in the editor */
+function dryRun(script: CompiledScript): string | null {
+  try {
+    run(script, sampleBars(300), { symbol: 'SAMPLE', description: 'Sample', digits: 2, point: 0.01, timeframe: '15', timezone: 'UTC' }, { deadline: deadlineIn(150) });
+    return null;
+  } catch (err) {
+    const message = String((err as Error)?.message ?? err);
+    // a script too slow for a keystroke check is not a failing script
+    return /took too long to calculate/.test(message) ? null : message;
   }
 }
 
-export function compileAndRegisterPineScript(
-  code: string,
-  existingId?: string
-): SavedPineIndicator {
+export function validatePineScript(code: string): PineValidation {
+  let script: CompiledScript;
+  try {
+    script = compileCached(code);
+  } catch (err) {
+    const known = err instanceof PineSyntaxError || (err as Error)?.name === 'PineError';
+    return { ok: false, phase: 'parse', error: known ? (err as Error).message : `Could not read the script: ${(err as Error)?.message ?? err}`, warnings: [] };
+  }
+  if (script.kind === 'library') {
+    return { ok: false, phase: 'parse', error: 'A library only exports functions for other scripts and cannot be added to a chart.', warnings: [] };
+  }
+  const parsed = infoOf(script);
+  const failure = dryRun(script);
+  if (failure) return { ok: false, parsed, phase: 'runtime', error: failure, warnings: parsed.warnings };
+  return { ok: true, parsed, warnings: parsed.warnings };
+}
+
+// ------------------------------------------------------------------ saved scripts
+
+export function compileAndRegisterPineScript(code: string, existingId?: string): SavedPineIndicator {
   const check = validatePineScript(code);
   if (!check.ok || !check.parsed) {
     throw new Error(check.error || 'Failed to compile Pine Script');
@@ -218,17 +268,13 @@ export function compileAndRegisterPineScript(
     code,
     inputs: parsed.inputs,
     plots: parsed.plots,
-    hlines: parsed.hlines,
+    hlines: parsed.hlines.map((_, i) => ({ title: `Level ${i + 1}` })),
     warnings: parsed.warnings,
+    needsMainPane: parsed.needsMainPane,
     updatedAt: Date.now(),
   };
 
-  registerSavedPineWithKLine(saved);
-
-  const next = existing
-    ? list.map((s) => (s.id === id ? saved : s))
-    : [saved, ...list];
-  savePineList(next);
+  savePineList(existing ? list.map((s) => (s.id === id ? saved : s)) : [saved, ...list]);
   return saved;
 }
 
@@ -236,3 +282,38 @@ export function deleteSavedPineIndicator(id: string) {
   const list = getSavedPineIndicators().filter((s) => s.id !== id);
   savePineList(list);
 }
+
+// ------------------------------------------------------------------ putting a script on a chart
+
+/**
+ * True when a script with a pane of its own also draws on the main chart (`force_overlay` outputs,
+ * `barcolor`), which takes a second klinecharts indicator on the main pane.
+ */
+export function hasPineForceOverlay(name: string): boolean {
+  const saved = getSavedPineIndicators().find((p) => p.name === name);
+  if (!saved || saved.isMain) return false;
+  if (saved.needsMainPane !== undefined) return saved.needsMainPane;
+  try {
+    const m = compileCached(saved.code).meta;
+    return m.forceOverlay || m.barcolors > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Register the klinecharts indicator for one copy of a saved script. Returns the names to pass to
+ * `createIndicator`, or null when `savedName` is not a saved script (a built-in indicator).
+ */
+export function mountPine(savedName: string): { name: string; mainName?: string } | null {
+  const saved = getSavedPineIndicators().find((p) => p.name === savedName);
+  if (!saved) return null;
+  return registerPineInstance(
+    { savedName, code: saved.code, title: saved.title, shortTitle: saved.shortTitle, isMain: saved.isMain, defaults: saved.inputs.map((i) => i.defaultVal) },
+    hasPineForceOverlay(savedName)
+  );
+}
+
+/** forget the result of a copy taken off the chart */
+export const unmountPine = releasePineInstance;
+

@@ -1,0 +1,5 @@
+// @expect version=2 plots=1
+//@version=2
+study("Same symbol through security")
+d = security(tickerid, period, close)
+plot(d, color=orange)

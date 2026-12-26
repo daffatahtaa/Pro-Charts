@@ -1,0 +1,6 @@
+// @expect version=6 hlines=3
+//@version=6
+indicator("Levels only")
+hline(100, "Upper", color.red)
+hline(0, "Zero", color.gray)
+hline(-100, "Lower", color.green)

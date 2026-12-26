@@ -1,0 +1,9 @@
+// @expect version=5 plots=2
+//@version=5
+indicator("Persistent")
+var total = 0.0
+total += close
+varip ticks = 0
+ticks += 1
+plot(total / ticks, "Mean so far", color.blue)
+plot(ta.sma(close, 300), "SMA300", color.red)
