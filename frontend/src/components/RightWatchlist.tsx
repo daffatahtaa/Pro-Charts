@@ -32,6 +32,7 @@ import { useChartStore } from '../store/useChartStore';
 import { AlertCondition, DrawingItem, TickSnapshot } from '../types/chart';
 import { SymbolDetail } from './SymbolDetail';
 import { AlertHistoryList } from './AlertHistoryList';
+import { ScriptAlertForm, ScriptAlertList } from './ScriptAlerts';
 import { CONDITION_LABEL } from '../utils/alerts';
 import { channelAt, linePriceAt } from '../utils/lineAlerts';
 import {
@@ -1262,8 +1263,10 @@ export const RightWatchlist: React.FC = () => {
               + Create Price Alert
             </button>
           </form>
+          <ScriptAlertForm />
 
           <div className="flex-1 overflow-y-auto divide-y divide-line/40">
+            <ScriptAlertList />
             {alerts.length === 0 ? (
               <div className="p-6 text-center text-[11.5px] text-muted">
                 No price alerts configured.

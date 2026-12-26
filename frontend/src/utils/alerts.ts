@@ -27,6 +27,10 @@ export const CONDITION_LABEL: Record<AlertCondition, string> = {
   CROSSING_LOWER: 'Crossing lower line',
 };
 
+/** The name of a condition in the lists, for the alerts on prices and the ones scripts raise. */
+export const conditionLabel = (condition: AlertCondition | 'SCRIPT'): string =>
+  condition === 'SCRIPT' ? 'Script alert' : CONDITION_LABEL[condition];
+
 /** True when the bid went through the alert's price in a direction the alert watches. */
 export function alertHit(
   alert: Pick<PriceAlertItem, 'price' | 'condition'>,
