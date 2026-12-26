@@ -22,10 +22,24 @@ export interface CompiledScript {
   types: Map<string, A.TypeDef>;
   enums: Map<string, A.EnumDef>;
   methods: Map<string, A.FuncDef[]>;
-  meta: { plots: number; fills: number; shapes: number; hlines: number; candles: number; bgcolors: number; barcolors: number };
+  meta: ScriptMeta;
   warnings: string[];
   /** true when the script calls strategy.* order functions */
   usesStrategy: boolean;
+}
+
+export interface ScriptMeta {
+  plots: number;
+  fills: number;
+  shapes: number;
+  hlines: number;
+  candles: number;
+  bgcolors: number;
+  barcolors: number;
+  /** title and call-site number of every plot() */
+  plotInfo: Array<{ site: number; title: string }>;
+  /** some output asks to be drawn on the main chart (force_overlay) */
+  forceOverlay: boolean;
 }
 
 interface Frame { nslots: number; isGlobal: boolean }
@@ -64,7 +78,7 @@ class Checker {
   types = new Map<string, A.TypeDef>();
   enums = new Map<string, A.EnumDef>();
   imports = new Set<string>();
-  meta = { plots: 0, fills: 0, shapes: 0, hlines: 0, candles: 0, bgcolors: 0, barcolors: 0 };
+  meta: ScriptMeta = { plots: 0, fills: 0, shapes: 0, hlines: 0, candles: 0, bgcolors: 0, barcolors: 0, plotInfo: [], forceOverlay: false };
   kind: CompiledScript['kind'] = 'indicator';
   title = 'Script';
   shortTitle = '';
@@ -473,7 +487,13 @@ class Checker {
     if (SITE_FUNCS.has(spec.name) || spec.name === 'fill.gradient') {
       res.site = ++this.siteCounter;
       const m = this.meta;
-      if (spec.name === 'plot') m.plots++;
+      const forced = this.argFor(e, spec, map, 'force_overlay');
+      if (forced && this.literal(forced) !== false) m.forceOverlay = true;
+      if (spec.name === 'plot') {
+        m.plots++;
+        const t = this.literal(this.argFor(e, spec, map, 'title'));
+        m.plotInfo.push({ site: res.site, title: typeof t === 'string' ? t : `Plot ${m.plots}` });
+      }
       else if (spec.name === 'hline') m.hlines++;
       else if (spec.name === 'fill' || spec.name === 'fill.gradient') m.fills++;
       else if (spec.name === 'bgcolor') m.bgcolors++;

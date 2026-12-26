@@ -32,6 +32,9 @@ const CONTINUE = 2;
 const EMPTY: Record<string, any> = Object.freeze({}) as Record<string, any>;
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
+/** a `RunOptions.deadline` that falls `ms` from now */
+export const deadlineIn = (ms: number): number => now() + ms;
+
 export const truthy = (v: any): boolean => (typeof v === 'number' ? v !== 0 && v === v : Boolean(v));
 
 function toText(v: any): string {
