@@ -3,12 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { compileScript } from '../check';
 import { runPine } from './helpers';
 
-// pineRuntime.ts is the old engine; it goes away with the last part of the rewrite
-const OLD_ENGINE = new Set(['pineRuntime.ts']);
-
 describe('no dynamic code execution', () => {
   const dir = new URL('../', import.meta.url);
-  const files = readdirSync(dir).filter((f) => f.endsWith('.ts') && !OLD_ENGINE.has(f));
+  const files = readdirSync(dir).filter((f) => f.endsWith('.ts'));
   const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
   it('looks at the engine files', () => {
