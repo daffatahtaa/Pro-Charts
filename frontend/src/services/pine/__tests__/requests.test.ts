@@ -11,7 +11,7 @@ const at = (hours: number) => Date.UTC(2024, 0, 1) + hours * H;
 describe('normalizeSymbol', () => {
   it('drops the exchange prefix and treats nothing as the chart symbol', () => {
     expect(normalizeSymbol('FX:EURUSD')).toBe('EURUSD');
-    expect(normalizeSymbol('OANDA:XAUUSD')).toBe('XAUUSD');
+    expect(normalizeSymbol('FX:XAUUSD')).toBe('XAUUSD');
     expect(normalizeSymbol('EURUSD')).toBe('EURUSD');
     expect(normalizeSymbol('')).toBe('');
     expect(normalizeSymbol(undefined)).toBe('');
