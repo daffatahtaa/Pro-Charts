@@ -111,8 +111,25 @@ describe('painting', () => {
 
   it('draws an hline across the whole pane with its dash pattern', () => {
     const { named, calls } = paint('hline(100, linestyle=hline.style_dashed)');
-    expect(calls.find(([c]) => c === 'setLineDash')![1][0]).toEqual([6, 4]);
+    const dashes = calls.filter(([c]) => c === 'setLineDash').map(([, args]) => args[0] as number[]);
+    expect(dashes[0]).toEqual([]); // starts from a clean pattern, whatever the grid left behind
+    expect(dashes).toContainEqual([6, 4]);
     expect(named('lineTo')[0][1][0]).toBe(1000);
+  });
+
+  describe('plotarrow', () => {
+    const apexes = (overlay: boolean) =>
+      paint('plotarrow(close > open ? 1 : -1, minheight=10, maxheight=20)', overlay).named('moveTo').map(([, a]) => a[1] as number);
+
+    it('hangs the arrows from the low and the high of the bar in the price pane', () => {
+      const b = bars[0];
+      const y = (price: number) => 300 - (price - 80) * 5;
+      expect(apexes(true)[0]).toBeCloseTo(b.close > b.open ? y(b.low) + 3 : y(b.high) - 3, 9);
+    });
+
+    it('rests them on the edges of a pane that has no price scale', () => {
+      expect(new Set(apexes(false))).toEqual(new Set([300 - 4 - 20, 4 + 20]));
+    });
   });
 
   it('fills the band between two plots once for one colour', () => {

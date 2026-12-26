@@ -458,7 +458,8 @@ function paintArrows(v: View, s: ShapeOut): void {
     const len = s.minheight + (s.maxheight - s.minheight) * (Math.abs(val) / maxAbs);
     const x = v.x(d);
     const up = val > 0;
-    const tail = up ? v.y(bar.low) + 3 : v.y(bar.high) - 3;
+    // a pane without a price scale has no bar high or low to hang from: up arrows rest on its bottom edge, down arrows on its top
+    const tail = v.price ? (up ? v.y(bar.low) + 3 : v.y(bar.high) - 3) : up ? v.h - 4 - len : 4 + len;
     const tip = up ? tail + len : tail - len;
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -515,6 +516,10 @@ export function paintRun(params: IndicatorDrawParams, run: RunResult, scope: Sco
   ctx.beginPath();
   ctx.rect(0, 0, w, h);
   ctx.clip();
+  // klinecharts leaves the dash pattern of its grid lines set when it calls `draw`
+  ctx.setLineDash([]);
+  ctx.lineCap = 'butt';
+  ctx.globalAlpha = 1;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
