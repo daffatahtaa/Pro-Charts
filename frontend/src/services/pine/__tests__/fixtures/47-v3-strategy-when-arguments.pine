@@ -1,0 +1,11 @@
+// @expect version=3 plots=1 trades=10 closed=9
+//@version=3
+strategy("Legacy conditions", overlay=true, pyramiding=0, default_qty_type=strategy.cash, default_qty_value=5000, initial_capital=20000)
+src = close
+fast = sma(src, 12)
+slow = sma(src, 30)
+strategy.entry("Long", strategy.long, when=crossover(fast, slow))
+strategy.close("Long", when=crossunder(fast, slow))
+strategy.entry("Short", strategy.short, when=crossunder(fast, slow) and src < slow)
+strategy.close("Short", when=crossover(fast, slow))
+plot(fast, color=blue)

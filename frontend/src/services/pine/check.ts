@@ -4,6 +4,7 @@
 
 import * as A from './ast';
 import { constantValue, FnSpec, isConstant, isNamespace, lookupFn, lookupVar, SERIES_NAMES } from './builtins';
+import type { DrawingLimits } from './drawings';
 import { PineSyntaxError } from './lexer';
 import { parse } from './parser';
 import type { PineInputDef } from './pineTypes';
@@ -40,6 +41,10 @@ export interface ScriptMeta {
   plotInfo: Array<{ site: number; title: string }>;
   /** some output asks to be drawn on the main chart (force_overlay) */
   forceOverlay: boolean;
+  /** indicator(max_labels_count=..., ...) when given as plain numbers */
+  drawingLimits: Partial<DrawingLimits>;
+  /** the script calls alert() somewhere */
+  callsAlert: boolean;
 }
 
 interface Frame { nslots: number; isGlobal: boolean }
@@ -57,8 +62,15 @@ class Scope {
   }
 }
 
+/** calls that place orders: only a strategy may make them */
+const ORDER_FUNCS = new Set(['strategy.entry', 'strategy.order', 'strategy.exit', 'strategy.close', 'strategy.close_all', 'strategy.cancel', 'strategy.cancel_all']);
+/** the limit on request.* calls in one script */
+const MAX_REQUEST_CALLS = 40;
 const SITE_FUNCS = new Set(['plot', 'plotshape', 'plotchar', 'plotarrow', 'plotcandle', 'plotbar', 'hline', 'fill', 'bgcolor', 'barcolor']);
 const DECL_FUNCS = new Set(['indicator', 'strategy', 'library']);
+/** constructors of drawing objects; they take force_overlay like the plot family does */
+const DRAWING_NEW = new Set(['label.new', 'line.new', 'box.new', 'table.new', 'polyline.new']);
+const LIMIT_PARAMS: Array<[string, keyof DrawingLimits]> = [['max_labels_count', 'labels'], ['max_lines_count', 'lines'], ['max_boxes_count', 'boxes'], ['max_polylines_count', 'polylines']];
 
 function flatten(e: A.Expr): string[] | null {
   if (e.type === 'Ident') return [e.name];
@@ -78,7 +90,8 @@ class Checker {
   types = new Map<string, A.TypeDef>();
   enums = new Map<string, A.EnumDef>();
   imports = new Set<string>();
-  meta: ScriptMeta = { plots: 0, fills: 0, shapes: 0, hlines: 0, candles: 0, bgcolors: 0, barcolors: 0, plotInfo: [], forceOverlay: false };
+  private requestCalls = 0;
+  meta: ScriptMeta = { plots: 0, fills: 0, shapes: 0, hlines: 0, candles: 0, bgcolors: 0, barcolors: 0, plotInfo: [], forceOverlay: false, drawingLimits: {}, callsAlert: false };
   kind: CompiledScript['kind'] = 'indicator';
   title = 'Script';
   shortTitle = '';
@@ -501,6 +514,15 @@ class Checker {
       else if (spec.name === 'plotcandle' || spec.name === 'plotbar') m.candles++;
       else m.shapes++;
     }
+    if (spec.name === 'alert') this.meta.callsAlert = true;
+    if (ORDER_FUNCS.has(spec.name) && this.kind !== 'strategy') this.err(`${spec.name}() can only be used in a script declared with strategy(), not ${this.kind}()`, e);
+    if (spec.name.startsWith('request.') || spec.name === 'security') {
+      if (++this.requestCalls > MAX_REQUEST_CALLS) this.err(`A script may make at most ${MAX_REQUEST_CALLS} request.* calls`, e);
+    }
+    if (DRAWING_NEW.has(spec.name)) {
+      const forced = this.argFor(e, spec, map, 'force_overlay');
+      if (forced && this.literal(forced) !== false) this.meta.forceOverlay = true;
+    }
     if (name === 'input' || name.startsWith('input.')) this.inputCall(e, spec, map);
     if (name === 'ta.rsi' && this.rules.rsiRatioForm && e.args.length === 2 && !e.args[1].name) {
       const second = e.args[1].value;
@@ -565,6 +587,10 @@ class Checker {
     if (typeof title === 'string') this.title = title;
     if (typeof short === 'string') this.shortTitle = short;
     this.overlay = overlay === true;
+    for (const [param, kind] of LIMIT_PARAMS) {
+      const v = this.literal(this.argFor(e, spec, map, param));
+      if (typeof v === 'number' && v >= 1) this.meta.drawingLimits[kind] = v;
+    }
   }
 
   private inputCall(e: A.Call, spec: FnSpec, map: number[]): void {

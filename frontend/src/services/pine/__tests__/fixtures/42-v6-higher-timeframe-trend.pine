@@ -1,0 +1,14 @@
+// @expect version=6 plots=3 bgcolors=1 inputs=2
+//@version=6
+indicator("Higher timeframe trend", overlay=true)
+tf = input.timeframe("240", "Trend timeframe")
+len = input.int(10, "EMA length", minval=2)
+// the EMA is calculated on the longer bars; without lookahead a value only shows once its bar has closed
+trend = request.security(syminfo.tickerid, tf, ta.ema(close, len))
+// the same series read from the first bar of each longer bar (what the finished bar will say)
+early = request.security(syminfo.tickerid, tf, ta.ema(close, len), lookahead=barmerge.lookahead_on)
+up = close > trend
+plot(trend, "Trend", up ? color.green : color.red, 2)
+plot(early, "Trend (early)", color.new(color.gray, 50), 1, plot.style_stepline)
+plot(ta.ema(close, len), "Chart EMA", color.new(color.blue, 40))
+bgcolor(up ? color.new(color.green, 92) : color.new(color.red, 92))

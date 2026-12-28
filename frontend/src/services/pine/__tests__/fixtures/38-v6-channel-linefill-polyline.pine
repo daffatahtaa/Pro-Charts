@@ -1,0 +1,16 @@
+// @expect version=6 inputs=1 lines=2 linefills=1 polylines=1
+//@version=6
+indicator("Channel with fill and path", overlay=true)
+len = input.int(20, "Channel length", minval=2)
+hi = ta.highest(high, len)
+lo = ta.lowest(low, len)
+var line upper = na
+var line lower = na
+if barstate.islast
+    upper := line.new(bar_index - len, hi, bar_index, hi, color=color.red, extend=extend.right)
+    lower := line.new(bar_index - len, lo, bar_index, lo, color=color.green, extend=extend.right)
+    linefill.new(upper, lower, color.new(color.blue, 85))
+    points = array.new<chart.point>()
+    for i = len - 1 to 0
+        points.push(chart.point.from_index(bar_index - i, close[i]))
+    polyline.new(points, curved=true, line_color=color.purple, line_width=2)

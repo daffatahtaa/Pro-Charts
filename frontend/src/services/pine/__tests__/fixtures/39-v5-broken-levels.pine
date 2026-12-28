@@ -1,0 +1,23 @@
+// @expect version=5 inputs=1 lines=9
+//@version=5
+indicator("Pivot levels until broken", overlay=true, max_lines_count=100)
+len = input.int(6, "Pivot length", minval=1)
+ph = ta.pivothigh(high, len, len)
+pl = ta.pivotlow(low, len, len)
+var highs = array.new<line>()
+var lows = array.new<line>()
+if not na(ph)
+    array.push(highs, line.new(bar_index - len, ph, bar_index, ph, color=color.red, style=line.style_dashed, extend=extend.right))
+if not na(pl)
+    array.push(lows, line.new(bar_index - len, pl, bar_index, pl, color=color.green, style=line.style_dashed, extend=extend.right))
+// a level that price has gone through is no longer drawn; walk from the end so removing keeps the order
+i = array.size(highs) - 1
+while i >= 0
+    if close > line.get_y1(array.get(highs, i))
+        line.delete(array.remove(highs, i))
+    i -= 1
+j = array.size(lows) - 1
+while j >= 0
+    if close < line.get_y1(array.get(lows, j))
+        line.delete(array.remove(lows, j))
+    j -= 1

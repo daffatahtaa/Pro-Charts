@@ -25,6 +25,7 @@ import { LeftDrawingBar } from './components/LeftDrawingBar';
 import { MultiChartGrid } from './components/MultiChartGrid';
 import { RightPanel } from './components/RightPanel';
 import { BottomTradingDock } from './components/BottomTradingDock';
+import { StrategyTesterPanel } from './components/StrategyTesterPanel';
 import { BottomStatusBar } from './components/BottomStatusBar';
 import { SymbolSearchModal } from './components/SymbolSearchModal';
 import { QuickSearchModal } from './components/QuickSearchModal';
@@ -58,6 +59,7 @@ export function App() {
     toggleChartFullscreen,
     setChartFullscreen,
     chartSettings,
+    strategyTesterOpen,
   } = useChartStore();
 
   const [fsSnapshotOpen, setFsSnapshotOpen] = useState(false);
@@ -299,6 +301,7 @@ export function App() {
             {/* Draggable favorites toolbar: it floats inside the chart area, centred at the top */}
             {!isChartFullscreen && <FloatingFavoritesBar />}
           </div>
+          {!isChartFullscreen && strategyTesterOpen && <StrategyTesterPanel />}
           {!isChartFullscreen && (
             <div className="ui-scaled shrink-0 rounded-md overflow-hidden">
               <BottomTradingDock />

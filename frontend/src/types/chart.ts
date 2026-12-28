@@ -367,7 +367,8 @@ export interface AlertHistoryEntry {
   id: string;
   alertId: string;
   symbol: string;
-  condition: AlertCondition;
+  /** 'SCRIPT' is an alert raised by a Pine script */
+  condition: AlertCondition | 'SCRIPT';
   price: number;
   at: number;
   note: string;

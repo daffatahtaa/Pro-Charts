@@ -1,0 +1,15 @@
+// @expect version=6 plots=2 inputs=2 trades=11 closed=11
+//@version=6
+strategy("Scale in", overlay=true, pyramiding=3, default_qty_type=strategy.fixed, default_qty_value=2, initial_capital=50000, commission_type=strategy.commission.cash_per_contract, commission_value=0.1, slippage=2)
+fast = input.int(10, "Fast", minval=2)
+slow = input.int(40, "Slow", minval=3)
+emaFast = ta.ema(close, fast)
+emaSlow = ta.ema(close, slow)
+uptrend = emaFast > emaSlow
+pullback = close < emaFast and close[1] >= emaFast[1]
+if uptrend and pullback
+    strategy.entry("Add " + str.tostring(strategy.opentrades + 1), strategy.long)
+if ta.crossunder(emaFast, emaSlow)
+    strategy.close_all(comment="trend ended")
+plot(emaFast, "Fast", color.blue)
+plot(emaSlow, "Slow", color.orange)

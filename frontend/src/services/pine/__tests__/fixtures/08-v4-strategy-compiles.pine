@@ -1,4 +1,4 @@
-// @expect version=4 plots=1 warning=strategy.entry
+// @expect version=4 plots=1 trades=31 closed=30
 //@version=4
 strategy("Trend follower", overlay=true, default_qty_type=strategy.fixed, default_qty_value=1)
 trend = ema(close, 34)

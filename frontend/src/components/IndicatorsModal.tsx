@@ -38,6 +38,7 @@ import {
   subscribePineDiagnostics,
   validatePineScript,
 } from '../services/pineEngine';
+import { PineEditorSlot } from './pineEditor/PineEditorSlot';
 
 function getVersionBadgeClass(v?: PineVersion): string {
   if (v === 6) return 'bg-up/20 text-green-500 border border-up/30';
@@ -583,30 +584,15 @@ export const IndicatorsModal: React.FC = () => {
               </div>
             )}
 
-            {/* Code Editor Textarea */}
+            {/* Code Editor (CodeMirror, loaded on demand) */}
             <div className="flex-1 p-3 bg-panel overflow-hidden flex flex-col">
-              <textarea
+              <PineEditorSlot
                 value={pineCode}
-                onChange={(e) => {
-                  setPineCode(e.target.value);
+                onChange={(code) => {
+                  setPineCode(code);
                   setCompileError(null);
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Tab') {
-                    e.preventDefault();
-                    const el = e.currentTarget;
-                    const start = el.selectionStart;
-                    const end = el.selectionEnd;
-                    const next = `${pineCode.slice(0, start)}    ${pineCode.slice(end)}`;
-                    setPineCode(next);
-                    requestAnimationFrame(() => {
-                      el.selectionStart = el.selectionEnd = start + 4;
-                    });
-                  }
-                }}
-                spellCheck={false}
-                placeholder="//@version=6&#10;indicator(&quot;My Indicator&quot;, overlay=true)&#10;..."
-                className="flex-1 w-full min-h-[240px] bg-canvas border border-line rounded p-3 text-[12.5px] leading-relaxed font-mono-num text-slate-200 outline-none focus:border-accent resize-none"
+                onCompile={handleCompileAndAdd}
               />
               {compileError && (
                 <div className="mt-2 px-3 py-2 rounded bg-down/15 border border-down/40 text-down text-[12px] flex items-center gap-2">
@@ -619,11 +605,13 @@ export const IndicatorsModal: React.FC = () => {
             {/* Footer Actions */}
             <div className="px-4 py-2.5 border-t border-line bg-surface flex items-center justify-between gap-2">
               <span className="text-[11px] text-muted">
-                Pine v1 to v6: type/method/enum, map/matrix/array, plot, plotshape, plotchar, plotarrow,
-                plotcandle, hline, fill, bgcolor, barcolor, dynamic ta.*
+                Pine v1 to v6: type/method/enum, map/matrix/array, plot*, hline, fill, bgcolor, barcolor,
+                label/line/box/table/polyline, request.security, strategy.*, alertcondition, dynamic ta.*
               </span>
               <button
                 onClick={handleCompileAndAdd}
+                title="Compile & Add to Chart (Ctrl+Enter)"
+                aria-keyshortcuts="Control+Enter Meta+Enter"
                 className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-up hover:bg-up-hover text-white text-[12px] font-semibold transition-colors cursor-pointer shrink-0"
               >
                 <Play className="w-3.5 h-3.5" />
