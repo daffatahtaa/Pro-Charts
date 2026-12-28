@@ -618,7 +618,7 @@ for (const [name, fn] of Object.entries(TA)) {
     }
   })();
   def(name, params, (a, c) => {
-    if (name === 'ta.rsi') a[2] = c.node.res?.rsiRatio === true;
+    if (name === 'ta.rsi') a[2] = c.node.res?.rsiAuto === true && c.rt.rsiRatio(c.node, a[1]);
     return fn(c.rt.stateOf(c.node), a, c.rt);
   }, { stateful: true });
 }

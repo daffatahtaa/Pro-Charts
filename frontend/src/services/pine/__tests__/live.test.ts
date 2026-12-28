@@ -47,6 +47,21 @@ describe('a tick of the forming bar', () => {
     if (!/\bsecurity\s*\(|request\./.test(src)) expect(live, 'kept').not.toBeNull();
   });
 
+  it('makes the run again when a tick shows that the second argument of a version 4 rsi is a series', () => {
+    // 3 on every closed bar, 4 on the forming one: not a length after all, so every bar is a ratio
+    const script = compileScript('//@version=4\nstudy("t")\nd = 3\nd := barstate.islast ? 4 : 3\nplot(rsi(close, d))');
+    const ratio = (c: number, d: number) => 100 - 100 / (1 + c / d);
+    const first = runLive(null, script, bars, LIVE);
+    const n = bars.length;
+    expect(plotted(first.result)[n - 1]).toBeCloseTo(ratio(bars[n - 1].close, 4));
+    expect(plotted(first.result)[n - 2]).toBeCloseTo(ratio(bars[n - 2].close, 3));
+    // the copy that was kept goes on as a ratio
+    const next = tickOf(bars, 1);
+    const tick = runLive(first.live, script, next, LIVE);
+    expect(tick.result).toEqual(run(script, next, LIVE));
+    expect(plotted(tick.result)[n - 1]).toBeCloseTo(ratio(next[n - 1].close, 4));
+  });
+
   it('does not work out the bars it already has', () => {
     const script = compileScript(`${HEAD}x = ta.ema(close, 5)\nplot(x)`);
     const first = runLive(null, script, bars, LIVE);

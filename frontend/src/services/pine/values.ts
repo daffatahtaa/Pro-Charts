@@ -82,6 +82,11 @@ export interface Rt {
   collect(site: number, value: any): void;
   /** the value of request.security / request.security_lower_tf on the bar being calculated */
   request(q: RequestQuery): any;
+  /**
+   * Version 4 `rsi(a, b)` at the call site `node`: true when `length`, the second argument, is a series and the
+   * call is a ratio, false when it is a length (a whole number that is the same on every bar)
+   */
+  rsiRatio(node: { id: number }, length: unknown): boolean;
 }
 
 export interface RequestQuery {

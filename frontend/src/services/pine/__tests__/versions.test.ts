@@ -164,6 +164,46 @@ plot(array.size(log))`;
     expect(v4('', 'rsi(close, open * 2)')).toBeCloseTo(100 - 100 / (1 + bars[299].close / (bars[299].open * 2)));
   });
 
+  describe('rsi(a, b) of version 4 tells a length from a series when the script runs', () => {
+    const length = lastOf('//@version=5\nindicator("t")\nplot(ta.rsi(close, 14))');
+    const v4 = (setup: string, call: string) => lastOf(`//@version=4\nstudy("t")\n${setup}\nplot(${call})`);
+    const last = bars[299];
+    const prev = bars[298];
+    const ratio = (a: number, b: number) => 100 - 100 / (1 + a / b);
+    const SERIES = 'up = max(change(close), 0)\ndn = max(-change(close), 0)';
+
+    it.each([
+      ['a copy of a length', 'len = 14\nlen2 = len', 'rsi(close, len2)'],
+      ['the larger of a length and a number', 'len = 14', 'rsi(close, max(len, 2))'],
+      ['an input', '', 'rsi(close, input(14))'],
+      ['a rounded number', '', 'rsi(close, round(14.0))'],
+      ['an input with limits', 'len = input(14, minval = 1)', 'rsi(close, len)'],
+      ['the parameter of a function', 'f(len) => rsi(close, len)', 'f(14)'],
+    ])('reads %s as a length', (_what, setup, call) => {
+      expect(v4(setup, call)).toBeCloseTo(length);
+    });
+
+    it('reads two series as a ratio, also as the parameters of a function', () => {
+      const up = Math.max(last.close - prev.close, 0);
+      const dn = Math.max(prev.close - last.close, 0);
+      expect(v4(SERIES, 'rsi(up, dn)')).toBeCloseTo(ratio(up, dn));
+      expect(v4(`${SERIES}\ng(u, d) => rsi(u, d)`, 'g(up, dn)')).toBeCloseTo(ratio(up, dn));
+      expect(v4('', 'rsi(close, open)')).toBeCloseTo(ratio(last.close, last.open));
+    });
+
+    it('reads a series that is a whole number on the first bar and changes later as a ratio', () => {
+      // 3 on the first bar, 4 on the last: not a length
+      expect(v4('d = 3\nd := bar_index % 2 == 0 ? 3 : 4', 'rsi(close, d)')).toBeCloseTo(ratio(last.close, 4));
+    });
+
+    it('decides for each call of a function on its own', () => {
+      const src = '//@version=4\nstudy("t")\nd = 3\nd := bar_index % 2 == 0 ? 3 : 4\nh(a, b) => rsi(a, b)\nplot(h(close, 14))\nplot(h(close, d))';
+      const { result } = runPine(src, bars);
+      expect(plotValues(result, 0)[299]).toBeCloseTo(length);
+      expect(plotValues(result, 1)[299]).toBeCloseTo(ratio(last.close, 4));
+    });
+  });
+
   it('wraps a negative array index in v6 and raises an error before', () => {
     const body = 'arr = array.from(1.0, 2.0, 3.0)\nplot(array.get(arr, -1))';
     expect(lastOf(`//@version=6\nindicator("t")\n${body}`)).toBe(3);

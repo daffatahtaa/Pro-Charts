@@ -23,6 +23,15 @@ export interface RunOptions {
   perBarMs?: number;
   /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
   requestData?: Record<string, Bar[]>;
+  /** the version 4 `rsi(a, b)` calls an earlier attempt of this run found to be ratios, by where they are (set by `run` and `runLive`) */
+  ratioSites?: Set<string>;
+}
+
+/** a version 4 `rsi(a, b)` took `b` for a length and met a `b` that changes: the run starts again with that call as a ratio */
+class RsiRestart extends Error {
+  constructor(readonly site: string) {
+    super('rsi(a, b) is a ratio');
+  }
 }
 
 /** the script run over the bars of another symbol or timeframe, with what request.* calls saw there */
@@ -66,6 +75,8 @@ class Runner implements Rt {
   out: Outputs;
   private global = newInstance();
   private cur: Instance = this.global;
+  /** the keys of the user function calls that lead to `cur`: where a call site is, the same in every attempt of a run */
+  private frames: Array<string | number> = [];
   private loopPath = '';
   private flow = NONE;
   private touched: Slot[] = [];
@@ -115,6 +126,25 @@ class Runner implements Rt {
   }
   warn(message: string, line?: number): void {
     this.out.warn(line ? `Line ${line}: ${message}` : message);
+  }
+
+  /**
+   * Version 4 `rsi(a, b)` is the usual rsi when `b` is a length and a ratio of two series when it is not, and
+   * nothing in the script says which. The first bar decides: a whole number from 1 up is a length, and if `b` then
+   * changes it was a series, so the run starts again with the call known as a ratio. `rsiLen` is 0 for a ratio.
+   */
+  rsiRatio(node: { id: number }, length: unknown): boolean {
+    const st = this.stateOf(node);
+    if (st.rsiLen === undefined) {
+      const known = this.opts.ratioSites?.has(this.siteKey(node));
+      st.rsiLen = !known && Number.isInteger(length) && (length as number) >= 1 ? length : 0;
+    }
+    if (st.rsiLen === 0) return true;
+    if (length === st.rsiLen) return false;
+    throw new RsiRestart(this.siteKey(node));
+  }
+  private siteKey(node: { id: number }): string {
+    return `${this.frames.join('/')}#${node.id}|${this.loopPath}`;
   }
 
   // ------------------------------------------------------------- request.*
@@ -199,6 +229,7 @@ class Runner implements Rt {
         this.commit();
       }
     } catch (err) {
+      if (err instanceof RsiRestart) throw err;
       // a run that lacks the bars of another symbol or timeframe may fail only for want of them: hand back what
       // it has, with the list of what to fetch, and let the caller run it again
       if (this.out.requests.length > 0 && !this.collecting) return false;
@@ -254,6 +285,7 @@ class Runner implements Rt {
     f.ctx = ctx;
     f.opts = opts;
     f.loopPath = '';
+    f.frames = [];
     f.flow = NONE;
     f.depth = 0;
     f.ops = 0;
@@ -671,6 +703,7 @@ class Runner implements Rt {
     const saveLoop = this.loopPath;
     this.cur = inst;
     this.loopPath = '';
+    this.frames.push(key);
     this.depth++;
     try {
       const pslots: number[] = def.res.paramSlots;
@@ -688,6 +721,7 @@ class Runner implements Rt {
     } finally {
       this.cur = saveInst;
       this.loopPath = saveLoop;
+      this.frames.pop();
       this.depth--;
     }
   }
@@ -762,9 +796,25 @@ class Runner implements Rt {
   }
 }
 
+/**
+ * Make an attempt at a run; when a version 4 `rsi(a, b)` turns out to be a ratio, make it again with that call
+ * known as one (`again` is true then). Every attempt learns one more call, so it ends.
+ */
+function untilRsiSettled<T>(opts: RunOptions, attempt: (opts: RunOptions, again: boolean) => T): T {
+  const ratioSites = new Set<string>(opts.ratioSites);
+  for (let again = false; ; again = true) {
+    try {
+      return attempt({ ...opts, ratioSites }, again);
+    } catch (err) {
+      if (!(err instanceof RsiRestart) || ratioSites.has(err.site)) throw err;
+      ratioSites.add(err.site);
+    }
+  }
+}
+
 /** run a compiled script over the bars and return what it draws */
 export function run(script: CompiledScript, bars: Bar[], ctx: ExecContext, opts: RunOptions = {}): RunResult {
-  return new Runner(script, bars, ctx, opts).execute();
+  return untilRsiSettled(opts, (o) => new Runner(script, bars, ctx, o).execute());
 }
 
 // -------------------------------------------------------------------- the bar that is forming
@@ -835,6 +885,10 @@ export class Live {
  * script and chart: while only the forming bar moves, that call calculates one bar instead of all of them.
  */
 export function runLive(prev: Live | null, script: CompiledScript, bars: Bar[], ctx: ExecContext, opts: RunOptions = {}): { result: RunResult; live: Live | null } {
+  return untilRsiSettled(opts, (o, again) => runLiveOnce(again ? null : prev, script, bars, ctx, o));
+}
+
+function runLiveOnce(prev: Live | null, script: CompiledScript, bars: Bar[], ctx: ExecContext, opts: RunOptions): { result: RunResult; live: Live | null } {
   const n = bars.length;
   const asked = opts.requestData !== undefined && Object.keys(opts.requestData).length > 0;
   if (!ctx.live || n < 3 || asked) return { result: run(script, bars, ctx, opts), live: null };
