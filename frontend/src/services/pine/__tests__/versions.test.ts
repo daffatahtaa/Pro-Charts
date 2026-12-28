@@ -46,6 +46,37 @@ describe('the variables that moved into ta in v5', () => {
   });
 });
 
+describe('the order of the arguments of strategy calls before v5', () => {
+  // `when` came before comment and alert_message; v5 moved it to the end
+  const sizes = (version: number, body: string) => {
+    const head = `//@version=${version}\nstrategy("t", overlay=true, default_qty_type=strategy.fixed, default_qty_value=1)\n`;
+    return plotValues(runPine(`${head}${body}\nplot(strategy.position_size)`, bars).result);
+  };
+  const open = 'strategy.entry("L", strategy.long, when = bar_index == 10)\n';
+
+  it.each([3, 4])('v%i: strategy.close(id, when) and strategy.close_all(when) wait for their condition', (version) => {
+    const closed = sizes(version, `${open}strategy.close("L", bar_index == 20)`);
+    expect([closed[15], closed[25]]).toEqual([1, 0]);
+    const all = sizes(version, `${open}strategy.close_all(bar_index == 20)`);
+    expect([all[15], all[25]]).toEqual([1, 0]);
+  });
+
+  it.each([3, 4])('v%i: the when of strategy.entry, strategy.order and strategy.exit comes after the comment', (version) => {
+    const entry = sizes(version, 'strategy.entry("L", strategy.long, 1, na, na, "", "", "c", bar_index == 10)');
+    expect([entry[5], entry[15]]).toEqual([0, 1]);
+    const order = sizes(version, 'strategy.order("L", strategy.long, 1, na, na, "", "", "c", bar_index == 10)');
+    expect([order[5], order[15]]).toEqual([0, 1]);
+    const exit = sizes(version, `${open}strategy.exit("X", "L", na, na, na, na, na, close * 2, na, na, na, "", "c", bar_index == 20)`);
+    expect([exit[15], exit[25]]).toEqual([1, 0]);
+  });
+
+  it('v5 keeps when at the end, after disable_alert', () => {
+    const closed = sizes(5, `${open}strategy.close("L", when = bar_index == 20)`);
+    expect([closed[15], closed[25]]).toEqual([1, 0]);
+    expect(() => compileScript('//@version=5\nstrategy("t")\nstrategy.close("L", bar_index == 20)\nplot(close)')).not.toThrow();
+  });
+});
+
 describe('differences between versions', () => {
   it('lets v1 and v2 refer to the variable being declared, and rejects it from v3', () => {
     const body = 'plot(c)';

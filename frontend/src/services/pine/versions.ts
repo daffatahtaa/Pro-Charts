@@ -162,7 +162,7 @@ export const PARAM_ALIASES: Record<string, Record<string, string>> = {
   fill: { hline1: 'plot1', hline2: 'plot2' },
 };
 
-/** positional order in v3 and v4, where `transp` sat inside the list */
+/** positional order in v3 and v4, where `transp` sat inside the list and `when` came before the comment of a strategy call */
 export const LEGACY_ARG_ORDER: Record<string, string[]> = {
   plot: ['series', 'title', 'color', 'linewidth', 'style', 'trackprice', 'transp', 'histbase', 'offset', 'join', 'editable', 'show_last', 'display'],
   plotshape: ['series', 'title', 'style', 'location', 'color', 'transp', 'offset', 'text', 'textcolor', 'editable', 'size', 'show_last', 'display'],
@@ -176,6 +176,11 @@ export const LEGACY_ARG_ORDER: Record<string, string[]> = {
   'request.security': ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol'],
   input: ['defval', 'title', 'type', 'minval', 'maxval', 'confirm', 'step', 'options', 'tooltip', 'inline', 'group'],
   indicator: ['title', 'shorttitle', 'overlay', 'format', 'precision', 'scale', 'max_bars_back', 'max_lines_count', 'max_labels_count', 'timeframe', 'timeframe_gaps', 'max_boxes_count'],
+  'strategy.entry': ['id', 'direction', 'qty', 'limit', 'stop', 'oca_name', 'oca_type', 'comment', 'when', 'alert_message'],
+  'strategy.order': ['id', 'direction', 'qty', 'limit', 'stop', 'oca_name', 'oca_type', 'comment', 'when', 'alert_message'],
+  'strategy.close': ['id', 'when', 'comment', 'qty', 'qty_percent', 'alert_message'],
+  'strategy.close_all': ['when', 'comment', 'alert_message'],
+  'strategy.exit': ['id', 'from_entry', 'qty', 'qty_percent', 'profit', 'limit', 'loss', 'stop', 'trail_price', 'trail_points', 'trail_offset', 'oca_name', 'comment', 'when', 'alert_message'],
 };
 
 /** transparency-carrying parameters: `transp` is folded into the colour with color.new */
