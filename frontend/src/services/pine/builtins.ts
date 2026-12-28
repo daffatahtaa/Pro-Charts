@@ -11,7 +11,7 @@ import { calendarFields, formatTimeframe, isNa, NA, PineError, Rt, timeframeSeco
 import type { PlotStyle } from './outputs';
 import { registerDrawings } from './drawings';
 import { registerStrategy } from './strategy';
-import { isTuple, lowerResult } from './requests';
+import { bucketStart, isTuple, lowerResult } from './requests';
 import type { AlertFacts } from './outputs';
 import { ANY_CALL, freqOf } from './scriptAlerts';
 import { formatTime, pineFormat, valueToString } from './strings';
@@ -488,7 +488,7 @@ def('timeframe.change', 'timeframe', (a, c) => {
   const st = c.rt.stateOf(c.node);
   const sec = timeframeSeconds(typeof a[0] === 'string' && a[0] ? a[0] : c.rt.ctx.timeframe || '60') * 1000;
   const t = c.rt.bars[c.rt.bar].time;
-  const bucket = sec >= 2592000000 ? Math.floor(Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth(), 1) / 86400000) : Math.floor(t / sec);
+  const bucket = sec >= 2592000000 ? Math.floor(Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth(), 1) / 86400000) : bucketStart(t, sec / 1000);
   const changed = st.b === undefined ? true : bucket !== st.b;
   st.b = bucket;
   return changed;
@@ -505,12 +505,9 @@ function timeframeBar(rt: Rt, tf: any, session: any): { open: number; close: num
       const d = new Date(t);
       open = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
       close = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
-    } else if (sec === 604800000) {
-      const d = new Date(t);
-      open = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-      close = open + sec;
     } else {
-      open = Math.floor(t / sec) * sec;
+      // days from midnight, weeks from Monday: the same buckets request.security() builds
+      open = bucketStart(t, sec / 1000);
       close = open + sec;
     }
   }

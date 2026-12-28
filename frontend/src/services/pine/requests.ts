@@ -35,7 +35,7 @@ const DAY = 86400000;
 const MONTH_SECONDS = 2592000;
 
 /** open time of the bar of `periodSec` that `t` falls in: days from midnight UTC, weeks from Monday, months from the 1st */
-function bucketStart(t: number, periodSec: number): number {
+export function bucketStart(t: number, periodSec: number): number {
   if (periodSec === MONTH_SECONDS) {
     const d = new Date(t);
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
