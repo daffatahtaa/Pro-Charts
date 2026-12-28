@@ -5,14 +5,24 @@ import { PineSyntaxError } from './lexer';
 
 export type PineVer = 1 | 2 | 3 | 4 | 5 | 6;
 
-/** `//@version=N` can sit on any line; the first one counts. No directive means version 1. */
-export function detectVersion(src: string): PineVer {
-  const re = /^[ \t]*\/\/[ \t]*@version[ \t]*=[ \t]*(\S*)/m;
-  const m = re.exec(src);
-  if (!m) return 1;
+const VERSION_LINE = /^[ \t]*\/\/[ \t]*@version[ \t]*=[ \t]*(\S*)/m;
+
+/** a byte order mark in front of the first line belongs to the file, not to the script */
+export const stripBom = (src: string): string => (src.charCodeAt(0) === 0xfeff ? src.slice(1) : src);
+
+export const hasVersionLine = (src: string): boolean => VERSION_LINE.test(stripBom(src));
+
+/**
+ * `//@version=N` can sit on any line; the first one counts. A script without one is version 1, as in the Pine
+ * reference, unless the caller knows better: a script saved by an earlier build was read as version 6.
+ */
+export function detectVersion(src: string, assumed: PineVer = 1): PineVer {
+  const text = stripBom(src);
+  const m = VERSION_LINE.exec(text);
+  if (!m) return assumed;
   const n = Number(m[1]);
   if (!Number.isInteger(n) || n < 1 || n > 6) {
-    const line = src.slice(0, m.index).split('\n').length;
+    const line = text.slice(0, m.index).split('\n').length;
     throw new PineSyntaxError(`Unsupported version '${m[1]}': use //@version=1 to //@version=6`, line, 1);
   }
   return n as PineVer;

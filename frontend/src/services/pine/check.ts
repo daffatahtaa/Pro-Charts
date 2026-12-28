@@ -8,7 +8,7 @@ import type { DrawingLimits } from './drawings';
 import { PineSyntaxError } from './lexer';
 import { parse } from './parser';
 import type { PineInputDef } from './pineTypes';
-import { detectVersion, LEGACY_ARG_ORDER, PARAM_ALIASES, PineVer, renameBare, versionRules, VersionRules } from './versions';
+import { detectVersion, LEGACY_ARG_ORDER, PARAM_ALIASES, PineVer, renameBare, stripBom, versionRules, VersionRules } from './versions';
 
 export interface CompiledScript {
   version: PineVer;
@@ -720,9 +720,11 @@ class Checker {
   }
 }
 
-export function compileScript(source: string): CompiledScript {
-  const version = detectVersion(source);
-  const program = parse(source);
+/** `assumed` is the version of a script that has no `//@version` line */
+export function compileScript(source: string, assumed?: PineVer): CompiledScript {
+  const text = stripBom(source);
+  const version = detectVersion(text, assumed);
+  const program = parse(text);
   const ck = new Checker(version, program);
   ck.run();
   return {

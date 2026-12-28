@@ -15,6 +15,7 @@ import { paintDrawings } from './drawPaint';
 import { paintGlyph } from './glyphs';
 import type { ColorBarsOut, FillOut, HlineOut, PlotOut, RunResult, ShapeOut } from './outputs';
 import type { Bar } from './values';
+import type { PineVer } from './versions';
 import { pineColorNew, pineColorT } from './pineTaLib';
 import { plainMessage } from './protocol';
 import { paintOrders } from './orderMarks';
@@ -574,6 +575,8 @@ export interface PineInstanceSpec {
   /** saved script name (`PINE_...`), the key the store and the diagnostics use */
   savedName: string;
   code: string;
+  /** the version of a script that has no `//@version` line */
+  version?: PineVer;
   title: string;
   shortTitle: string;
   /** overlay script: everything is drawn on the main chart */
@@ -677,7 +680,7 @@ export class PineInstance {
     const started = Date.now();
     try {
       const ctx = execContextFor(spacing, bars[bars.length - 1].time);
-      const run = await this.runWithRequests({ code: this.spec.code, bars, ctx, inputs: params as any[], session: this.session });
+      const run = await this.runWithRequests({ code: this.spec.code, version: this.spec.version, bars, ctx, inputs: params as any[], session: this.session });
       // the copy was taken off the chart while it ran: its reports were cleared and must stay cleared
       if (this.disposed) return null;
       this.lastMs = Date.now() - started;

@@ -5,6 +5,7 @@ import { CompiledScript, compileScript } from './check';
 import { deadlineIn, Live, run, runLive } from './interpreter';
 import type { RunResult } from './outputs';
 import type { Bar, ExecContext } from './values';
+import type { PineVer } from './versions';
 
 /** bars as one typed array per column, which is cheap to copy between threads */
 export interface BarColumns {
@@ -21,6 +22,8 @@ export interface RunRequest {
   code: string;
   bars: BarColumns;
   ctx: ExecContext;
+  /** the version of a script that has no `//@version` line */
+  version?: PineVer;
   /** values of the script inputs, by position */
   inputs?: any[];
   /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
@@ -74,15 +77,16 @@ export function fromColumns(c: BarColumns): Bar[] {
 const cache = new Map<string, CompiledScript>();
 
 /** compile a script, keeping the last few results so a recalculation does not parse again */
-export function compileCached(code: string): CompiledScript {
-  let s = cache.get(code);
+export function compileCached(code: string, assumed: PineVer = 1): CompiledScript {
+  const key = `${assumed}\n${code}`;
+  let s = cache.get(key);
   if (s) {
-    cache.delete(code);
-    cache.set(code, s);
+    cache.delete(key);
+    cache.set(key, s);
     return s;
   }
-  s = compileScript(code);
-  cache.set(code, s);
+  s = compileScript(code, assumed);
+  cache.set(key, s);
   if (cache.size > 24) cache.delete(cache.keys().next().value as string);
   return s;
 }
@@ -104,7 +108,7 @@ export function forgetSession(session: string): void {
 /** compile and run one request; never throws */
 export function serve(req: RunRequest): RunReply {
   try {
-    const script = compileCached(req.code);
+    const script = compileCached(req.code, req.version);
     const requestData: Record<string, Bar[]> = {};
     for (const [key, columns] of Object.entries(req.requestData ?? {})) requestData[key] = fromColumns(columns);
     const bars = fromColumns(req.bars);

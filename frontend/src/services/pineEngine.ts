@@ -23,6 +23,7 @@ import { deadlineIn, run } from './pine/interpreter';
 import { compileCached } from './pine/protocol';
 import { registerPineInstance, releasePineInstance, setPineRedraw } from './pine/renderer';
 import { sampleBars } from './pine/sample';
+import { hasVersionLine } from './pine/versions';
 
 export type {
   ParsedPineScript,
@@ -229,10 +230,11 @@ function dryRun(script: CompiledScript): string | null {
   }
 }
 
-export function validatePineScript(code: string): PineValidation {
+/** the checks of the editor: the script compiles, and it runs over sample bars; a script without a version line is read as `assumed` */
+function checkScript(code: string, assumed?: PineVersion): PineValidation {
   let script: CompiledScript;
   try {
-    script = compileCached(code);
+    script = compileCached(code, assumed);
   } catch (err) {
     const known = err instanceof PineSyntaxError || (err as Error)?.name === 'PineError';
     return { ok: false, phase: 'parse', error: known ? (err as Error).message : `Could not read the script: ${(err as Error)?.message ?? err}`, warnings: [] };
@@ -244,6 +246,14 @@ export function validatePineScript(code: string): PineValidation {
   const failure = dryRun(script);
   if (failure) return { ok: false, parsed, phase: 'runtime', error: failure, warnings: parsed.warnings };
   return { ok: true, parsed, warnings: parsed.warnings };
+}
+
+export function validatePineScript(code: string): PineValidation {
+  const result = checkScript(code);
+  if (result.ok || hasVersionLine(code)) return result;
+  // a script without a version line is version 1, which is not what a script written today expects
+  if (!checkScript(code, 6).ok) return result;
+  return { ...result, error: `${result.error} The script has no //@version line, so it is read as version 1. It works as version 6: add //@version=6 as its first line.` };
 }
 
 // ------------------------------------------------------------------ saved scripts
@@ -301,7 +311,7 @@ export function hasPineForceOverlay(name: string): boolean {
   if (!saved || saved.isMain) return false;
   if (saved.needsMainPane !== undefined) return saved.needsMainPane;
   try {
-    const compiled = compileCached(saved.code);
+    const compiled = compileCached(saved.code, saved.version ?? 6);
     return compiled.meta.forceOverlay || compiled.meta.barcolors > 0 || compiled.kind === 'strategy';
   } catch {
     return false;
@@ -316,7 +326,7 @@ export function mountPine(savedName: string): { name: string; mainName?: string 
   const saved = getSavedPineIndicators().find((p) => p.name === savedName);
   if (!saved) return null;
   return registerPineInstance(
-    { savedName, code: saved.code, title: saved.title, shortTitle: saved.shortTitle, isMain: saved.isMain, defaults: saved.inputs.map((i) => i.defaultVal) },
+    { savedName, code: saved.code, version: saved.version ?? 6, title: saved.title, shortTitle: saved.shortTitle, isMain: saved.isMain, defaults: saved.inputs.map((i) => i.defaultVal) },
     hasPineForceOverlay(savedName)
   );
 }

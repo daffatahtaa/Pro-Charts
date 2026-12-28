@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { registered } = vi.hoisted(() => ({ registered: [] as string[] }));
-vi.mock('klinecharts', () => ({ registerIndicator: (t: { name: string }) => registered.push(t.name) }));
+const { registered, templates } = vi.hoisted(() => ({ registered: [] as string[], templates: new Map<string, any>() }));
+vi.mock('klinecharts', () => ({ registerIndicator: (t: { name: string }) => { registered.push(t.name); templates.set(t.name, t); } }));
 
+import type { KLineData } from 'klinecharts';
+import { sampleBars } from '../sample';
 import {
   compileAndRegisterPineScript, deleteSavedPineIndicator, getSavedPineIndicators, hasPineForceOverlay, mountPine,
   PINE_STARTER_TEMPLATES, unmountPine, validatePineScript,
@@ -83,6 +85,63 @@ describe('saved scripts', () => {
   it('refuses to save a script that does not compile and says why', () => {
     expect(() => compileAndRegisterPineScript(v6('plot('))).toThrow(/Line \d+/);
     expect(getSavedPineIndicators()).toEqual([]);
+  });
+});
+
+describe('scripts without a version line', () => {
+  const klines: KLineData[] = sampleBars(60).map((b) => ({ timestamp: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }));
+  /** the value the first plot of a copy of a saved script draws on the last bar */
+  const drawn = async (name: string): Promise<number> => {
+    const mounted = mountPine(name)!;
+    const rows = await templates.get(mounted.name).calc(klines, { calcParams: [] });
+    unmountPine(mounted.name);
+    return rows.__run.plots[0].values[klines.length - 1];
+  };
+  /** a record as an earlier build stored it: the version is the one of the script, the code has no version line */
+  const stored = (version: number | undefined, code: string) => {
+    const rec = { id: 'old', name: 'PINE_OLD', version, title: 'Old', shortTitle: 'Old', isMain: false, code, inputs: [], plots: [{ title: 'p' }], hlines: [], updatedAt: 1 };
+    store.set('tv_custom_pine_indicators_v1', JSON.stringify([rec]));
+  };
+
+  it('are read as version 1 in the editor, as the Pine reference does', () => {
+    expect(validatePineScript('study("T")\nplot(5 / 2)').parsed).toMatchObject({ version: 1 });
+  });
+
+  it('run as the version their record says when they are put on a chart, version 6 when it says none', async () => {
+    stored(6, 'indicator("T")\nplot(5 / 2)');
+    expect(await drawn('PINE_OLD')).toBe(2.5);
+    stored(undefined, 'indicator("T")\nplot(5 / 2)');
+    expect(await drawn('PINE_OLD')).toBe(2.5);
+    stored(5, 'indicator("T")\nplot(5 / 2)');
+    expect(await drawn('PINE_OLD')).toBe(2);
+  });
+
+  it('keep running as version 1 when that is how they were saved', async () => {
+    const saved = compileAndRegisterPineScript('study("T")\nplot(5 / 2)');
+    expect(saved.version).toBe(1);
+    expect(await drawn(saved.name)).toBe(2);
+  });
+
+  it('are asked to say their version when they only work as version 6', () => {
+    // version 6 stops at the left side of `and`, older versions evaluate both sides
+    const code = 'indicator("T")\na = array.new_float(0)\nplot(array.size(a) > 0 and array.get(a, 0) > 1 ? 1 : 0)';
+    const r = validatePineScript(code);
+    expect(r).toMatchObject({ ok: false, phase: 'runtime' });
+    expect(r.error).toMatch(/out of bounds.*no \/\/@version line.*version 1.*\/\/@version=6/s);
+    expect(validatePineScript(`//@version=6\n${code}`).ok).toBe(true);
+    // a script that is wrong in every version gets no such advice
+    expect(validatePineScript('indicator("T")\nplot(').error).not.toMatch(/@version/);
+    expect(validatePineScript('indicator("T")\na = array.new_float(0)\nplot(array.get(a, 0))').error).not.toMatch(/@version/);
+    // and neither does a script that has a version line
+    const v4 = validatePineScript(`//@version=4\n${code}`);
+    expect(v4.ok).toBe(false);
+    expect(v4.error).not.toMatch(/add \/\/@version=6/);
+  });
+
+  it('start after a byte order mark, which an editor or a download may put in front of the first line', () => {
+    const code = '\uFEFF//@version=6\nindicator("T")\nplot(5 / 2)';
+    expect(validatePineScript(code)).toMatchObject({ ok: true, parsed: { version: 6 } });
+    expect(validatePineScript('\uFEFFstudy("T")\nplot(close)')).toMatchObject({ ok: true, parsed: { version: 1 } });
   });
 });
 

@@ -6,10 +6,13 @@
 import { PineError } from './values';
 import type { Bar, ExecContext } from './values';
 import type { RunResult } from './outputs';
+import type { PineVer } from './versions';
 import { forgetSession, RunReply, RunRequest, serve, toColumns } from './protocol';
 
 export interface RunInput {
   code: string;
+  /** the version of a script that has no `//@version` line */
+  version?: PineVer;
   bars: ReadonlyArray<Bar>;
   ctx: ExecContext;
   inputs?: any[];
@@ -94,6 +97,7 @@ export function runScript(input: RunInput, timeoutMs = SCRIPT_TIME_LIMIT_MS): Pr
   const req: RunRequest = {
     id: ++seq,
     code: input.code,
+    version: input.version,
     bars: toColumns(input.bars),
     ctx: input.ctx,
     inputs: input.inputs,
