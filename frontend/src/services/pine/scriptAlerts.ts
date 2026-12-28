@@ -99,7 +99,13 @@ export function dueEvents(events: AlertEventOut[], alert: WaitingAlert, periodMs
     .filter((e) => now - e.time <= 3 * periodMs + 60000)
     .filter((e) => (e.freq === 'close' || (alert.mode === 'close' && e.title !== ANY_CALL) ? now >= e.time + periodMs : true))
     .sort((a, b) => a.time - b.time)
-    .filter((e) => (seen.has(e.time) ? false : (seen.add(e.time), true)));
+    .filter((e) => {
+      // every call of an alert() that asks for all of them counts; the others fire once per bar
+      if (e.freq === 'all') return true;
+      if (seen.has(e.time)) return false;
+      seen.add(e.time);
+      return true;
+    });
 }
 
 // ------------------------------------------------------------------ the latest report of each script

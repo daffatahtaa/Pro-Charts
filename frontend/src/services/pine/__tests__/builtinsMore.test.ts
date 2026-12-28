@@ -173,6 +173,26 @@ describe('time_close()', () => {
   });
 });
 
+describe('the plot count limit', () => {
+  const many = (n: number, call = 'plot(close + {i})') => Array.from({ length: n }, (_, i) => call.split('{i}').join(String(i))).join('\n');
+  const run = (body: string) => () => runPine(head + body, makeBars(20));
+
+  it('lets a script have 64 plots and refuses the 65th', () => {
+    expect(run(many(64))).not.toThrow();
+    expect(run(many(65))).toThrow(/65 plot counts.*64/s);
+  });
+
+  it('counts the other calls that draw on the chart as well', () => {
+    expect(run(many(32) + '\n' + many(32, 'plotshape(close > open + {i})'))).not.toThrow();
+    expect(run(many(32) + '\n' + many(33, 'bgcolor(close > open + {i} ? color.red : na)'))).toThrow(/65 plot counts/);
+    expect(run(many(60) + '\n' + many(5, 'alertcondition(close > open + {i}, "a{i}")'))).toThrow(/65 plot counts/);
+  });
+
+  it('does not count hline or the drawings', () => {
+    expect(run(many(64) + '\n' + many(5, 'hline({i})') + '\nline.new(0, 1, 2, 3)')).not.toThrow();
+  });
+});
+
 describe('ticker ids and symbol functions', () => {
   it('syminfo.prefix() and syminfo.ticker() split a ticker id', () => {
     const v = plots(`plot(syminfo.prefix("FX:EURUSD") == "FX" ? 1 : 0)
