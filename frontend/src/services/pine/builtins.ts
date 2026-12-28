@@ -318,8 +318,11 @@ def('alert', 'message,freq', (a, c) => {
 
 function inputImpl(type: string): Impl {
   return (a, c) => {
-    const idx = c.node.res?.inputIndex as number | undefined;
-    const ov = idx === undefined ? undefined : c.rt.inputOverride(idx);
+    const res = c.node.res;
+    const idx = res?.inputIndex as number | undefined;
+    let ov = idx === undefined ? undefined : c.rt.inputOverride(idx);
+    // a default that was not known before the run is shown as a neutral value: getting that value back means "unchanged"
+    if (ov !== undefined && res && 'inputPlaceholder' in res && ov === res.inputPlaceholder) ov = undefined;
     const dflt = a[0];
     const t = type === 'auto' ? c.node.res?.inputType ?? 'float' : type;
     const v = ov !== undefined ? ov : dflt;

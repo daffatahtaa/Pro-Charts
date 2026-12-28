@@ -48,7 +48,7 @@ export interface ScriptMeta {
 }
 
 interface Frame { nslots: number; isGlobal: boolean }
-interface VarInfo { name: string; slot: number; frame: Frame; intLike?: boolean }
+interface VarInfo { name: string; slot: number; frame: Frame; intLike?: boolean; /** its value, while it is a constant known before the script runs */ lit?: any }
 
 class Scope {
   vars = new Map<string, VarInfo>();
@@ -68,6 +68,8 @@ const ORDER_FUNCS = new Set(['strategy.entry', 'strategy.order', 'strategy.exit'
 const MAX_REQUEST_CALLS = 40;
 const SITE_FUNCS = new Set(['plot', 'plotshape', 'plotchar', 'plotarrow', 'plotcandle', 'plotbar', 'hline', 'fill', 'bgcolor', 'barcolor']);
 const DECL_FUNCS = new Set(['indicator', 'strategy', 'library']);
+/** built-ins that give the same value for the same arguments, so a constant argument list gives a constant */
+const PURE_CALLS = /^(color\.(new|rgb)|math\.(abs|acos|asin|atan|avg|ceil|cos|exp|floor|log|log10|max|min|pow|round|sign|sin|sqrt|tan|todegrees|toradians))$/;
 /** constructors of drawing objects; they take force_overlay like the plot family does */
 const DRAWING_NEW = new Set(['label.new', 'line.new', 'box.new', 'table.new', 'polyline.new']);
 const LIMIT_PARAMS: Array<[string, keyof DrawingLimits]> = [['max_labels_count', 'labels'], ['max_lines_count', 'lines'], ['max_boxes_count', 'boxes'], ['max_polylines_count', 'polylines']];
@@ -161,6 +163,7 @@ class Checker {
         this.expr(s.init);
         this.curDeclName = undefined;
         if (!info) info = this.declare(s.name);
+        info.lit = this.literal(s.init);
         if (s.init.type === 'Num' && s.init.isInt) info.intLike = true;
         if (s.init.type === 'Call' && s.init.res?.inputType && /^(int|integer)$/.test(s.init.res.inputType)) info.intLike = true;
         s.res = { g: info.frame.isGlobal, slot: info.slot };
@@ -178,6 +181,7 @@ class Checker {
           const info = this.scope.lookup(s.target.name);
           if (!info) this.err(`Undeclared identifier '${s.target.name}'`, s.target);
           if (info.frame.isGlobal && !this.frame.isGlobal) this.err(`Cannot modify the global variable '${info.name}' inside a function`, s.target);
+          info.lit = undefined;
           s.res = { field: false, g: info.frame.isGlobal, slot: info.slot };
         } else {
           this.expr((s.target as A.Member).object);
@@ -311,6 +315,10 @@ class Checker {
 
   private constInt(e: A.Expr): number | undefined {
     if (e.type === 'Num') return e.isInt ? e.value : undefined;
+    if (e.type === 'Ident') {
+      const info = this.scope.lookup(e.name);
+      return info?.intLike && typeof info.lit === 'number' ? info.lit : undefined;
+    }
     if (e.type === 'Unary' && e.op === '-') {
       const v = this.constInt(e.arg);
       return v === undefined ? undefined : -v;
@@ -523,13 +531,18 @@ class Checker {
       const forced = this.argFor(e, spec, map, 'force_overlay');
       if (forced && this.literal(forced) !== false) this.meta.forceOverlay = true;
     }
-    if (name === 'input' || name.startsWith('input.')) this.inputCall(e, spec, map);
+    const isInput = name === 'input' || name.startsWith('input.');
+    if (isInput) {
+      // the default is read from its argument, which has to know what its names mean
+      for (const a of e.args) this.expr(a.value);
+      this.inputCall(e, spec, map);
+    }
     if (name === 'ta.rsi' && this.rules.rsiRatioForm && e.args.length === 2 && !e.args[1].name) {
       const second = e.args[1].value;
       const lengthLike = second.type === 'Num' || (second.type === 'Ident' && Boolean(this.scope.lookup(second.name)?.intLike));
       if (!lengthLike) res.rsiRatio = true;
     }
-    for (const a of e.args) this.expr(a.value);
+    if (!isInput) for (const a of e.args) this.expr(a.value);
   }
 
   private userCall(e: A.Call, def: A.FuncDef): void {
@@ -546,6 +559,7 @@ class Checker {
 
   // ------------------------------------------------------- script metadata
 
+  /** the value of an expression that is known before the script runs: a literal, a constant or an expression made of them */
   private literal(e: A.Expr | undefined): any {
     if (!e) return undefined;
     switch (e.type) {
@@ -555,7 +569,18 @@ class Checker {
       case 'Color': return e.value;
       case 'Unary': {
         const v = this.literal(e.arg);
-        return e.op === '-' && typeof v === 'number' ? -v : e.op === 'not' ? !v : v;
+        if (v === undefined) return undefined;
+        if (e.op === 'not') return !v;
+        return typeof v === 'number' ? (e.op === '-' ? -v : v) : undefined;
+      }
+      case 'Binary': {
+        const a = this.literal(e.left);
+        const b = a === undefined ? undefined : this.literal(e.right);
+        return b === undefined ? undefined : this.fold(e.op, a, b, e.res?.trunc === true);
+      }
+      case 'Ternary': {
+        const c = this.literal(e.cond);
+        return c === undefined ? undefined : this.literal(c ? e.then : e.else);
       }
       case 'Member': {
         const path = flatten(e);
@@ -563,12 +588,62 @@ class Checker {
         return undefined;
       }
       case 'Ident':
-        return e.res?.k === 'bvar' && e.res.series ? e.res.name : undefined;
+        if (e.res?.k === 'const') return e.res.value === e.res.value ? e.res.value : undefined;
+        return this.scope.lookup(e.name)?.lit;
+      case 'Call':
+        return this.foldCall(e);
       case 'Tuple':
         return e.items.map((i) => this.literal(i));
       default:
         return undefined;
     }
+  }
+
+  private fold(op: string, a: any, b: any, trunc: boolean): any {
+    const num = (v: number) => (Number.isFinite(v) ? v : undefined);
+    switch (op) {
+      case '+': return typeof a === 'string' || typeof b === 'string' ? `${a}${b}` : num(Number(a) + Number(b));
+      case '-': return num(Number(a) - Number(b));
+      case '*': return num(Number(a) * Number(b));
+      case '/': return num(trunc ? Math.trunc(Number(a) / Number(b)) : Number(a) / Number(b));
+      case '%': {
+        const x = Number(a);
+        const d = Number(b);
+        return num(this.rules.modFloor ? x - d * Math.floor(x / d) : x % d);
+      }
+      case '==': return a === b;
+      case '!=': return a !== b;
+      case '<': return a < b;
+      case '>': return a > b;
+      case '<=': return a <= b;
+      case '>=': return a >= b;
+      case 'and': return Boolean(a) && Boolean(b);
+      case 'or': return Boolean(a) || Boolean(b);
+    }
+    return undefined;
+  }
+
+  /** a call of a built-in that only depends on its arguments (colours and arithmetic) with arguments that are constants */
+  private foldCall(e: A.Call): any {
+    const r = e.res;
+    if (r?.k !== 'builtin' || !r.spec.impl || !PURE_CALLS.test(r.spec.name)) return undefined;
+    const argv: any[] = new Array(r.spec.variadic ? e.args.length : r.nparams).fill(undefined);
+    for (let i = 0; i < e.args.length; i++) {
+      const v = this.literal(e.args[i].value);
+      if (v === undefined) return undefined;
+      argv[r.map[i]] = v;
+    }
+    try {
+      const v = r.spec.impl(argv, { node: e, spec: r.spec } as any);
+      return typeof v === 'number' && !Number.isFinite(v) ? undefined : v;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** the built-in series an expression names (`hl2`), for an input that picks a source */
+  private sourceName(e: A.Expr | undefined): string | undefined {
+    return e?.type === 'Ident' && e.res?.k === 'bvar' && e.res.series ? e.res.name : undefined;
   }
 
   /** the argument bound to a parameter, positional or named */
@@ -597,26 +672,30 @@ class Checker {
     const name = spec.name;
     const typeName = name === 'input' ? undefined : name.slice('input.'.length);
     const defExpr = this.argFor(e, spec, map, 'defval') ?? e.args[0]?.value;
+    const series = this.sourceName(defExpr);
+    const folded = this.literal(defExpr);
     let type = typeName;
     if (!type) {
       const t = this.literal(this.argFor(e, spec, map, 'type'));
       if (typeof t === 'string') type = t === 'integer' ? 'int' : t === 'resolution' ? 'timeframe' : t;
-      else if (defExpr?.type === 'Num') type = defExpr.isInt ? 'int' : 'float';
-      else if (defExpr?.type === 'Bool') type = 'bool';
-      else if (defExpr?.type === 'Str') type = 'string';
-      else if (defExpr?.type === 'Color') type = 'color';
-      else if (defExpr && typeof this.literal(defExpr) === 'string') type = 'source';
+      else if (series) type = 'source';
+      else if (typeof folded === 'number') type = this.constInt(defExpr!) !== undefined ? 'int' : 'float';
+      else if (typeof folded === 'boolean') type = 'bool';
+      else if (typeof folded === 'string') type = defExpr!.type === 'Color' || (defExpr!.type !== 'Str' && /^(#[0-9a-f]{6}|rgba?\()/i.test(folded)) ? 'color' : 'string';
       else type = 'float';
     }
     e.res!.inputType = type;
     e.res!.inputIndex = this.inputs.length;
 
-    let defaultVal = this.literal(defExpr);
     const kind = (['int', 'float', 'bool', 'string', 'source', 'color'] as const).includes(type as any)
       ? (type as PineInputDef['type'])
       : type === 'price' ? 'float' : type === 'time' ? 'int' : 'string';
-    if (defaultVal === undefined || (kind === 'source' && typeof defaultVal !== 'string')) {
+    let defaultVal: any = series ?? folded;
+    const wanted = kind === 'int' || kind === 'float' ? 'number' : kind === 'bool' ? 'boolean' : 'string';
+    if (typeof defaultVal !== wanted) {
+      // not known before the run: shown as a neutral value, and the run takes it for "unchanged"
       defaultVal = kind === 'int' || kind === 'float' ? 0 : kind === 'bool' ? false : kind === 'source' ? 'close' : kind === 'color' ? '#2962FF' : '';
+      e.res!.inputPlaceholder = defaultVal;
     }
     const titleLit = this.literal(this.argFor(e, spec, map, 'title'));
     const optionsExpr = this.argFor(e, spec, map, 'options');
