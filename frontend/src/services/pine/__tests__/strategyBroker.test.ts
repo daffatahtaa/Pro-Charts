@@ -236,6 +236,63 @@ describe('the defaults of strategy() in each version of the language', () => {
   });
 });
 
+describe('an entry that needs more funds than the strategy has', () => {
+  const flat = (i: number) => bar(50, 50, 50, 50, i);
+  const FUNDS = /beyond the funds/;
+  /** entries of one direction on consecutive bars; `qty` undefined sizes them by the default of the config */
+  const stack = (over: Partial<BrokerConfig>, qtys: Array<number | undefined>, side: 1 | -1 = 1): Broker =>
+    play([flat(0), flat(1), flat(2), flat(3)], (i, br) => { if (i < qtys.length) br.entry(`E${i}`, side, { qty: qtys[i] }); },
+      { ...defaultConfig(6), initialCapital: 10000, mintick: 0.01, pyramiding: 3, ...over });
+
+  it('is opened all the same, and the notice says the reference would not open it', () => {
+    const b = stack({}, [undefined, undefined]); // 100 % of the equity twice
+    expect(b.s.notices.join(' ')).toMatch(FUNDS);
+    expect(b.s.trades).toHaveLength(2);
+  });
+
+  it('gets no notice when the entries fit the funds', () => {
+    expect(stack({ qtyValue: 40 }, [undefined, undefined]).s.notices).toEqual([]);
+    expect(stack({}, [undefined]).s.notices).toEqual([]);
+  });
+
+  it('gets no notice for an entry that turns the position around, with or without commission', () => {
+    for (const commissionValue of [0, 0.1]) {
+      const b = play([flat(0), flat(1), flat(2), flat(3)], (i, br) => {
+        if (i === 0) br.entry('L', 1);
+        if (i === 1) br.entry('S', -1);
+      }, { ...defaultConfig(6), initialCapital: 10000, mintick: 0.01, commissionValue });
+      expect(b.s.trades.map((t) => t.dir)).toEqual(['short']);
+      expect(b.s.notices).toEqual([]);
+    }
+  });
+
+  it('is judged by the margin of its side, and not at all where the margin is 0', () => {
+    expect(stack({ marginLong: 0 }, [undefined, undefined]).s.notices).toEqual([]);
+    expect(stack({ marginShort: 0 }, [undefined, undefined], -1).s.notices).toEqual([]);
+    expect(stack({}, [undefined, undefined], -1).s.notices.join(' ')).toMatch(FUNDS);
+    expect(stack({ marginShort: 0 }, [undefined, undefined]).s.notices.join(' ')).toMatch(FUNDS);
+  });
+
+  it('is not judged by default before version 6, where the margin is 0, and is where the script sets one', () => {
+    const old = { ...defaultConfig(5), pyramiding: 3, qtyType: 'percent_of_equity' as const, qtyValue: 100 };
+    expect(stack(old, [undefined, undefined]).s.notices).toEqual([]);
+    expect(stack({ ...old, marginLong: 100 }, [undefined, undefined]).s.notices.join(' ')).toMatch(FUNDS);
+    // at a margin of 50 % two entries of all the equity use exactly the funds there are, and a third needs more
+    expect(stack({ ...old, marginLong: 50 }, [undefined, undefined]).s.notices).toEqual([]);
+    expect(stack({ ...old, marginLong: 50 }, [undefined, undefined, undefined]).s.notices.join(' ')).toMatch(FUNDS);
+  });
+
+  it('is found for an order() that is bigger than the funds too', () => {
+    const b = play([flat(0), flat(1)], (i, br) => { if (i === 0) br.order('O', 1, { qty: 1000 }); }, { ...defaultConfig(6), initialCapital: 10000, mintick: 0.01 });
+    expect(b.s.notices.join(' ')).toMatch(FUNDS);
+  });
+
+  it('has defaults of 100 % in version 6 and 0 before', () => {
+    expect(defaultConfig(6)).toMatchObject({ marginLong: 100, marginShort: 100 });
+    for (const v of [3, 4, 5] as const) expect(defaultConfig(v)).toMatchObject({ marginLong: 0, marginShort: 0 });
+  });
+});
+
 describe('an exit that gives a price and a distance in ticks for the same level', () => {
   const enter = [bar(100, 100, 100, 100, 0), bar(100, 100.5, 99.5, 100, 1)];
   const exit = (next: Bar, spec: Parameters<Broker['exit']>[2], nearest: boolean, side: 1 | -1 = 1) =>

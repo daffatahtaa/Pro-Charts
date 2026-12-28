@@ -41,6 +41,9 @@ export interface BrokerConfig {
   closeRule: 'FIFO' | 'ANY';
   /** version 6: an exit with a price and a distance in ticks for the same level uses the one the price reaches first */
   nearestExitLevel: boolean;
+  /** percent of the price of a position that has to be held in funds, for long and for short; 0 asks for nothing */
+  marginLong: number;
+  marginShort: number;
 }
 
 /** what strategy() uses for what the script does not set; the reference changed these between versions */
@@ -60,6 +63,8 @@ export const defaultConfig = (version: PineVer = 5): BrokerConfig => ({
   riskFreeRate: 2,
   closeRule: 'FIFO',
   nearestExitLevel: version >= 6,
+  marginLong: version >= 6 ? 100 : 0,
+  marginShort: version >= 6 ? 100 : 0,
 });
 
 export interface Trade {
@@ -646,10 +651,12 @@ export class Broker {
     if (!(qty > 0)) { this.reject(`${o.id}: the quantity is zero`); return; }
     const opposite = s.trades.filter((t) => t.dir !== dir);
     const oppositeQty = opposite.reduce((n, t) => n + t.qty, 0);
+    const funds = this.equity(price); // what the size of the entry was worked out from, before anything closes
     if (o.kind === 'entry') {
       const same = s.trades.filter((t) => t.dir === dir).length;
       if (oppositeQty === 0 && same >= Math.max(1, this.cfg.pyramiding)) { this.reject(`pyramiding:${Math.max(1, this.cfg.pyramiding)}`); return; }
       for (const t of opposite) this.closeTrade(t, t.qty, price, o.id, o.comment, i, bar.time);
+      this.checkFunds(dir, qty, price, funds);
       this.openTrade(dir, o.id, qty, price, o.comment, i, bar.time, u);
     } else {
       let toClose = Math.min(qty, oppositeQty);
@@ -660,9 +667,25 @@ export class Broker {
         this.closeTrade(t, q, price, o.id, o.comment, i, bar.time);
       }
       const rest = qty - Math.min(qty, oppositeQty);
-      if (rest > EPS) this.openTrade(dir, o.id, rest, price, o.comment, i, bar.time, u);
+      if (rest > EPS) {
+        this.checkFunds(dir, rest, price, funds);
+        this.openTrade(dir, o.id, rest, price, o.comment, i, bar.time, u);
+      }
     }
     this.afterFill(o, qty);
+  }
+
+  /**
+   * Where a margin is asked for, the reference opens no entry that needs more funds than the strategy has: the
+   * position, with this entry, may not be worth more than the funds at that margin. This opens it and says so.
+   */
+  private checkFunds(dir: Dir, qty: number, price: number, funds: number): void {
+    const margin = dir === 'long' ? this.cfg.marginLong : this.cfg.marginShort;
+    if (!(margin > 0)) return;
+    const held = this.s.trades.reduce((n, t) => (t.dir === dir ? n + t.qty : n), 0);
+    if ((held + qty) * price * this.cfg.pointValue * (margin / 100) > funds * (1 + 1e-6)) {
+      this.notice(`An entry took the position beyond the funds of the strategy at a margin of ${margin}%. The reference does not open such an entry, so its trades and results can differ from these.`);
+    }
   }
 
   /** orders in the same one-cancels-other group as a filled order are cancelled, or cut by what filled */

@@ -70,6 +70,8 @@ export function registerStrategy(def: Def, defVar: DefVar, host: StrategyHost): 
       riskFreeRate: num(at('risk_free_rate')) ?? d.riskFreeRate,
       closeRule: pick<'FIFO' | 'ANY'>(at('close_entries_rule'), ['FIFO', 'ANY'], d.closeRule),
       nearestExitLevel: d.nearestExitLevel,
+      marginLong: Math.max(0, num(at('margin_long')) ?? d.marginLong),
+      marginShort: Math.max(0, num(at('margin_short')) ?? d.marginShort),
     });
     if (at('calc_on_order_fills') === true) b.notice('calc_on_order_fills is not simulated: the script runs once per bar, after the fills of the bar.');
     if (at('use_bar_magnifier') === true) b.notice('use_bar_magnifier is not simulated: orders fill along the price path of each bar of the chart.');

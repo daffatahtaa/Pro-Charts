@@ -246,6 +246,23 @@ describe('what a strategy reports', () => {
     });
   });
 
+  describe('funds', () => {
+    const stacked = (version: number, args: string) =>
+      go(`//@version=${version}\nstrategy("t", pyramiding=2${args})\nif bar_index == 1\n    strategy.entry("A", strategy.long)\nif bar_index == 2\n    strategy.entry("B", strategy.long)\nplot(close)`).strategy!.notices.join(' ');
+    const ALL = ', default_qty_type=strategy.percent_of_equity, default_qty_value=100';
+
+    it('says when version 6 takes a position beyond the funds of its default margin', () => {
+      expect(stacked(6, '')).toMatch(/beyond the funds/);
+      expect(stacked(6, ', margin_long=0')).not.toMatch(/beyond the funds/);
+      expect(stacked(6, ', default_qty_value=40')).not.toMatch(/beyond the funds/);
+    });
+
+    it('does so before version 6 only where the script sets a margin', () => {
+      expect(stacked(5, ALL)).not.toMatch(/beyond the funds/);
+      expect(stacked(5, `${ALL}, margin_long=100`)).toMatch(/beyond the funds/);
+    });
+  });
+
   it('has no report for an indicator', () => {
     const r = run(compileScript('//@version=6\nindicator("t")\nplot(close)'), CLIMB, CTX2);
     expect(r.strategy).toBeNull();
