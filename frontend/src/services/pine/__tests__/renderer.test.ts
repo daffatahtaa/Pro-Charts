@@ -2,6 +2,8 @@ import type { IndicatorDrawParams, KLineData } from 'klinecharts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerPineDataProvider } from '../context';
 import { clearPineRuntimeDiagnostic, getPineRuntimeDiagnostic } from '../diagnostics';
+import { getScriptAlertSources } from '../scriptAlerts';
+import { getStrategyReport } from '../strategyReports';
 import {
   buildRows, indicatorTemplate, paintRun, PineInstance, PineRows, priceBounds, registerPineInstance, releasePineInstance,
 } from '../renderer';
@@ -9,8 +11,8 @@ import { sampleBars } from '../sample';
 import { runPine } from './helpers';
 
 // klinecharts is only needed for its registry here; its node build does not expose named exports
-const { registered } = vi.hoisted(() => ({ registered: [] as string[] }));
-vi.mock('klinecharts', () => ({ registerIndicator: (t: { name: string }) => registered.push(t.name) }));
+const { registered, templates } = vi.hoisted(() => ({ registered: [] as string[], templates: new Map<string, any>() }));
+vi.mock('klinecharts', () => ({ registerIndicator: (t: { name: string }) => { registered.push(t.name); templates.set(t.name, t); } }));
 
 const bars = sampleBars(120);
 const klines: KLineData[] = bars.map((b) => ({ timestamp: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }));
@@ -337,6 +339,33 @@ describe('copies of one script', () => {
     expect(await inst.run(moved, [5])).toBe(first);
     const grown = [...klines, { ...klines[klines.length - 1], timestamp: klines[klines.length - 1].timestamp + 900000 }];
     expect(await inst.run(grown, [5])).not.toBe(first);
+  });
+
+  describe('a copy that is removed while it calculates', () => {
+    const strategy = '//@version=6\nstrategy("S", overlay=true)\nif bar_index % 20 == 0\n    strategy.entry("L", strategy.long)\nif bar_index % 20 == 10\n    strategy.close("L")\nalert("go", alert.freq_once_per_bar)';
+    const strategySpec = { ...spec(strategy), defaults: [] };
+
+    it('leaves nothing behind, whether the script ran or failed', async () => {
+      for (const code of [strategy, '//@version=6\nindicator("T")\nplot(1 / 0 > 0 ? array.get(array.new_float(1), 5) : 1)']) {
+        const { name } = registerPineInstance({ ...strategySpec, code }, false);
+        const pending = templates.get(name).calc(klines, { calcParams: [] });
+        await Promise.resolve(); // the calculation has started when the copy is removed
+        releasePineInstance(name);
+        await pending;
+        expect(getStrategyReport('PINE_TEST')).toBeUndefined();
+        expect(getScriptAlertSources().some((s) => s.script === 'PINE_TEST')).toBe(false);
+        expect(getPineRuntimeDiagnostic('PINE_TEST')).toBeNull();
+      }
+    });
+
+    it('still reports once it has calculated and is on the chart', async () => {
+      const { name } = registerPineInstance(strategySpec, false);
+      await templates.get(name).calc(klines, { calcParams: [] });
+      expect(getStrategyReport('PINE_TEST')).toBeDefined();
+      expect(getScriptAlertSources().some((s) => s.script === 'PINE_TEST')).toBe(true);
+      releasePineInstance(name);
+      expect(getStrategyReport('PINE_TEST')).toBeUndefined();
+    });
   });
 
   describe('the last tick of a burst', () => {

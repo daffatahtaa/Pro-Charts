@@ -678,6 +678,8 @@ export class PineInstance {
     try {
       const ctx = execContextFor(spacing, bars[bars.length - 1].time);
       const run = await this.runWithRequests({ code: this.spec.code, bars, ctx, inputs: params as any[], session: this.session });
+      // the copy was taken off the chart while it ran: its reports were cleared and must stay cleared
+      if (this.disposed) return null;
       this.lastMs = Date.now() - started;
       this.done = { sig, shape, run, at: Date.now() };
       report(this.spec.savedName, run);
@@ -690,6 +692,7 @@ export class PineInstance {
       return run;
     } catch (err) {
       this.done = null;
+      if (this.disposed) return null;
       const e = err as { message?: string; line?: number };
       setPineRuntimeDiagnostic(this.spec.savedName, { level: 'error', message: plainMessage(String(e?.message ?? err)), line: e?.line, timestamp: Date.now() });
       return null;
