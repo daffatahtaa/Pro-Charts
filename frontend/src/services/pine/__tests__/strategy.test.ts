@@ -15,7 +15,7 @@ const CLIMB = bars([
 ]);
 
 const CTX2: ExecContext = { ...CTX, digits: 2, point: 0.01 };
-const HEAD = '//@version=6\nstrategy("t", overlay=true, initial_capital=1000';
+const HEAD = '//@version=6\nstrategy("t", overlay=true, initial_capital=1000, default_qty_type=strategy.fixed, default_qty_value=1';
 const strat = (body: string, args = '') => `${HEAD}${args})\n${body}`;
 const go = (code: string, b: Bar[] = CLIMB, ctx: ExecContext = CTX2) => run(compileScript(code), b, ctx);
 
@@ -202,6 +202,48 @@ describe('what a strategy reports', () => {
     expect(r.explain).toEqual([]);
     expect(r.orders).toHaveLength(1);
     expect(go(strat('')).explain[0]).toMatch(/placed no orders/);
+  });
+
+  describe('declared without the settings that the version of the language fills in', () => {
+    const entry = 'if bar_index == 2\n    strategy.entry("L", strategy.long)';
+    const first = (version: number, args = '') => go(`//@version=${version}\nstrategy("t"${args})\n${entry}`).strategy!;
+
+    it.each([
+      [3, 1_000_000, 1], [4, 100_000, 1], [5, 1_000_000, 1], [6, 100_000, 100_000 / 102],
+    ])('v%i starts with %i and sizes the first entry as %d', (version, capital, qty) => {
+      const r = first(version);
+      expect(r.initialCapital).toBe(capital);
+      expect(r.trades[0].qty).toBeCloseTo(qty, 4);
+    });
+
+    it('lets the script say otherwise', () => {
+      const r = first(6, ', initial_capital=5000, default_qty_type=strategy.fixed, default_qty_value=3');
+      expect([r.initialCapital, r.trades[0].qty]).toEqual([5000, 3]);
+    });
+  });
+
+  describe('close_entries_rule', () => {
+    const code = (rule: string) => `//@version=6\nstrategy("t", pyramiding=2, default_qty_type=strategy.fixed, default_qty_value=1${rule})\nif bar_index == 1\n    strategy.entry("A", strategy.long, qty=5)\nif bar_index == 2\n    strategy.entry("B", strategy.long, qty=10)\nif bar_index == 4\n    strategy.close("B")\nplot(strategy.position_size)`;
+    const sizeAfter = (rule: string) => plotsOf(code(rule))[0][5];
+    const plotsOf = (src: string) => run(compileScript(src), CLIMB, CTX2).plots.map((p) => Array.from(p.values) as number[]);
+
+    it('closes the oldest trades first by default and the ones of the entry with ANY', () => {
+      expect(sizeAfter('')).toBe(5);
+      expect(go(code('')).strategy!.trades.filter((t) => !t.open).map((t) => [t.entryId, t.qty])).toEqual([['A', 5], ['B', 5]]);
+      expect(go(code(', close_entries_rule="FIFO"')).strategy!.trades.filter((t) => !t.open).map((t) => t.entryId)).toEqual(['A', 'B']);
+      expect(go(code(', close_entries_rule="ANY"')).strategy!.trades.filter((t) => !t.open).map((t) => [t.entryId, t.qty])).toEqual([['B', 10]]);
+    });
+  });
+
+  describe('margin', () => {
+    const notices = (version: number, args: string) => go(`//@version=${version}\nstrategy("t"${args})\nplot(close)`).strategy!.notices.join(' ');
+
+    it('is only mentioned when the script asks for it', () => {
+      for (const v of [4, 5, 6]) expect(notices(v, '')).not.toMatch(/Margin/);
+      expect(notices(5, ', margin_long=0, margin_short=0')).not.toMatch(/Margin/);
+      expect(notices(5, ', margin_long=50')).toMatch(/Margin is not simulated/);
+      expect(notices(6, ', margin_short=100')).toMatch(/Margin is not simulated/);
+    });
   });
 
   it('has no report for an indicator', () => {
