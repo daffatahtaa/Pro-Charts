@@ -721,14 +721,25 @@ def('color.b', ['color'], (a) => pineColorB(a[0]));
 
 // ------------------------------------------------------------ collections
 
-function collection(ns: string, obj: Record<string, any>, create: (c: CallCtx, a: any[]) => any | undefined) {
+/** an array or a matrix holds at most this many elements, as in the reference */
+const MAX_ELEMENTS = 100000;
+const elementsOf = (x: any): number => (Array.isArray(x) ? x.length : x?.__rows ? x.__rows.length * (x.__rows[0]?.length ?? 0) : 0);
+function capElements(c: CallCtx, n: number): void {
+  if (n > MAX_ELEMENTS) throw new PineError(`A collection can have at most ${MAX_ELEMENTS} elements, and this one would have ${n}`, c.rt.line);
+}
+
+function collection(ns: string, obj: Record<string, any>, create: (c: CallCtx, a: any[], k: string) => any | undefined) {
   for (const k of Object.keys(obj)) {
     if (typeof obj[k] !== 'function') continue;
     const name = `${ns}.${k}`;
     if (fns.has(name)) continue;
     def(name, null, (a, c) => {
-      const made = create(c, a);
-      return made !== undefined ? made : obj[k](...a);
+      const made = create(c, a, k);
+      if (made !== undefined) return made;
+      const out = obj[k](...a);
+      // a call that makes a collection grow (push, insert, concat, add_row, ...) is looked at after it, the size is only known then
+      if (ns === 'array' || ns === 'matrix') capElements(c, Math.max(elementsOf(out), elementsOf(a[0])));
+      return out;
     }, { variadic: true });
   }
 }
@@ -736,10 +747,15 @@ Object.assign(PINE_ARRAY_OBJECT, ARRAY_MORE);
 Object.assign(PINE_MATRIX_OBJECT, MATRIX_MORE);
 collection('array', PINE_ARRAY_OBJECT, () => undefined);
 collection('map', PINE_MAP_OBJECT, () => undefined);
-collection('matrix', PINE_MATRIX_OBJECT, () => undefined);
+// the size of a new matrix is looked at before it is made
+collection('matrix', PINE_MATRIX_OBJECT, (c, a, k) => {
+  if (k === 'new' || k.startsWith('new_')) capElements(c, Math.max(0, Math.trunc(Number(a[0]) || 0)) * Math.max(0, Math.trunc(Number(a[1]) || 0)));
+  return undefined;
+});
 function naFill(c: CallCtx, a: any[], fill: any): any[] {
-  void c;
-  const arr = new Array(Math.max(0, Math.trunc(Number(a[0]) || 0))).fill(a[1] === undefined ? fill : a[1]);
+  const size = Math.max(0, Math.trunc(Number(a[0]) || 0));
+  capElements(c, size);
+  const arr = new Array(size).fill(a[1] === undefined ? fill : a[1]);
   (arr as any).__isPineArray = true;
   return arr;
 }

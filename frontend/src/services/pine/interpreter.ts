@@ -186,6 +186,8 @@ class Runner implements Rt {
       for (let b = from; b < to; b++) {
         this.bar = b;
         this.barStart = now();
+        // one statement can take long (a big array, a long string), so the clock is also read between bars
+        if (this.opts.deadline !== undefined && this.barStart > this.opts.deadline) throw new PineError('The script took too long to calculate and was stopped');
         this.cur = this.global;
         this.loopPath = '';
         this.flow = NONE;

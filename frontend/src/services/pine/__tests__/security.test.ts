@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { compileScript } from '../check';
-import { runPine } from './helpers';
+import { deadlineIn, run } from '../interpreter';
+import { CTX, makeBars, runPine } from './helpers';
 
 describe('no dynamic code execution', () => {
   const dir = new URL('../', import.meta.url);
@@ -71,5 +72,34 @@ describe('a running script is bounded', () => {
   it('stops an endless loop with the line of the loop', () => {
     const src = '//@version=6\nindicator("t")\nwhile true\n    x = 1\nplot(close)';
     expect(() => runPine(src)).toThrow(/Line \d.*(too long|stopped)/);
+  });
+
+  it('stops a script whose every bar does one heavy thing within a bar or two of the deadline', () => {
+    const script = compileScript('//@version=6\nindicator("t")\na = array.new_float(100000, 0.0)\nplot(array.size(a))');
+    const started = Date.now();
+    expect(() => run(script, makeBars(20000), CTX, { deadline: deadlineIn(30) })).toThrow(/took too long/);
+    expect(Date.now() - started).toBeLessThan(250);
+  });
+
+  describe('a collection', () => {
+    const body = (code: string) => () => runPine(`//@version=6\nindicator("t")\n${code}\nplot(close)`);
+
+    it('can have 100000 elements and not one more, as in the reference', () => {
+      expect(body('a = array.new_float(100000, 0.0)')).not.toThrow();
+      expect(body('a = array.new_float(100001, 0.0)')).toThrow(/100000/);
+      expect(body('a = array.new<int>(1000000)')).toThrow(/100000/);
+      expect(body('a = array.new_string(5000000, "x")')).toThrow(/100000/);
+    });
+
+    it('applies the same limit to the elements of a matrix', () => {
+      expect(body('m = matrix.new<float>(250, 400, 0.0)')).not.toThrow();
+      expect(body('m = matrix.new<float>(250, 401, 0.0)')).toThrow(/100000/);
+    });
+
+    it('stops an array that grows past it', () => {
+      expect(body('a = array.new_float(99999, 0.0)\narray.push(a, 1.0)')).not.toThrow();
+      expect(body('a = array.new_float(100000, 0.0)\narray.push(a, 1.0)')).toThrow(/100000/);
+      expect(body('a = array.new_float(60000, 0.0)\nb = array.copy(a)\narray.concat(a, b)')).toThrow(/100000/);
+    });
   });
 });
