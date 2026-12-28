@@ -25,6 +25,27 @@ describe('version detection', () => {
   });
 });
 
+describe('the variables that moved into ta in v5', () => {
+  const v5 = (expr: string) => plotValues(runPine(`//@version=5\nindicator("t")\nplot(${expr})`, bars).result);
+  const old = (version: number, expr: string) => plotValues(runPine(`//@version=${version}\nstudy("t")\nplot(${expr})`, bars).result);
+
+  it.each([3, 4])('v%i reads tr and vwap as variables, and tr(true) and vwap(src) as functions', (version) => {
+    expect(old(version, 'rma(tr, 14)')).toEqual(v5('ta.rma(ta.tr, 14)'));
+    expect(old(version, 'sma(tr, 5)')).toEqual(v5('ta.sma(ta.tr, 5)'));
+    expect(old(version, 'vwap')).toEqual(v5('ta.vwap'));
+    expect(old(version, 'tr(true)')).toEqual(v5('ta.tr(true)'));
+    expect(old(version, 'vwap(close)')).toEqual(v5('ta.vwap(close)'));
+  });
+
+  it('leaves a variable of the script that has the same name alone', () => {
+    expect(lastOf('//@version=4\nstudy("t")\ntr = high - low\nplot(tr)')).toBeCloseTo(bars[299].high - bars[299].low, 10);
+  });
+
+  it('still refuses the bare names in v5', () => {
+    expect(() => compileScript('//@version=5\nindicator("t")\nplot(tr)')).toThrow(/Undeclared identifier 'tr'/);
+  });
+});
+
 describe('differences between versions', () => {
   it('lets v1 and v2 refer to the variable being declared, and rejects it from v3', () => {
     const body = 'plot(c)';

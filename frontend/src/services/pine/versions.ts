@@ -104,7 +104,7 @@ for (const d of DAYS) RENAME_V3[d] = `dayofweek.${d}`;
 for (const t of INPUT_TYPES) RENAME_V3[`${t}`] = `input.${t}`;
 
 const TA_FUNCS = 'alma atr barssince bb bbw cci change cmo cog correlation cross crossover crossunder cum dev dmi ema falling highest highestbars hma kc kcw linreg lowest lowestbars macd median mfi mode mom percentile_linear_interpolation percentile_nearest_rank percentrank pivothigh pivotlow range rising rma roc rsi sar sma stdev stoch supertrend swma tr tsi valuewhen variance vwap vwma wma wpr'.split(' ');
-const TA_VARS = 'accdist iii nvi obv pvi pvt wad wvad'.split(' ');
+const TA_VARS = 'accdist iii nvi obv pvi pvt tr vwap wad wvad'.split(' ');
 const MATH_FUNCS = 'abs acos asin atan avg ceil cos exp floor log log10 max min pow random round round_to_mintick sign sin sqrt sum tan todegrees toradians'.split(' ');
 const REQUEST_FUNCS = 'security financial quandl dividends earnings splits'.split(' ');
 const TICKER_FUNCS = 'heikinashi kagi linebreak pointfigure renko'.split(' ');
