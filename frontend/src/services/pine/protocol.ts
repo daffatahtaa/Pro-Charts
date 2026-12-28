@@ -28,6 +28,8 @@ export interface RunRequest {
   inputs?: any[];
   /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
   requestData?: Record<string, BarColumns>;
+  /** the bars still missing will not come: a failure of the script is reported, not held back */
+  giveUp?: boolean;
   /** the script is stopped when it runs longer than this */
   timeoutMs: number;
   /**
@@ -112,7 +114,7 @@ export function serve(req: RunRequest): RunReply {
     const requestData: Record<string, Bar[]> = {};
     for (const [key, columns] of Object.entries(req.requestData ?? {})) requestData[key] = fromColumns(columns);
     const bars = fromColumns(req.bars);
-    const opts = { inputs: req.inputs, requestData, deadline: deadlineIn(req.timeoutMs) };
+    const opts = { inputs: req.inputs, requestData, giveUp: req.giveUp, deadline: deadlineIn(req.timeoutMs) };
     if (req.session === undefined) return { id: req.id, ok: true, result: run(script, bars, req.ctx, opts) };
     const { result, live } = runLive(sessions.get(req.session) ?? null, script, bars, req.ctx, opts);
     sessions.delete(req.session);

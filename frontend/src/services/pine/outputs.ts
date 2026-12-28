@@ -112,6 +112,8 @@ export interface RunResult {
   alerts: AlertsOut;
   /** series of other symbols or timeframes the script asked for and the run did not have */
   requests: RequestNeed[];
+  /** the run stopped before its last bar for want of those series, to be run again once it has them (what it drew is only the start) */
+  partial?: boolean;
   /** what the Strategy Tester shows, for a script declared with strategy() */
   strategy: StrategyReport | null;
   /** where the strategy's orders were filled, for the chart */

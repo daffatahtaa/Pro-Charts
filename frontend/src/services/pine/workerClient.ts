@@ -18,6 +18,8 @@ export interface RunInput {
   inputs?: any[];
   /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
   requestData?: Record<string, ReadonlyArray<Bar>>;
+  /** the bars of other symbols still missing will not come: a failure of the script is reported, not held back to run again with them */
+  giveUp?: boolean;
   /** name of the copy of a script on a chart: while only the forming bar moves, a run under the same name calculates that bar alone */
   session?: string;
 }
@@ -129,6 +131,7 @@ export function runScript(input: RunInput, timeoutMs = SCRIPT_TIME_LIMIT_MS): Pr
     ctx: input.ctx,
     inputs: input.inputs,
     requestData: input.requestData && Object.fromEntries(Object.entries(input.requestData).map(([k, v]) => [k, toColumns(v)])),
+    giveUp: input.giveUp,
     timeoutMs,
     session: input.session,
   };

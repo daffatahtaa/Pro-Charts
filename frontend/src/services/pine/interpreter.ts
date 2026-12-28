@@ -27,6 +27,8 @@ export interface RunOptions {
   ratioSites?: Set<string>;
   /** the editor is checking the script on sample bars, on the page: a regular expression is read but not run, as nothing could stop it */
   checking?: boolean;
+  /** the bars of other symbols or timeframes that are still missing will not come: a failure of the script is its own, not held back to run again with them */
+  giveUp?: boolean;
 }
 
 /** a version 4 `rsi(a, b)` took `b` for a length and met a `b` that changes: the run starts again with that call as a ratio */
@@ -237,7 +239,7 @@ class Runner implements Rt {
       if (err instanceof RsiRestart) throw err;
       // a run that lacks the bars of another symbol or timeframe may fail only for want of them: hand back what
       // it has, with the list of what to fetch, and let the caller run it again
-      if (this.out.requests.length > 0 && !this.collecting) return false;
+      if (this.out.requests.length > 0 && !this.collecting && !this.opts.giveUp) return false;
       if (err instanceof PineError) throw err;
       const msg = err instanceof RangeError ? 'Call stack too deep' : err instanceof Error ? err.message : String(err);
       throw new PineError(msg, this.line || undefined);
@@ -251,7 +253,9 @@ class Runner implements Rt {
 
   /** what the run has drawn so far; `whole` is false for a run that stopped early */
   result(whole = true): RunResult {
-    return this.out.finish(this.script.warnings, (i) => this.bars[i]?.time ?? NaN, whole ? this.strategyResult() : null);
+    const r = this.out.finish(this.script.warnings, (i) => this.bars[i]?.time ?? NaN, whole ? this.strategyResult() : null);
+    if (!whole) r.partial = true;
+    return r;
   }
 
   // ----------------------------------------------------------- realtime

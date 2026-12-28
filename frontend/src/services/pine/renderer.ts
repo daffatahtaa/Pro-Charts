@@ -589,6 +589,15 @@ const TICK_MIN_MS = 250;
 /** how long fetched bars of another symbol are used before they are fetched again, and how many rounds of fetching a run may take */
 const REQUEST_TTL_MS = 60000;
 const REQUEST_ROUNDS = 3;
+/** how long the bars of another symbol are waited for; without them the script runs with na where it needed them */
+const REQUEST_FETCH_MS = 15000;
+
+/** what `p` gives, or null when it fails or `ms` pass without an answer */
+const orNull = <T,>(p: Promise<T | null>, ms: number): Promise<T | null> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    p.then((v) => { clearTimeout(timer); resolve(v); }, () => { clearTimeout(timer); resolve(null); });
+  });
 let liveSeq = 0;
 
 const spacingSeconds = (data: KLineData[]): number => {
@@ -722,7 +731,7 @@ export class PineInstance {
     let run = await runScript({ ...input, requestData });
     for (let round = 0; round < REQUEST_ROUNDS && run.requests.length > 0; round++) {
       const missing = run.requests.filter((r) => !(r.key in requestData));
-      const got = await Promise.all(missing.map(async (r) => [r.key, await fetchRequestedBars(r, span)] as const));
+      const got = await Promise.all(missing.map(async (r) => [r.key, await orNull(fetchRequestedBars(r, span), REQUEST_FETCH_MS)] as const));
       let any = false;
       for (const [key, bars] of got) {
         if (!bars) continue;
@@ -733,6 +742,9 @@ export class PineInstance {
       if (!any) break;
       run = await runScript({ ...input, requestData });
     }
+    // a run that stopped for want of bars that did not come is made once more without them: it gives na where it
+    // needed them, and when it fails, the failure is shown, not held back to wait for bars that are not coming
+    if (run.partial) run = await runScript({ ...input, requestData, giveUp: true });
     return run;
   }
 

@@ -489,6 +489,36 @@ describe('copies of one script', () => {
       expect(run!.warnings.join(' ')).toMatch(/GBPUSD/);
     });
 
+    it('shows the error of the script when the bars it was waiting for cannot be had', async () => {
+      // with the bars of GBPUSD the index is 0 and the script draws; without them x is na and the index is out of bounds
+      const code = 'x = request.security("GBPUSD", "15", close)\na = array.new_float(1, 3.0)\nplot(array.get(a, na(x) ? 5 : 0))';
+      registerPineDataProvider(async () => { throw new Error('offline'); });
+      expect(await new PineInstance(other(code)).run(klines, [])).toBeNull();
+      const d = getPineRuntimeDiagnostic('PINE_TEST')!;
+      expect(d).toMatchObject({ level: 'error', line: 5 });
+      expect(d.message).toMatch(/out of bounds/);
+      // the same script with the bars at hand draws and has no error
+      registerPineDataProvider(async (symbol) => answer(symbol));
+      const run = await new PineInstance(other(code)).run(klines, []);
+      expect(run!.plots[0].values[60]).toBe(3);
+      expect(getPineRuntimeDiagnostic('PINE_TEST')).toBeNull();
+    });
+
+    it('stops waiting for bars that do not arrive and runs the script without them', async () => {
+      vi.useFakeTimers();
+      try {
+        registerPineDataProvider(() => new Promise<never>(() => undefined));
+        const pending = new PineInstance(other('plot(request.security("GBPUSD", "15", close))\nplot(close)')).run(klines, []);
+        await vi.advanceTimersByTimeAsync(60000);
+        const run = await pending;
+        expect(run).not.toBeNull();
+        expect(run!.plots[1].values[60]).toBeCloseTo(bars[60].close, 9);
+        expect(run!.warnings.join(' ')).toMatch(/GBPUSD/);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('stops asking after three rounds', async () => {
       let calls = 0;
       registerPineDataProvider(async (symbol) => { calls++; return answer(symbol); });
