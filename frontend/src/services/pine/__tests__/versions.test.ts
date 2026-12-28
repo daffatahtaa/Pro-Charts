@@ -152,6 +152,18 @@ plot(array.size(log))`;
     expect(normal).toBeCloseTo(lastOf('//@version=5\nindicator("t")\nplot(ta.rsi(close, 14))'));
   });
 
+  it('reads rsi(a, b) with a length that is a parameter, a calculation or a choice of integers as the length form', () => {
+    const length = lastOf('//@version=5\nindicator("t")\nplot(ta.rsi(close, 14))');
+    const v4 = (setup: string, call: string) => lastOf(`//@version=4\nstudy("t")\n${setup}\nplot(${call})`);
+    expect(v4('f(len) => rsi(close, len)', 'f(14)')).toBeCloseTo(length);
+    expect(v4('', 'rsi(close, 7 * 2)')).toBeCloseTo(length);
+    expect(v4('len = input(7, "Length")', 'rsi(close, len * 2)')).toBeCloseTo(length);
+    expect(v4('', 'rsi(close, 3 > 2 ? 14 : 21)')).toBeCloseTo(length);
+    expect(v4('', 'rsi(close, -(-14))')).toBeCloseTo(length);
+    // a series on the right side is still a ratio
+    expect(v4('', 'rsi(close, open * 2)')).toBeCloseTo(100 - 100 / (1 + bars[299].close / (bars[299].open * 2)));
+  });
+
   it('wraps a negative array index in v6 and raises an error before', () => {
     const body = 'arr = array.from(1.0, 2.0, 3.0)\nplot(array.get(arr, -1))';
     expect(lastOf(`//@version=6\nindicator("t")\n${body}`)).toBe(3);

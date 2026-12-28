@@ -219,7 +219,8 @@ class Checker {
     const saveScope = this.scope;
     this.frame = { nslots: 0, isGlobal: false };
     this.scope = new Scope(saveScope, this.frame);
-    const paramSlots = s.params.map((p) => this.declare(p.name).slot);
+    // a parameter is taken for an integer where rsi(a, b) has to tell a length from a series
+    const paramSlots = s.params.map((p) => this.declare(p.name, true).slot);
     for (const p of s.params) if (p.default) this.expr(p.default);
     for (const b of s.body) this.stmt(b);
     s.res = { nslots: this.frame.nslots, paramSlots };
@@ -538,11 +539,21 @@ class Checker {
       this.inputCall(e, spec, map);
     }
     if (name === 'ta.rsi' && this.rules.rsiRatioForm && e.args.length === 2 && !e.args[1].name) {
-      const second = e.args[1].value;
-      const lengthLike = second.type === 'Num' || (second.type === 'Ident' && Boolean(this.scope.lookup(second.name)?.intLike));
-      if (!lengthLike) res.rsiRatio = true;
+      if (!this.lengthLike(e.args[1].value)) res.rsiRatio = true;
     }
     if (!isInput) for (const a of e.args) this.expr(a.value);
+  }
+
+  /** whether an argument of rsi(a, b) is a length (a number the script fixes) and not a series: a literal, an integer variable or a calculation with them */
+  private lengthLike(e: A.Expr): boolean {
+    switch (e.type) {
+      case 'Num': return true;
+      case 'Ident': return Boolean(this.scope.lookup(e.name)?.intLike);
+      case 'Unary': return this.lengthLike(e.arg);
+      case 'Binary': return this.lengthLike(e.left) && this.lengthLike(e.right);
+      case 'Ternary': return this.lengthLike(e.then) && this.lengthLike(e.else);
+      default: return false;
+    }
   }
 
   private userCall(e: A.Call, def: A.FuncDef): void {
