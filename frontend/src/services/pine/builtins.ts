@@ -699,12 +699,23 @@ def('str.format', ['formatString'], (a, c) => pineFormat(a[0], a.slice(1), minti
 def('str.format_time', ['time', 'format', 'timezone'], (a, c) => formatTime(a[0], typeof a[1] === 'string' ? a[1] : undefined, typeof a[2] === 'string' ? a[2] : zoneOf(c.rt)));
 def('str.tonumber', ['string'], (a) => PINE_STR_OBJECT.tonumber(a[0]));
 def('str.length', ['string'], (a) => String(a[0] ?? '').length);
-def('str.repeat', ['source', 'repeat', 'separator'], (a) => Array(Math.max(0, Math.trunc(a[1]))).fill(String(a[0])).join(a[2] ?? ''));
+const MAX_STRING = 40960; // characters, as in the reference
+def('str.repeat', ['source', 'repeat', 'separator'], (a, c) => {
+  const unit = String(a[0]);
+  const separator = a[2] === undefined ? '' : String(a[2]);
+  const times = Math.max(0, Math.trunc(Number(a[1])) || 0);
+  const length = times * unit.length + Math.max(0, times - 1) * separator.length;
+  if (length > MAX_STRING) throw new PineError(`A string can have at most ${MAX_STRING} characters, and this one would have ${length}`, c.rt.line);
+  return length === 0 ? '' : Array(times).fill(unit).join(separator);
+});
 def('str.trim', ['source'], (a) => String(a[0] ?? '').trim());
 def('str.pos', ['source', 'str'], (a) => String(a[0] ?? '').indexOf(String(a[1])));
-def('str.match', ['source', 'regex'], (a) => {
+def('str.match', ['source', 'regex'], (a, c) => {
   try {
-    const m = new RegExp(String(a[1])).exec(String(a[0]));
+    const pattern = new RegExp(String(a[1]));
+    // a pattern can take longer than any deadline to give up (nested repeats), and nothing interrupts it: the editor only reads it
+    if (c.rt.checking) return '';
+    const m = pattern.exec(String(a[0]));
     return m ? m[0] : '';
   } catch {
     return '';

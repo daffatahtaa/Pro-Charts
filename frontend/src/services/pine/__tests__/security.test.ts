@@ -102,4 +102,35 @@ describe('a running script is bounded', () => {
       expect(body('a = array.new_float(60000, 0.0)\nb = array.copy(a)\narray.concat(a, b)')).toThrow(/100000/);
     });
   });
+
+  describe('a string', () => {
+    const length = (code: string): number => {
+      const plot = runPine(`//@version=6\nindicator("t")\nplot(str.length(${code}))`).result.plots[0].values;
+      return plot[plot.length - 1];
+    };
+    const body = (code: string) => () => runPine(`//@version=6\nindicator("t")\n${code}\nplot(close)`);
+
+    it('is built by str.repeat up to the 40960 characters of the reference, and not past it', () => {
+      expect(length('str.repeat("a", 40960)')).toBe(40960);
+      expect(length('str.repeat("ab", 3, "-")')).toBe(8);
+      expect(length('str.repeat("a", 0)')).toBe(0);
+      expect(body('s = str.repeat("a", 40961)')).toThrow(/at most 40960 characters/);
+      expect(body('s = str.repeat("abc", 5000000)')).toThrow(/at most 40960 characters/);
+      expect(body('s = str.repeat("a", 3000, "xxxxxxxxxxxxxx")')).toThrow(/at most 40960 characters/);
+    });
+
+    it('is not built by a repeat that adds nothing to it, however many times it repeats', () => {
+      expect(length('str.repeat("", 5000000)')).toBe(0);
+    });
+  });
+
+  it('does not run a regular expression while a script is only being checked', () => {
+    const src = '//@version=6\nindicator("t")\nplot(str.length(str.match("abc", "b")))';
+    const lengthOf = (checking?: boolean) => {
+      const values = run(compileScript(src), makeBars(5), CTX, checking ? { checking } : {}).plots[0].values;
+      return values[values.length - 1];
+    };
+    expect(lengthOf()).toBe(1);
+    expect(lengthOf(true)).toBe(0);
+  });
 });

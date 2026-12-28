@@ -25,6 +25,8 @@ export interface RunOptions {
   requestData?: Record<string, Bar[]>;
   /** the version 4 `rsi(a, b)` calls an earlier attempt of this run found to be ratios, by where they are (set by `run` and `runLive`) */
   ratioSites?: Set<string>;
+  /** the editor is checking the script on sample bars, on the page: a regular expression is read but not run, as nothing could stop it */
+  checking?: boolean;
 }
 
 /** a version 4 `rsi(a, b)` took `b` for a length and met a `b` that changes: the run starts again with that call as a ratio */
@@ -119,6 +121,9 @@ class Runner implements Rt {
       this.cur.states.set(key, st);
     }
     return st;
+  }
+  get checking(): boolean {
+    return this.opts.checking === true;
   }
   inputOverride(i: number): any {
     const v = this.opts.inputs?.[i];

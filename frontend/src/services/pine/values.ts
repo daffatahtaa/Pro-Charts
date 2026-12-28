@@ -79,6 +79,8 @@ export interface Rt {
   readonly broker: import('./strategyBroker').Broker | null;
   /** this run only collects the values request.* asked for, on the bars of another symbol or timeframe */
   readonly collecting: boolean;
+  /** the editor is only checking the script on sample bars, on a thread nothing can stop: nothing that cannot be interrupted may run */
+  readonly checking: boolean;
   collect(site: number, value: any): void;
   /** the value of request.security / request.security_lower_tf on the bar being calculated */
   request(q: RequestQuery): any;

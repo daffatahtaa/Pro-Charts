@@ -60,6 +60,21 @@ describe('checking a script in the editor', () => {
     expect(r.error).toMatch(/^Line 4:.*out of bounds/);
   });
 
+  it('does not run the regular expressions of a script, which nothing could interrupt', () => {
+    // (a+)+$ takes time that doubles with every `a` when the text ends in something else
+    const exec = vi.spyOn(RegExp.prototype, 'exec');
+    try {
+      expect(validatePineScript(v6('plot(str.length(str.match("aaaaaa!", "(a+)+$")))')).ok).toBe(true);
+      expect(exec.mock.contexts.some((re) => (re as RegExp).source === '(a+)+$')).toBe(false);
+    } finally {
+      exec.mockRestore();
+    }
+  });
+
+  it('still takes a pattern that is not a regular expression for no match', () => {
+    expect(validatePineScript(v6('plot(str.length(str.match("abc", "(")))')).ok).toBe(true);
+  });
+
   it('does not call a slow script broken', () => {
     expect(validatePineScript(v6('s = 0.0\nfor i = 0 to 200000\n    s += math.sqrt(i)\nplot(s)')).ok).toBe(true);
   });

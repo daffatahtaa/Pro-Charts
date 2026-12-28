@@ -221,7 +221,7 @@ function infoOf(script: CompiledScript): PineScriptInfo {
 /** run the script over generated bars so mistakes that only show at run time surface in the editor */
 function dryRun(script: CompiledScript): string | null {
   try {
-    run(script, sampleBars(300), { symbol: 'SAMPLE', description: 'Sample', digits: 2, point: 0.01, timeframe: '15', timezone: 'UTC' }, { deadline: deadlineIn(150) });
+    run(script, sampleBars(300), { symbol: 'SAMPLE', description: 'Sample', digits: 2, point: 0.01, timeframe: '15', timezone: 'UTC' }, { deadline: deadlineIn(150), checking: true });
     return null;
   } catch (err) {
     const message = String((err as Error)?.message ?? err);
