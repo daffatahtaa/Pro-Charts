@@ -1,0 +1,6 @@
+// @expect error=Line\s5
+//@version=6
+indicator("Runtime error")
+arr = array.new_float(2)
+x = array.get(arr, 5)
+plot(x)

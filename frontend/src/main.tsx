@@ -23,7 +23,6 @@ async function start() {
     return { symbolInfo: st.symbolInfo, timezone: st.timezone };
   });
   registerCustomOverlays();
-  pine.initSavedPineIndicators();
 
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>

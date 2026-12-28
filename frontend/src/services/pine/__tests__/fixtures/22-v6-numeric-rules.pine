@@ -1,0 +1,9 @@
+// @expect version=6 plots=3 last0=2.5 last1=99 last2=1
+//@version=6
+indicator("Version six rules")
+half = 5 / 2
+wrap = -1 % 100
+tf = timeframe.period == "60" ? 1 : 0
+plot(half, "Half", color.blue)
+plot(wrap, "Wrap", color.red)
+plot(tf, "Hourly", color.gray)

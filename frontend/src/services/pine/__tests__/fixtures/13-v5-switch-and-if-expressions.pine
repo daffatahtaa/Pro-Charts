@@ -1,0 +1,13 @@
+// @expect version=5 plots=1 inputs=1
+//@version=5
+indicator("Expression forms", overlay=true)
+mode = input.string("fast", "Mode", options=["fast", "slow"])
+length = switch mode
+    "fast" => 8
+    "slow" => 34
+    => 20
+base = if length > 20
+    ta.sma(close, length)
+else
+    ta.ema(close, length)
+plot(base, "Base", color.fuchsia)

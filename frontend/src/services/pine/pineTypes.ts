@@ -1,4 +1,4 @@
-export type PineVersion = 4 | 5 | 6;
+export type PineVersion = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type PineInputKind = 'int' | 'float' | 'bool' | 'string' | 'source' | 'color';
 
@@ -258,6 +258,27 @@ export interface PineRuntimeDiagnostic {
   message: string;
   line?: number;
   timestamp: number;
+  /** notes that do not stop the script: unsupported calls, data it cannot get */
+  warnings?: string[];
+  /** why nothing is drawn, when the script ran fine but its chart is empty */
+  explain?: string[];
+}
+
+/** what the editor and the indicator list show about a compiled script */
+export interface PineScriptInfo {
+  version: PineVersion;
+  title: string;
+  shortTitle: string;
+  isMain: boolean;
+  inputs: PineInputDef[];
+  plots: Array<{ title: string }>;
+  fills: unknown[];
+  shapes: unknown[];
+  plotCandles: unknown[];
+  hlines: unknown[];
+  warnings: string[];
+  /** some output belongs on the main chart although the script has its own pane */
+  needsMainPane: boolean;
 }
 
 export interface ParsedPineScript {
@@ -287,9 +308,11 @@ export interface SavedPineIndicator {
   isMain: boolean;
   code: string;
   inputs: PineInputDef[];
-  plots: PinePlotDef[];
-  hlines: PineHlineDef[];
+  plots: Array<{ title: string }>;
+  hlines: Array<{ title: string }>;
   warnings?: string[];
+  /** a script with its own pane that also draws on the main chart (force_overlay, barcolor) */
+  needsMainPane?: boolean;
   updatedAt: number;
 }
 

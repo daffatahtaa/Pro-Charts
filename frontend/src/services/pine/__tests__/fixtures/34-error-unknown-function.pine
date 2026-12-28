@@ -1,0 +1,5 @@
+// @expect error=Line\s4.*eval
+//@version=6
+indicator("Blocked call")
+x = eval("1 + 1")
+plot(close)

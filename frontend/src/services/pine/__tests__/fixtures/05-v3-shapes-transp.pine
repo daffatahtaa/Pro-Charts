@@ -1,0 +1,10 @@
+// @expect version=3 plots=1 shapes=2 bgcolors=1
+//@version=3
+study("Cross markers", overlay=true)
+ma = sma(close, 10)
+plot(ma, color=gray)
+up = crossover(close, ma)
+down = crossunder(close, ma)
+plotshape(up, title="Up", style=shape.triangleup, location=location.belowbar, color=green, transp=0, text="buy")
+plotshape(down, title="Down", style=shape.triangledown, location=location.abovebar, color=red, transp=20, text="sell")
+bgcolor(up ? green : down ? red : na, transp=85)

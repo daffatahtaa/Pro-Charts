@@ -1,0 +1,149 @@
+// One test for each difference between language versions that the engine implements.
+
+import { describe, expect, it } from 'vitest';
+import { compileScript } from '../check';
+import { detectVersion } from '../versions';
+import { CTX, makeBars, plotValues, runPine } from './helpers';
+
+const bars = makeBars(300);
+const lastOf = (src: string, ctx = CTX, i = 0): number => {
+  const { result } = runPine(src, bars, {}, ctx);
+  const v = plotValues(result, i);
+  return v[v.length - 1];
+};
+
+describe('version detection', () => {
+  it('treats a script without the directive as version 1', () => {
+    expect(detectVersion('study("x")\nplot(close)')).toBe(1);
+  });
+  it('accepts the directive on any line, with spaces, and uses the first one', () => {
+    expect(detectVersion('// note\n\n//  @version = 4\n//@version=5\nplot(close)')).toBe(4);
+  });
+  it('rejects a version outside 1 to 6 and names the line', () => {
+    expect(() => detectVersion('plot(close)\n//@version=7')).toThrow(/Line 2/);
+    expect(() => detectVersion('//@version=abc')).toThrow(/Line 1/);
+  });
+});
+
+describe('differences between versions', () => {
+  it('lets v1 and v2 refer to the variable being declared, and rejects it from v3', () => {
+    const body = 'plot(c)';
+    expect(lastOf(`//@version=2\nstudy("t")\nc = nz(c[1]) + 1\n${body}`)).toBe(300);
+    expect(() => compileScript(`//@version=3\nstudy("t")\nc = nz(c[1]) + 1\n${body}`)).toThrow(/Line 3.*c/);
+    expect(() => compileScript(`//@version=5\nindicator("t")\nc = nz(c[1]) + 1\n${body}`)).toThrow(/Line 3/);
+  });
+
+  it('truncates int constant division up to v5 and keeps the fraction in v6', () => {
+    expect(lastOf('//@version=4\nstudy("t")\nplot(5 / 2)')).toBe(2);
+    expect(lastOf('//@version=5\nindicator("t")\nplot(5 / 2)')).toBe(2);
+    expect(lastOf('//@version=6\nindicator("t")\nplot(5 / 2)')).toBe(2.5);
+    expect(lastOf('//@version=5\nindicator("t")\nplot(close / 2)')).toBeCloseTo(bars[299].close / 2);
+  });
+
+  it('allows na in a bool until v5 and never in v6', () => {
+    const body = 'plot(na(b) ? 1 : 0)';
+    expect(lastOf(`//@version=5\nindicator("t")\nbool b = na\n${body}`)).toBe(1);
+    expect(lastOf(`//@version=6\nindicator("t")\nbool b = na\n${body}`)).toBe(0);
+  });
+
+  it('evaluates both sides of and/or until v5, and stops early in v6', () => {
+    const body = `var log = array.new_float(0)
+mark() =>
+    array.push(log, 1.0)
+    true
+r = false and mark()
+s = true or mark()
+plot(array.size(log))`;
+    expect(lastOf(`//@version=5\nindicator("t")\n${body}`)).toBe(600);
+    expect(lastOf(`//@version=6\nindicator("t")\n${body}`)).toBe(0);
+  });
+
+  it('reads the end of a for loop once up to v5 and every iteration in v6', () => {
+    const body = 'n = 3\ns = 0\nfor i = 0 to n\n    n := 5\n    s += 1\nplot(s)';
+    expect(lastOf(`//@version=5\nindicator("t")\n${body}`)).toBe(4);
+    expect(lastOf(`//@version=6\nindicator("t")\n${body}`)).toBe(6);
+  });
+
+  it('counts down automatically when a for loop starts above its end', () => {
+    expect(lastOf('//@version=5\nindicator("t")\ns = 0\nfor i = 3 to 1\n    s += i\nplot(s)')).toBe(6);
+  });
+
+  it('floors the remainder in v6 and truncates it before', () => {
+    expect(lastOf('//@version=6\nindicator("t")\nplot(-1 % 100)')).toBe(99);
+    expect(lastOf('//@version=5\nindicator("t")\nplot(-1 % 100)')).toBe(-1);
+  });
+
+  it('spells the daily timeframe D up to v5 and 1D in v6', () => {
+    const daily = { ...CTX, timeframe: 'D' };
+    expect(lastOf('//@version=5\nindicator("t")\nplot(timeframe.period == "D" ? 1 : 0)', daily)).toBe(1);
+    expect(lastOf('//@version=6\nindicator("t")\nplot(timeframe.period == "1D" ? 1 : 0)', daily)).toBe(1);
+    expect(lastOf('//@version=6\nindicator("t")\nplot(timeframe.period == "D" ? 1 : 0)', daily)).toBe(0);
+  });
+
+  it('uses 90 transparency for bgcolor in v4 and none from v5', () => {
+    const v4 = runPine('//@version=4\nstudy("t")\nbgcolor(color.red)', bars).result.bgcolors[0].colors[0];
+    const v5 = runPine('//@version=5\nindicator("t")\nbgcolor(color.red)', bars).result.bgcolors[0].colors[0];
+    expect(v4).toMatch(/^rgba\(.*0\.1\)$/);
+    expect(v5).toBe('#FF5252');
+  });
+
+  it('skips Saturday and Sunday in a session without days in v4, not from v5', () => {
+    const session = 'plot(na(time(timeframe.period, "0000-2359")) ? 0 : 1)';
+    const days = (src: string) => plotValues(runPine(src, bars).result).reduce((a, b) => a + b, 0);
+    expect(days(`//@version=4\nstudy("t")\n${session}`)).toBe(240);
+    expect(days(`//@version=5\nindicator("t")\n${session}`)).toBe(300);
+  });
+
+  it('reads rsi(a, b) as a ratio in v4 only', () => {
+    expect(lastOf('//@version=4\nstudy("t")\nplot(rsi(close, open))')).toBeCloseTo(100 - 100 / (1 + bars[299].close / bars[299].open));
+    const normal = lastOf('//@version=4\nstudy("t")\nplot(rsi(close, 14))');
+    expect(normal).toBeCloseTo(lastOf('//@version=5\nindicator("t")\nplot(ta.rsi(close, 14))'));
+  });
+
+  it('wraps a negative array index in v6 and raises an error before', () => {
+    const body = 'arr = array.from(1.0, 2.0, 3.0)\nplot(array.get(arr, -1))';
+    expect(lastOf(`//@version=6\nindicator("t")\n${body}`)).toBe(3);
+    expect(() => runPine(`//@version=5\nindicator("t")\n${body}`)).toThrow(/Line 4.*-1.*out of bounds/);
+  });
+
+  it('uses the new red, teal and yellow only in v6', () => {
+    const colorOf = (v: number, name: string) => runPine(`//@version=${v}\nindicator("t")\nplot(close, color=color.${name})`, bars).result.plots[0].color;
+    expect(colorOf(5, 'red')).toBe('#FF5252');
+    expect(colorOf(6, 'red')).toBe('#F23645');
+    expect(colorOf(5, 'teal')).toBe('#00897B');
+    expect(colorOf(6, 'teal')).toBe('#089981');
+    expect(colorOf(5, 'yellow')).toBe('#FFEB3B');
+    expect(colorOf(6, 'yellow')).toBe('#FDD835');
+  });
+});
+
+describe('names and arguments of older versions', () => {
+  it('maps the bare names of v3 to their namespaces', () => {
+    expect(lastOf('//@version=3\nstudy("t")\nplot(n)')).toBe(299);
+    expect(lastOf('//@version=3\nstudy("t")\nplot(interval)')).toBe(60);
+    expect(runPine('//@version=3\nstudy("t")\nplot(close, color=red, style=histogram)', bars).result.plots[0].style).toBe('histogram');
+  });
+
+  it('turns color(c, t) of v3 into color.new', () => {
+    const col = runPine('//@version=3\nstudy("t")\nplot(close, color=color(red, 50))', bars).result.plots[0].color;
+    expect(col).toMatch(/^rgba\(.*0\.5\)$/);
+  });
+
+  it('reads the transp argument of v3 and v4 in its positional place', () => {
+    const src = '//@version=3\nstudy("t")\nplotshape(close > open, "t", shape.xcross, location.abovebar, red, 30, 0, "txt")';
+    const s = runPine(src, bars).result.shapes[0];
+    const i = Array.from(s.flags).findIndex((f) => f === 1);
+    expect(s.colors[i]).toMatch(/^rgba\(.*0\.7\)$/);
+    expect(s.texts[i]).toBe('txt');
+  });
+
+  it('keeps iff and offset working in v4', () => {
+    expect(lastOf('//@version=4\nstudy("t")\nplot(iff(close > open, 1, -1))')).toBe(bars[299].close > bars[299].open ? 1 : -1);
+    expect(lastOf('//@version=4\nstudy("t")\nplot(offset(close, 2))')).toBe(bars[297].close);
+  });
+
+  it('resolves the v4 spelling of math and ta functions', () => {
+    expect(lastOf('//@version=4\nstudy("t")\nplot(max(abs(-3), sqrt(16)))')).toBe(4);
+    expect(lastOf('//@version=4\nstudy("t")\nplot(sma(close, 3))')).toBeCloseTo((bars[299].close + bars[298].close + bars[297].close) / 3);
+  });
+});

@@ -1,0 +1,7 @@
+// @expect version=6 plots=2 warning=request.security
+//@version=6
+indicator("Security calls", overlay=true)
+same = request.security(syminfo.tickerid, timeframe.period, close)
+other = request.security("OTHERSYMBOL", "D", close)
+plot(same, "Same", color.blue)
+plot(other, "Other", color.red)

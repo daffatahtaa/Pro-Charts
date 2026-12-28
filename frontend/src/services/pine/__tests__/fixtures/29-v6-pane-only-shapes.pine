@@ -1,0 +1,7 @@
+// @expect version=6 shapes=2
+//@version=6
+indicator("Signal strip")
+fastMa = ta.sma(close, 5)
+slowMa = ta.sma(close, 20)
+plotshape(ta.crossover(fastMa, slowMa), "Up", shape.labelup, location.bottom, color.green, text="Buy", textcolor=color.white)
+plotshape(ta.crossunder(fastMa, slowMa), "Down", shape.labeldown, location.top, color.red, text="Sell", textcolor=color.white)

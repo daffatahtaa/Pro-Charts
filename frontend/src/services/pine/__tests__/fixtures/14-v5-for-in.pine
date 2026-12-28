@@ -1,0 +1,10 @@
+// @expect version=5 plots=1 last0=55
+//@version=5
+indicator("Loop over values")
+levels = array.from(1.0, 2.0, 3.0, 5.0, 8.0)
+total = 0.0
+for [i, v] in levels
+    total += v * (i + 1)
+for v in levels
+    total -= v
+plot(total, "Total", color.navy)

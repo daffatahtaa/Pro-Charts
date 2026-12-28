@@ -1,0 +1,7 @@
+// @expect version=2 plots=2 last0=300
+//@version=2
+study("Running total")
+count = nz(count[1]) + 1
+total = nz(total[1]) + volume
+plot(count, color=green)
+plot(total, color=orange)

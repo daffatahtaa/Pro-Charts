@@ -1,0 +1,8 @@
+// @expect version=6 plots=3
+//@version=6
+indicator("Missing values", overlay=false)
+gap = bar_index % 7 == 0 ? na : close
+filled = fixnan(gap)
+plot(gap, "Gap", color.gray)
+plot(filled, "Filled", color.blue)
+plot(na(gap) ? 1 : 0, "Is na", color.red, style=plot.style_columns)

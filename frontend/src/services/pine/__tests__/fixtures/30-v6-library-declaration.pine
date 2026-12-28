@@ -1,0 +1,4 @@
+// @expect version=6 empty
+//@version=6
+library("Helpers")
+export double(float x) => x * 2

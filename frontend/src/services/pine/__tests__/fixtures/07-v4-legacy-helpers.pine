@@ -1,0 +1,9 @@
+// @expect version=4 plots=2 shapes=1
+//@version=4
+study("Legacy helpers", overlay=false)
+bull = iff(close > open, 1, -1)
+lagged = offset(close, 2)
+gap = close - lagged
+plot(bull, style=plot.style_histogram, color=color.teal)
+plot(gap, style=plot.style_line, color=color.orange)
+plotchar(bull > 0 and gap > 0, char="+", location=location.top, text=tostring(bull))

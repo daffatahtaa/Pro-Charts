@@ -1,0 +1,10 @@
+// @expect version=6 plots=3 last0=3 last2=5
+//@version=6
+indicator("Compact forms")
+a = 1, b = 2, c = a + b
+[_, signal, _] = ta.macd(close, 12, 26, 9)
+text = """one
+two"""
+plot(c, "Three", color.gray)
+plot(signal, "Signal", color.orange)
+plot(str.length("""abc""") + 2, "Five", color.blue)

@@ -1,0 +1,11 @@
+// @expect version=4 plots=1 warning=strategy.entry
+//@version=4
+strategy("Trend follower", overlay=true, default_qty_type=strategy.fixed, default_qty_value=1)
+trend = ema(close, 34)
+longCond = crossover(close, trend)
+shortCond = crossunder(close, trend)
+if longCond
+    strategy.entry("L", strategy.long)
+if shortCond
+    strategy.entry("S", strategy.short)
+plot(trend, color=color.blue)

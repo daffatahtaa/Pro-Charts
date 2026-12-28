@@ -1,0 +1,16 @@
+// @expect version=6 plots=11
+//@version=6
+indicator("Indicator suite")
+plot(ta.atr(14), "ATR", color.red)
+plot(ta.stoch(close, high, low, 14), "Stoch", color.blue)
+plot(ta.cci(close, 20), "CCI", color.orange)
+plot(ta.mfi(hlc3, 14), "MFI", color.purple)
+[bbMid, bbUp, bbLow] = ta.bb(close, 20, 2)
+plot(bbMid, "BB mid", color.gray)
+plot(bbUp - bbLow, "BB width", color.teal)
+[stLine, stDir] = ta.supertrend(3, 10)
+plot(stLine, "Supertrend", color.green)
+plot(ta.highest(close, 10) - ta.lowest(close, 10), "Range", color.maroon)
+plot(ta.wma(close, 9), "WMA", color.navy)
+plot(ta.linreg(close, 14, 0), "Linreg", color.olive)
+plot(ta.vwap, "VWAP", color.fuchsia)
