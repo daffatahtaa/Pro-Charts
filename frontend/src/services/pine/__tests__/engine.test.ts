@@ -122,6 +122,41 @@ describe('scripts without a version line', () => {
     expect(await drawn(saved.name)).toBe(2);
   });
 
+  it('keep their version when they are edited and saved again', async () => {
+    stored(6, 'indicator("T")\nplot(5 / 2)');
+    expect(await drawn('PINE_OLD')).toBe(2.5);
+    // the editor reads the text as the version of the script it is open on, and saving keeps that version
+    const edited = 'indicator("T, edited")\nplot(5 / 2)\nplot(close)';
+    expect(validatePineScript(edited, 'old').parsed).toMatchObject({ version: 6 });
+    expect(compileAndRegisterPineScript(edited, 'old')).toMatchObject({ id: 'old', version: 6 });
+    expect(getSavedPineIndicators()[0].version).toBe(6);
+    expect(await drawn('PINE_OLD')).toBe(2.5);
+
+    // a record that has no version at all runs as version 6, and is saved as that
+    stored(undefined, 'indicator("T")\nplot(5 / 2)');
+    expect(compileAndRegisterPineScript(edited, 'old').version).toBe(6);
+    expect(await drawn('PINE_OLD')).toBe(2.5);
+
+    // one saved as version 1 stays version 1
+    stored(1, 'study("T")\nplot(5 / 2)');
+    expect(compileAndRegisterPineScript('study("T")\nplot(5 / 2)\nplot(close)', 'old').version).toBe(1);
+    expect(await drawn('PINE_OLD')).toBe(2);
+
+    // a version line in the new text wins, and a new script is still read as version 1
+    stored(6, 'indicator("T")\nplot(5 / 2)');
+    expect(compileAndRegisterPineScript('//@version=5\nindicator("T")\nplot(5 / 2)', 'old').version).toBe(5);
+    expect(validatePineScript('study("T")\nplot(5 / 2)').parsed).toMatchObject({ version: 1 });
+    expect(validatePineScript('study("T")\nplot(5 / 2)', 'no-such-script').parsed).toMatchObject({ version: 1 });
+  });
+
+  it('are checked as version 6 when the script they replace is version 6, and need no advice', () => {
+    // version 6 stops at the left side of `and`, older versions evaluate both sides
+    const code = 'indicator("T")\na = array.new_float(0)\nplot(array.size(a) > 0 and array.get(a, 0) > 1 ? 1 : 0)';
+    stored(6, 'indicator("T")\nplot(1)');
+    expect(validatePineScript(code, 'old')).toMatchObject({ ok: true, parsed: { version: 6 } });
+    expect(validatePineScript(code).ok).toBe(false);
+  });
+
   it('are asked to say their version when they only work as version 6', () => {
     // version 6 stops at the left side of `and`, older versions evaluate both sides
     const code = 'indicator("T")\na = array.new_float(0)\nplot(array.size(a) > 0 and array.get(a, 0) > 1 ? 1 : 0)';

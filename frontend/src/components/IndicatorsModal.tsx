@@ -101,7 +101,7 @@ export const IndicatorsModal: React.FC = () => {
   }, []);
 
   const livePreview = useMemo(() => {
-    const res = validatePineScript(pineCode);
+    const res = validatePineScript(pineCode, editingPineId);
     if (res.ok && res.parsed) {
       return { ok: true as const, parsed: res.parsed, warnings: res.warnings };
     }
@@ -112,7 +112,7 @@ export const IndicatorsModal: React.FC = () => {
       error: res.error || 'Syntax error',
       warnings: res.warnings,
     };
-  }, [pineCode]);
+  }, [pineCode, editingPineId]);
 
   const rows = useMemo<Row[]>(
     () => [
@@ -593,6 +593,7 @@ export const IndicatorsModal: React.FC = () => {
                   setCompileError(null);
                 }}
                 onCompile={handleCompileAndAdd}
+                scriptId={editingPineId}
               />
               {compileError && (
                 <div className="mt-2 px-3 py-2 rounded bg-down/15 border border-down/40 text-down text-[12px] flex items-center gap-2">

@@ -248,10 +248,21 @@ function checkScript(code: string, assumed?: PineVersion): PineValidation {
   return { ok: true, parsed, warnings: parsed.warnings };
 }
 
-export function validatePineScript(code: string): PineValidation {
-  const result = checkScript(code);
-  if (result.ok || hasVersionLine(code)) return result;
-  // a script without a version line is version 1, which is not what a script written today expects
+/** the version of the saved script `id`, which a text without a `//@version` line replaces: 6 for a record that has none; undefined for a new script */
+function versionOfSaved(id?: string): PineVersion | undefined {
+  const saved = id ? getSavedPineIndicators().find((s) => s.id === id) : undefined;
+  return saved ? saved.version ?? 6 : undefined;
+}
+
+/**
+ * Check a script for the editor. `existingId` is the saved script the text will replace: a text without a
+ * version line is read as the version that script has, so saving it again does not change what it does.
+ */
+export function validatePineScript(code: string, existingId?: string): PineValidation {
+  const assumed = versionOfSaved(existingId);
+  const result = checkScript(code, assumed);
+  if (result.ok || hasVersionLine(code) || assumed === 6) return result;
+  // a new script without a version line is version 1, which is not what a script written today expects
   if (!checkScript(code, 6).ok) return result;
   return { ...result, error: `${result.error} The script has no //@version line, so it is read as version 1. It works as version 6: add //@version=6 as its first line.` };
 }
@@ -263,7 +274,7 @@ let lastStamp = 0;
 const uniqueStamp = (): number => (lastStamp = Math.max(Date.now(), lastStamp + 1));
 
 export function compileAndRegisterPineScript(code: string, existingId?: string): SavedPineIndicator {
-  const check = validatePineScript(code);
+  const check = validatePineScript(code, existingId);
   if (!check.ok || !check.parsed) {
     throw new Error(check.error || 'Failed to compile Pine Script');
   }
