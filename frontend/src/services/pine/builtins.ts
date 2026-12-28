@@ -3,13 +3,15 @@
 
 import type * as A from './ast';
 import { PINE_ARRAY_OBJECT, PINE_MAP_OBJECT, PINE_MATH_OBJECT, PINE_MATRIX_OBJECT, PINE_STR_OBJECT, pineColorB, pineColorFromGradient, pineColorG, pineColorNew, pineColorR, pineColorRgb, pineColorT } from './pineTaLib';
+import { ARRAY_MORE, MATRIX_MORE } from './collections';
 import { TA, TA_VARS } from './ta';
+import { UNSUPPORTED } from './unsupported';
 import { V6_CONSTANTS, V6_FUNCTIONS, V6_VARIABLES } from './v6Names';
 import { calendarFields, formatTimeframe, isNa, NA, PineError, Rt, timeframeSeconds } from './values';
 import type { PlotStyle } from './outputs';
 import { registerDrawings } from './drawings';
 import { registerStrategy } from './strategy';
-import { isTuple, lowerResult } from './requests';
+import { bucketStart, isTuple, lowerResult } from './requests';
 import type { AlertFacts } from './outputs';
 import { ANY_CALL, freqOf } from './scriptAlerts';
 import { formatTime, pineFormat, valueToString } from './strings';
@@ -142,9 +144,9 @@ function shapeImpl(kind: 'shape' | 'char'): Impl {
 def('plotshape', 'series,title,style,location,color,offset,text,textcolor,editable,size,show_last,display,format,precision,force_overlay,transp', shapeImpl('shape'));
 def('plotchar', 'series,title,char,location,color,offset,text,textcolor,editable,size,show_last,display,format,precision,force_overlay,transp', shapeImpl('char'));
 
-def('plotarrow', 'series,title,colorup,colordown,offset,minheight,maxheight,editable,show_last,display,format,precision,transp', (a, c) => {
+def('plotarrow', 'series,title,colorup,colordown,offset,minheight,maxheight,editable,show_last,display,format,precision,force_overlay,transp', (a, c) => {
   const site = siteOf(c);
-  const [series, title, colorup, colordown, offset, minheight, maxheight, , , display, , , transp] = a;
+  const [series, title, colorup, colordown, offset, minheight, maxheight, , , display, , , force, transp] = a;
   const rt = c.rt;
   const s = rt.out.shape(site, () => ({
     kind: 'arrow' as const,
@@ -154,7 +156,7 @@ def('plotarrow', 'series,title,colorup,colordown,offset,minheight,maxheight,edit
     size: 'auto',
     offset: Math.trunc(num(offset, 0)),
     visible: displayVisible(display),
-    forceOverlay: false,
+    forceOverlay: Boolean(force),
     minheight: num(minheight, 5),
     maxheight: num(maxheight, 100),
   }));
@@ -316,8 +318,11 @@ def('alert', 'message,freq', (a, c) => {
 
 function inputImpl(type: string): Impl {
   return (a, c) => {
-    const idx = c.node.res?.inputIndex as number | undefined;
-    const ov = idx === undefined ? undefined : c.rt.inputOverride(idx);
+    const res = c.node.res;
+    const idx = res?.inputIndex as number | undefined;
+    let ov = idx === undefined ? undefined : c.rt.inputOverride(idx);
+    // a default that was not known before the run is shown as a neutral value: getting that value back means "unchanged"
+    if (ov !== undefined && res && 'inputPlaceholder' in res && ov === res.inputPlaceholder) ov = undefined;
     const dflt = a[0];
     const t = type === 'auto' ? c.node.res?.inputType ?? 'float' : type;
     const v = ov !== undefined ? ov : dflt;
@@ -483,30 +488,34 @@ def('timeframe.change', 'timeframe', (a, c) => {
   const st = c.rt.stateOf(c.node);
   const sec = timeframeSeconds(typeof a[0] === 'string' && a[0] ? a[0] : c.rt.ctx.timeframe || '60') * 1000;
   const t = c.rt.bars[c.rt.bar].time;
-  const bucket = sec >= 2592000000 ? Math.floor(Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth(), 1) / 86400000) : Math.floor(t / sec);
+  const bucket = sec >= 2592000000 ? Math.floor(Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth(), 1) / 86400000) : bucketStart(t, sec / 1000);
   const changed = st.b === undefined ? true : bucket !== st.b;
   st.b = bucket;
   return changed;
 });
-def('time', 'timeframe,session,bars_back,timeframe_bars_back', (a, c) => {
-  const rt = c.rt;
+/** open and close time of the bar of timeframe `tf` that holds the current bar; na outside `session` */
+function timeframeBar(rt: Rt, tf: any, session: any): { open: number; close: number } | undefined {
   const t = rt.bars[rt.bar].time;
-  const tf = typeof a[0] === 'string' && a[0] ? a[0] : rt.ctx.timeframe || '60';
-  const sec = timeframeSeconds(tf) * 1000;
+  const frame = typeof tf === 'string' && tf ? tf : rt.ctx.timeframe || '60';
+  const sec = timeframeSeconds(frame) * 1000;
   let open = t;
+  let close = t + chartSeconds(rt) * 1000;
   if (sec > chartSeconds(rt) * 1000) {
     if (sec >= 2592000000) {
       const d = new Date(t);
       open = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-    } else if (sec === 604800000) {
-      const d = new Date(t);
-      open = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-    } else open = Math.floor(t / sec) * sec;
+      close = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+    } else {
+      // days from midnight, weeks from Monday: the same buckets request.security() builds
+      open = bucketStart(t, sec / 1000);
+      close = open + sec;
+    }
   }
-  const session = a[1];
-  if (typeof session === 'string' && session && !inSession(t, session, rt.ctx.timezone || 'UTC', rt.version <= 4)) return NA;
-  return open;
-});
+  if (typeof session === 'string' && session && !inSession(t, session, rt.ctx.timezone || 'UTC', rt.version <= 4)) return undefined;
+  return { open, close };
+}
+def('time', 'timeframe,session,bars_back,timeframe_bars_back', (a, c) => timeframeBar(c.rt, a[0], a[1])?.open ?? NA);
+def('time_close', 'timeframe,session,bars_back,timeframe_bars_back', (a, c) => timeframeBar(c.rt, a[0], a[1])?.close ?? NA);
 
 /** `weekdaysOnly`: v4 and older trade Monday to Friday when the session names no days */
 function inSession(t: number, spec: string, tz: string, weekdaysOnly: boolean): boolean {
@@ -540,6 +549,11 @@ function sym(rt: Rt) {
   const mintick = rt.ctx.point && rt.ctx.point > 0 ? rt.ctx.point : Math.pow(10, -digits);
   return { raw, root, type, base, quote, prefix, mintick, digits };
 }
+// with a symbol they split a ticker id such as "FX:EURUSD"
+const afterColon = (v: any) => String(v).slice(String(v).lastIndexOf(':') + 1);
+const beforeColon = (v: any) => (String(v).includes(':') ? String(v).slice(0, String(v).indexOf(':')) : '');
+def('syminfo.ticker', ['symbol'], (a) => afterColon(a[0]));
+def('syminfo.prefix', ['symbol'], (a) => beforeColon(a[0]));
 defVar('syminfo.ticker', (rt) => sym(rt).raw);
 defVar('syminfo.tickerid', (rt) => `${sym(rt).prefix}:${sym(rt).raw}`);
 defVar('syminfo.prefix', (rt) => sym(rt).prefix);
@@ -576,10 +590,12 @@ for (const [name, fn] of Object.entries(TA)) {
       case 'ta.highest': case 'ta.lowest': case 'ta.highestbars': case 'ta.lowestbars': return ['source', 'length'];
       case 'ta.pivothigh': case 'ta.pivotlow': return ['source', 'leftbars', 'rightbars'];
       case 'ta.change': return ['source', 'length'];
-      case 'ta.kc': return ['series', 'length', 'mult', 'useTrueRange'];
+      case 'ta.kc': case 'ta.kcw': return ['series', 'length', 'mult', 'useTrueRange'];
+      case 'ta.cmo': case 'ta.mfi': return ['series', 'length'];
+      case 'ta.correlation': return ['source1', 'source2', 'length'];
       case 'ta.rsi': return ['source', 'length', '__ratio'];
       case 'ta.stdev': case 'ta.variance': return ['source', 'length', 'biased'];
-      case 'ta.alma': return ['series', 'length', 'offset', 'sigma'];
+      case 'ta.alma': return ['series', 'length', 'offset', 'sigma', 'floor'];
       case 'ta.linreg': return ['source', 'length', 'offset'];
       case 'ta.cross': case 'ta.crossover': case 'ta.crossunder': return ['source1', 'source2'];
       case 'ta.valuewhen': return ['condition', 'source', 'occurrence'];
@@ -591,6 +607,8 @@ for (const [name, fn] of Object.entries(TA)) {
       case 'ta.atr': return ['length'];
       case 'ta.wpr': return ['length'];
       case 'ta.vwap': return ['source', 'anchor', 'stdev_mult'];
+      case 'ta.max': case 'ta.min': return ['source'];
+      case 'ta.pivot_point_levels': return ['type', 'anchor', 'developing'];
       case 'ta.bb': case 'ta.bbw': return ['series', 'length', 'mult'];
       case 'ta.stoch': return ['source', 'high', 'low', 'length'];
       case 'ta.tsi': return ['source', 'short_length', 'long_length'];
@@ -600,7 +618,7 @@ for (const [name, fn] of Object.entries(TA)) {
     }
   })();
   def(name, params, (a, c) => {
-    if (name === 'ta.rsi') a[2] = c.node.res?.rsiRatio === true;
+    if (name === 'ta.rsi') a[2] = c.node.res?.rsiAuto === true && c.rt.rsiRatio(c.node, a[1]);
     return fn(c.rt.stateOf(c.node), a, c.rt);
   }, { stateful: true });
 }
@@ -619,6 +637,15 @@ def('fixnan', 'source', (a, c) => {
   if (!isNa(a[0])) st.last = a[0];
   return st.last === undefined ? NA : st.last;
 }, { stateful: true });
+// ticker ids are plain "PREFIX:SYMBOL" texts. The data has no session or adjustment variants, so the modifiers change nothing
+def('ticker.new', ['prefix', 'ticker', 'session', 'adjustment', 'backadjustment', 'settlement_as_close'], (a) => (a[1] === undefined || a[1] === '' ? String(a[0]) : `${a[0]}:${a[1]}`));
+def('ticker.standard', ['symbol'], (a, c) => (a[0] === undefined ? `${sym(c.rt).prefix}:${sym(c.rt).raw}` : String(a[0])));
+def('ticker.inherit', ['from_tickerid', 'symbol'], (a) => String(a[1] ?? a[0]));
+def('ticker.modify', ['tickerid', 'session', 'adjustment', 'backadjustment', 'settlement_as_close'], (a, c) => (a[0] === undefined ? `${sym(c.rt).prefix}:${sym(c.rt).raw}` : String(a[0])));
+def('max_bars_back', ['var', 'num'], () => undefined); // the whole history is always kept
+// a value of a drawing type can be cast from na: label(na)
+for (const t of ['box', 'label', 'line', 'linefill', 'table']) def(t, ['x'], (a) => a[0]);
+defVar('display.pine_screener', () => DISPLAY.pine_screener);
 def('int', 'x', (a) => (isNa(a[0]) ? NA : Math.trunc(Number(a[0]))));
 def('float', 'x', (a) => (isNa(a[0]) ? NA : Number(a[0])));
 def('bool', 'x', (a) => truthy(a[0]));
@@ -631,7 +658,7 @@ const MATH_FNS: Record<string, (...x: number[]) => any> = {
   log: Math.log, log10: Math.log10, sign: Math.sign, sin: Math.sin, sqrt: Math.sqrt, tan: Math.tan,
   todegrees: PINE_MATH_OBJECT.todegrees, toradians: PINE_MATH_OBJECT.toradians,
 };
-for (const [k, f] of Object.entries(MATH_FNS)) def(`math.${k}`, ['number'], (a) => (isNa(a[0]) ? NA : f(Number(a[0]))));
+for (const [k, f] of Object.entries(MATH_FNS)) def(`math.${k}`, paramsOfV6(`math.${k}`), (a) => (isNa(a[0]) ? NA : f(Number(a[0]))));
 def('math.pow', ['base', 'exponent'], (a) => Math.pow(a[0], a[1]));
 def('math.round', ['number', 'precision'], (a) => PINE_MATH_OBJECT.round(a[0], a[1]));
 def('math.max', null, (a) => (a.some(isNa) ? NA : Math.max(...a.map(Number))), { variadic: true });
@@ -672,12 +699,23 @@ def('str.format', ['formatString'], (a, c) => pineFormat(a[0], a.slice(1), minti
 def('str.format_time', ['time', 'format', 'timezone'], (a, c) => formatTime(a[0], typeof a[1] === 'string' ? a[1] : undefined, typeof a[2] === 'string' ? a[2] : zoneOf(c.rt)));
 def('str.tonumber', ['string'], (a) => PINE_STR_OBJECT.tonumber(a[0]));
 def('str.length', ['string'], (a) => String(a[0] ?? '').length);
-def('str.repeat', ['source', 'repeat', 'separator'], (a) => Array(Math.max(0, Math.trunc(a[1]))).fill(String(a[0])).join(a[2] ?? ''));
+const MAX_STRING = 40960; // characters, as in the reference
+def('str.repeat', ['source', 'repeat', 'separator'], (a, c) => {
+  const unit = String(a[0]);
+  const separator = a[2] === undefined ? '' : String(a[2]);
+  const times = Math.max(0, Math.trunc(Number(a[1])) || 0);
+  const length = times * unit.length + Math.max(0, times - 1) * separator.length;
+  if (length > MAX_STRING) throw new PineError(`A string can have at most ${MAX_STRING} characters, and this one would have ${length}`, c.rt.line);
+  return length === 0 ? '' : Array(times).fill(unit).join(separator);
+});
 def('str.trim', ['source'], (a) => String(a[0] ?? '').trim());
 def('str.pos', ['source', 'str'], (a) => String(a[0] ?? '').indexOf(String(a[1])));
-def('str.match', ['source', 'regex'], (a) => {
+def('str.match', ['source', 'regex'], (a, c) => {
   try {
-    const m = new RegExp(String(a[1])).exec(String(a[0]));
+    const pattern = new RegExp(String(a[1]));
+    // a pattern can take longer than any deadline to give up (nested repeats), and nothing interrupts it: the editor only reads it
+    if (c.rt.checking) return '';
+    const m = pattern.exec(String(a[0]));
     return m ? m[0] : '';
   } catch {
     return '';
@@ -694,23 +732,41 @@ def('color.b', ['color'], (a) => pineColorB(a[0]));
 
 // ------------------------------------------------------------ collections
 
-function collection(ns: string, obj: Record<string, any>, create: (c: CallCtx, a: any[]) => any | undefined) {
+/** an array or a matrix holds at most this many elements, as in the reference */
+const MAX_ELEMENTS = 100000;
+const elementsOf = (x: any): number => (Array.isArray(x) ? x.length : x?.__rows ? x.__rows.length * (x.__rows[0]?.length ?? 0) : 0);
+function capElements(c: CallCtx, n: number): void {
+  if (n > MAX_ELEMENTS) throw new PineError(`A collection can have at most ${MAX_ELEMENTS} elements, and this one would have ${n}`, c.rt.line);
+}
+
+function collection(ns: string, obj: Record<string, any>, create: (c: CallCtx, a: any[], k: string) => any | undefined) {
   for (const k of Object.keys(obj)) {
     if (typeof obj[k] !== 'function') continue;
     const name = `${ns}.${k}`;
     if (fns.has(name)) continue;
     def(name, null, (a, c) => {
-      const made = create(c, a);
-      return made !== undefined ? made : obj[k](...a);
+      const made = create(c, a, k);
+      if (made !== undefined) return made;
+      const out = obj[k](...a);
+      // a call that makes a collection grow (push, insert, concat, add_row, ...) is looked at after it, the size is only known then
+      if (ns === 'array' || ns === 'matrix') capElements(c, Math.max(elementsOf(out), elementsOf(a[0])));
+      return out;
     }, { variadic: true });
   }
 }
+Object.assign(PINE_ARRAY_OBJECT, ARRAY_MORE);
+Object.assign(PINE_MATRIX_OBJECT, MATRIX_MORE);
 collection('array', PINE_ARRAY_OBJECT, () => undefined);
 collection('map', PINE_MAP_OBJECT, () => undefined);
-collection('matrix', PINE_MATRIX_OBJECT, () => undefined);
+// the size of a new matrix is looked at before it is made
+collection('matrix', PINE_MATRIX_OBJECT, (c, a, k) => {
+  if (k === 'new' || k.startsWith('new_')) capElements(c, Math.max(0, Math.trunc(Number(a[0]) || 0)) * Math.max(0, Math.trunc(Number(a[1]) || 0)));
+  return undefined;
+});
 function naFill(c: CallCtx, a: any[], fill: any): any[] {
-  void c;
-  const arr = new Array(Math.max(0, Math.trunc(Number(a[0]) || 0))).fill(a[1] === undefined ? fill : a[1]);
+  const size = Math.max(0, Math.trunc(Number(a[0]) || 0));
+  capElements(c, size);
+  const arr = new Array(size).fill(a[1] === undefined ? fill : a[1]);
   (arr as any).__isPineArray = true;
   return arr;
 }
@@ -825,18 +881,18 @@ consts.set('na', NA);
 
 const V6_CONST_SET = new Set(V6_CONSTANTS);
 const V6_VAR_SET = new Set(V6_VARIABLES);
-const NOT_YET = 'not available in this build yet';
+const reasonOf = (name: string): string => (hasOwn(UNSUPPORTED, name) ? UNSUPPORTED[name] : 'not available in this build yet');
 
 export function lookupFn(name: string): FnSpec | undefined {
   const f = fns.get(name);
   if (f) return f;
-  if (hasOwn(V6_FUNCTIONS, name)) return { name, params: paramsOfV6(name), unsupported: NOT_YET };
+  if (hasOwn(V6_FUNCTIONS, name)) return { name, params: paramsOfV6(name), unsupported: reasonOf(name) };
   return undefined;
 }
 export function lookupVar(name: string): VarSpec | undefined {
   const v = vars.get(name);
   if (v) return v;
-  if (V6_VAR_SET.has(name)) return { name, unsupported: NOT_YET };
+  if (V6_VAR_SET.has(name)) return { name, unsupported: reasonOf(name) };
   return undefined;
 }
 export function isConstant(name: string): boolean {

@@ -6,15 +6,20 @@
 import { PineError } from './values';
 import type { Bar, ExecContext } from './values';
 import type { RunResult } from './outputs';
+import type { PineVer } from './versions';
 import { forgetSession, RunReply, RunRequest, serve, toColumns } from './protocol';
 
 export interface RunInput {
   code: string;
+  /** the version of a script that has no `//@version` line */
+  version?: PineVer;
   bars: ReadonlyArray<Bar>;
   ctx: ExecContext;
   inputs?: any[];
   /** bars of other symbols and timeframes by `symbol|seconds`, for request.security */
   requestData?: Record<string, ReadonlyArray<Bar>>;
+  /** the bars of other symbols still missing will not come: a failure of the script is reported, not held back to run again with them */
+  giveUp?: boolean;
   /** name of the copy of a script on a chart: while only the forming bar moves, a run under the same name calculates that bar alone */
   session?: string;
 }
@@ -25,30 +30,38 @@ const HARD_STOP_GRACE_MS = 1500;
 
 interface Pending {
   req: RunRequest;
+  timeoutMs: number;
   resolve: (r: RunResult) => void;
   reject: (e: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 let worker: Worker | null = null;
 let workerUnavailable = false;
+/** the worker has answered once: an error after that is a crash, not a worker that cannot start */
+let workerWorked = false;
 let seq = 0;
-const pending = new Map<number, Pending>();
+/** the worker takes one script at a time, so only one is sent: its time limit starts when it does and not while it waits behind another */
+let running: Pending | null = null;
+const waiting: Pending[] = [];
 
-function fail(id: number, err: Error): void {
-  const p = pending.get(id);
-  if (!p) return;
+function finish(p: Pending): void {
   clearTimeout(p.timer);
-  pending.delete(id);
-  p.reject(err);
+  if (running === p) running = null;
 }
 
+/** the worker is dropped, and so is the script it was running; the ones waiting go to a new worker */
 function stopWorker(reason: string): void {
   if (worker) {
     worker.terminate();
     worker = null;
   }
-  for (const id of [...pending.keys()]) fail(id, new PineError(reason));
+  const p = running;
+  if (p) {
+    finish(p);
+    p.reject(new PineError(reason));
+  }
+  pump();
 }
 
 function startWorker(): Worker | null {
@@ -58,23 +71,27 @@ function startWorker(): Worker | null {
     const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (ev: MessageEvent<RunReply>) => {
       const reply = ev.data;
-      const p = pending.get(reply.id);
-      if (!p) return;
-      clearTimeout(p.timer);
-      pending.delete(reply.id);
+      const p = running;
+      if (!p || p.req.id !== reply.id) return;
+      workerWorked = true;
+      finish(p);
       if (reply.ok) p.resolve(reply.result);
       else p.reject(Object.assign(new PineError(reply.message, reply.line), { message: reply.message }));
+      pump();
     };
     w.onerror = () => {
-      // the worker could not start: run in the page from now on, starting with what is waiting
-      workerUnavailable = true;
+      const cannotStart = !workerWorked;
+      // a worker that never started means none will: run in the page from now on, starting with what is waiting
+      if (cannotStart) workerUnavailable = true;
       worker?.terminate();
       worker = null;
-      for (const [id, p] of [...pending]) {
-        clearTimeout(p.timer);
-        pending.delete(id);
-        runInPage(p.req).then(p.resolve, p.reject);
+      const p = running;
+      if (p) {
+        finish(p);
+        if (cannotStart) runInPage(p.req).then(p.resolve, p.reject);
+        else p.reject(new PineError('The script engine stopped unexpectedly; the script runs again on the next calculation'));
       }
+      pump();
     };
     worker = w;
     return w;
@@ -90,23 +107,37 @@ function runInPage(req: RunRequest): Promise<RunResult> {
   return Promise.reject(Object.assign(new PineError(reply.message, reply.line), { message: reply.message }));
 }
 
+/** send the next script to the worker when it is free, or run it in the page when there is no worker */
+function pump(): void {
+  while (!running && waiting.length > 0) {
+    const p = waiting.shift() as Pending;
+    const w = startWorker();
+    if (!w) {
+      runInPage(p.req).then(p.resolve, p.reject);
+      continue;
+    }
+    running = p;
+    p.timer = setTimeout(() => stopWorker(`The script did not finish within ${Math.round(p.timeoutMs / 1000)} seconds and was stopped`), p.timeoutMs + HARD_STOP_GRACE_MS);
+    w.postMessage(p.req);
+  }
+}
+
 export function runScript(input: RunInput, timeoutMs = SCRIPT_TIME_LIMIT_MS): Promise<RunResult> {
   const req: RunRequest = {
     id: ++seq,
     code: input.code,
+    version: input.version,
     bars: toColumns(input.bars),
     ctx: input.ctx,
     inputs: input.inputs,
     requestData: input.requestData && Object.fromEntries(Object.entries(input.requestData).map(([k, v]) => [k, toColumns(v)])),
+    giveUp: input.giveUp,
     timeoutMs,
     session: input.session,
   };
-  const w = startWorker();
-  if (!w) return runInPage(req);
   return new Promise<RunResult>((resolve, reject) => {
-    const timer = setTimeout(() => stopWorker(`The script did not finish within ${Math.round(timeoutMs / 1000)} seconds and was stopped`), timeoutMs + HARD_STOP_GRACE_MS);
-    pending.set(req.id, { req, resolve, reject, timer });
-    w.postMessage(req);
+    waiting.push({ req, timeoutMs, resolve, reject });
+    pump();
   });
 }
 

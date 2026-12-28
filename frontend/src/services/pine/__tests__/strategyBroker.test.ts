@@ -221,6 +221,160 @@ describe('exits', () => {
   });
 });
 
+describe('the defaults of strategy() in each version of the language', () => {
+  it('follow the reference of that version', () => {
+    expect(defaultConfig(3)).toMatchObject({ initialCapital: 1_000_000, qtyType: 'fixed', qtyValue: 1 });
+    expect(defaultConfig(4)).toMatchObject({ initialCapital: 100_000, qtyType: 'fixed', qtyValue: 1 });
+    expect(defaultConfig(5)).toMatchObject({ initialCapital: 1_000_000, qtyType: 'fixed', qtyValue: 1 });
+    expect(defaultConfig(6)).toMatchObject({ initialCapital: 100_000, qtyType: 'percent_of_equity', qtyValue: 100 });
+  });
+
+  it('size an entry of version 6 at all the equity', () => {
+    const flat = (i: number) => bar(50, 50, 50, 50, i);
+    const b = play([flat(0), flat(1)], (i, br) => { if (i === 0) br.entry('L', 1); }, { ...defaultConfig(6), initialCapital: 10000, mintick: 0.01 });
+    expect(b.s.trades[0].qty).toBe(200);
+  });
+});
+
+describe('an entry that needs more funds than the strategy has', () => {
+  const flat = (i: number) => bar(50, 50, 50, 50, i);
+  const FUNDS = /beyond the funds/;
+  /** entries of one direction on consecutive bars; `qty` undefined sizes them by the default of the config */
+  const stack = (over: Partial<BrokerConfig>, qtys: Array<number | undefined>, side: 1 | -1 = 1): Broker =>
+    play([flat(0), flat(1), flat(2), flat(3)], (i, br) => { if (i < qtys.length) br.entry(`E${i}`, side, { qty: qtys[i] }); },
+      { ...defaultConfig(6), initialCapital: 10000, mintick: 0.01, pyramiding: 3, ...over });
+
+  it('is opened all the same, and the notice says the reference would not open it', () => {
+    const b = stack({}, [undefined, undefined]); // 100 % of the equity twice
+    expect(b.s.notices.join(' ')).toMatch(FUNDS);
+    expect(b.s.trades).toHaveLength(2);
+  });
+
+  it('gets no notice when the entries fit the funds', () => {
+    expect(stack({ qtyValue: 40 }, [undefined, undefined]).s.notices).toEqual([]);
+    expect(stack({}, [undefined]).s.notices).toEqual([]);
+  });
+
+  it('gets no notice for an entry that turns the position around, with or without commission', () => {
+    for (const commissionValue of [0, 0.1]) {
+      const b = play([flat(0), flat(1), flat(2), flat(3)], (i, br) => {
+        if (i === 0) br.entry('L', 1);
+        if (i === 1) br.entry('S', -1);
+      }, { ...defaultConfig(6), initialCapital: 10000, mintick: 0.01, commissionValue });
+      expect(b.s.trades.map((t) => t.dir)).toEqual(['short']);
+      expect(b.s.notices).toEqual([]);
+    }
+  });
+
+  it('is judged by the margin of its side, and not at all where the margin is 0', () => {
+    expect(stack({ marginLong: 0 }, [undefined, undefined]).s.notices).toEqual([]);
+    expect(stack({ marginShort: 0 }, [undefined, undefined], -1).s.notices).toEqual([]);
+    expect(stack({}, [undefined, undefined], -1).s.notices.join(' ')).toMatch(FUNDS);
+    expect(stack({ marginShort: 0 }, [undefined, undefined]).s.notices.join(' ')).toMatch(FUNDS);
+  });
+
+  it('is not judged by default before version 6, where the margin is 0, and is where the script sets one', () => {
+    const old = { ...defaultConfig(5), pyramiding: 3, qtyType: 'percent_of_equity' as const, qtyValue: 100 };
+    expect(stack(old, [undefined, undefined]).s.notices).toEqual([]);
+    expect(stack({ ...old, marginLong: 100 }, [undefined, undefined]).s.notices.join(' ')).toMatch(FUNDS);
+    // at a margin of 50 % two entries of all the equity use exactly the funds there are, and a third needs more
+    expect(stack({ ...old, marginLong: 50 }, [undefined, undefined]).s.notices).toEqual([]);
+    expect(stack({ ...old, marginLong: 50 }, [undefined, undefined, undefined]).s.notices.join(' ')).toMatch(FUNDS);
+  });
+
+  it('is found for an order() that is bigger than the funds too', () => {
+    const b = play([flat(0), flat(1)], (i, br) => { if (i === 0) br.order('O', 1, { qty: 1000 }); }, { ...defaultConfig(6), initialCapital: 10000, mintick: 0.01 });
+    expect(b.s.notices.join(' ')).toMatch(FUNDS);
+  });
+
+  it('has defaults of 100 % in version 6 and 0 before', () => {
+    expect(defaultConfig(6)).toMatchObject({ marginLong: 100, marginShort: 100 });
+    for (const v of [3, 4, 5] as const) expect(defaultConfig(v)).toMatchObject({ marginLong: 0, marginShort: 0 });
+  });
+});
+
+describe('an exit that gives a price and a distance in ticks for the same level', () => {
+  const enter = [bar(100, 100, 100, 100, 0), bar(100, 100.5, 99.5, 100, 1)];
+  const exit = (next: Bar, spec: Parameters<Broker['exit']>[2], nearest: boolean, side: 1 | -1 = 1) =>
+    play([...enter, next], (i, br) => {
+      if (i === 0) br.entry('P', side, { qty: 1 });
+      if (i === 1) br.exit('X', 'P', spec);
+    }, { nearestExitLevel: nearest });
+
+  it('takes the price before version 6', () => {
+    // limit 110 is far; profit 500 ticks is 105, which the bar reaches
+    expect(exit(bar(100, 106, 99.5, 105, 2), { limit: 110, profit: 500 }, false).s.closed).toHaveLength(0);
+    expect(exit(bar(100.5, 100.5, 94, 96, 2), { stop: 90, loss: 600 }, false).s.closed).toHaveLength(0);
+  });
+
+  it('takes the level the price reaches first in version 6', () => {
+    expect(exit(bar(100, 106, 99.5, 105, 2), { limit: 110, profit: 500 }, true).s.closed[0].exitPrice).toBe(105);
+    expect(exit(bar(100, 106, 99.5, 105, 2), { limit: 103, profit: 500 }, true).s.closed[0].exitPrice).toBe(103);
+    expect(exit(bar(100.5, 100.5, 94, 96, 2), { stop: 90, loss: 600 }, true).s.closed[0].exitPrice).toBe(94);
+    expect(exit(bar(100.5, 100.5, 94, 96, 2), { stop: 97, loss: 600 }, true).s.closed[0].exitPrice).toBe(97);
+  });
+
+  it('does the same the other way round for a short trade', () => {
+    expect(exit(bar(100, 100.5, 94, 95, 2), { limit: 90, profit: 500 }, true, -1).s.closed[0].exitPrice).toBe(95);
+    expect(exit(bar(100, 106, 99.5, 105, 2), { stop: 110, loss: 400 }, true, -1).s.closed[0].exitPrice).toBe(104);
+    expect(exit(bar(100, 106, 99.5, 105, 2), { stop: 110, loss: 400 }, false, -1).s.closed).toHaveLength(0);
+  });
+
+  it('chooses the activation level of a trailing stop the same way', () => {
+    // activation at 105 (price) or 102 (points); the bar goes down to 99.8, up to 104 and back to 102.5
+    const next = bar(100, 104, 99.8, 102.5, 2);
+    const spec = { trailPrice: 105, trailPoints: 200, trailOffset: 100 };
+    expect(exit(next, spec, false).s.closed).toHaveLength(0);
+    expect(exit(next, spec, true).s.closed[0].exitPrice).toBe(103);
+  });
+});
+
+describe('closing by entry id when several entries are open', () => {
+  const flat = (i: number) => bar(100, 100, 100, 100, i);
+  const twoEntries = (closeRule: 'FIFO' | 'ANY', close: (br: Broker) => void) =>
+    play([flat(0), flat(1), flat(2), flat(3)], (i, br) => {
+      if (i === 0) br.entry('A', 1, { qty: 5 });
+      if (i === 1) br.entry('B', 1, { qty: 10 });
+      if (i === 2) close(br);
+    }, { pyramiding: 2, closeRule });
+  const left = (b: Broker) => b.s.trades.map((t) => [t.entryId, t.qty]);
+
+  it('closes the oldest trades first by default, taking the size from the entry that is named', () => {
+    const b = twoEntries('FIFO', (br) => br.close('B'));
+    expect(left(b)).toEqual([['B', 5]]);
+    expect(b.s.closed.map((t) => [t.entryId, t.qty])).toEqual([['A', 5], ['B', 5]]);
+  });
+
+  it('closes the entry that is named when the rule is ANY', () => {
+    const b = twoEntries('ANY', (br) => br.close('B'));
+    expect(left(b)).toEqual([['A', 5]]);
+  });
+
+  it('closes a part of it the same way, and nothing for an id that has no trade', () => {
+    expect(left(twoEntries('FIFO', (br) => br.close('B', { qty: 7 })))).toEqual([['B', 8]]);
+    expect(left(twoEntries('FIFO', (br) => br.close('B', { qtyPct: 50 })))).toEqual([['B', 10]]);
+    expect(left(twoEntries('FIFO', (br) => br.close('C', { qty: 7 })))).toEqual([['A', 5], ['B', 10]]);
+    expect(left(twoEntries('FIFO', (br) => br.close('A', { qty: 50 })))).toEqual([['B', 10]]);
+  });
+
+  it('leaves the exit of one entry on that entry but says that the reference closes the oldest trade', () => {
+    const b = play([flat(0), flat(1), flat(2), bar(100, 106, 99, 104, 3)], (i, br) => {
+      if (i === 0) br.entry('A', 1, { qty: 5 });
+      if (i === 1) br.entry('B', 1, { qty: 10 });
+      if (i === 2) br.exit('XB', 'B', { limit: 105 });
+    }, { pyramiding: 2 });
+    expect(b.s.closed.map((t) => [t.entryId, t.exitId])).toEqual([['B', 'XB']]);
+    expect(b.s.notices.join(' ')).toMatch(/oldest/);
+    // the rule ANY has no such difference to say
+    const any = play([flat(0), flat(1), flat(2), bar(100, 106, 99, 104, 3)], (i, br) => {
+      if (i === 0) br.entry('A', 1, { qty: 5 });
+      if (i === 1) br.entry('B', 1, { qty: 10 });
+      if (i === 2) br.exit('XB', 'B', { limit: 105 });
+    }, { pyramiding: 2, closeRule: 'ANY' });
+    expect(any.s.notices).toEqual([]);
+  });
+});
+
 describe('positions', () => {
   const flat = (i: number) => bar(100, 100, 100, 100, i);
 

@@ -123,6 +123,27 @@ describe('request.security in a script', () => {
   const bars = makeBars(96); // four days of hourly bars
   const body = (expr: string, extra = '') => `//@version=6\nindicator("t")\nplot(${expr})\n${extra}`;
 
+  describe('when the bars of another symbol are missing', () => {
+    // with the bars the index is 0; without them x is na and the index is out of bounds
+    const src = '//@version=6\nindicator("t")\nx = request.security("OTHER", "60", close)\na = array.new_float(1, 3.0)\nplot(array.get(a, na(x) ? 5 : 0))';
+
+    it('holds back the error of the script, which may only be there for want of them, and says the run is partial', () => {
+      const { result } = runPine(src, bars);
+      expect(result.partial).toBe(true);
+      expect(result.requests.map((r) => r.symbol)).toEqual(['OTHER']);
+    });
+
+    it('shows the error when they will not come', () => {
+      expect(() => runPine(src, bars, { giveUp: true })).toThrow(/Line 5:.*out of bounds/);
+    });
+
+    it('is not partial for a script that runs to its end', () => {
+      const { result } = runPine(body('request.security("OTHER", "60", close)'), bars);
+      expect(result.requests.map((r) => r.symbol)).toEqual(['OTHER']);
+      expect(result.partial).toBeUndefined();
+    });
+  });
+
   it('is the plain series when it asks for the chart symbol and timeframe', () => {
     const { result } = runPine(body('request.security(syminfo.tickerid, timeframe.period, close)'), bars);
     expect(Array.from(result.plots[0].values)).toEqual(bars.map((b) => b.close));

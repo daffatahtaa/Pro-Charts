@@ -2,6 +2,8 @@ import type { IndicatorDrawParams, KLineData } from 'klinecharts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerPineDataProvider } from '../context';
 import { clearPineRuntimeDiagnostic, getPineRuntimeDiagnostic } from '../diagnostics';
+import { getScriptAlertSources } from '../scriptAlerts';
+import { getStrategyReport } from '../strategyReports';
 import {
   buildRows, indicatorTemplate, paintRun, PineInstance, PineRows, priceBounds, registerPineInstance, releasePineInstance,
 } from '../renderer';
@@ -9,8 +11,8 @@ import { sampleBars } from '../sample';
 import { runPine } from './helpers';
 
 // klinecharts is only needed for its registry here; its node build does not expose named exports
-const { registered } = vi.hoisted(() => ({ registered: [] as string[] }));
-vi.mock('klinecharts', () => ({ registerIndicator: (t: { name: string }) => registered.push(t.name) }));
+const { registered, templates } = vi.hoisted(() => ({ registered: [] as string[], templates: new Map<string, any>() }));
+vi.mock('klinecharts', () => ({ registerIndicator: (t: { name: string }) => { registered.push(t.name); templates.set(t.name, t); } }));
 
 const bars = sampleBars(120);
 const klines: KLineData[] = bars.map((b) => ({ timestamp: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }));
@@ -339,6 +341,33 @@ describe('copies of one script', () => {
     expect(await inst.run(grown, [5])).not.toBe(first);
   });
 
+  describe('a copy that is removed while it calculates', () => {
+    const strategy = '//@version=6\nstrategy("S", overlay=true)\nif bar_index % 20 == 0\n    strategy.entry("L", strategy.long)\nif bar_index % 20 == 10\n    strategy.close("L")\nalert("go", alert.freq_once_per_bar)';
+    const strategySpec = { ...spec(strategy), defaults: [] };
+
+    it('leaves nothing behind, whether the script ran or failed', async () => {
+      for (const code of [strategy, '//@version=6\nindicator("T")\nplot(1 / 0 > 0 ? array.get(array.new_float(1), 5) : 1)']) {
+        const { name } = registerPineInstance({ ...strategySpec, code }, false);
+        const pending = templates.get(name).calc(klines, { calcParams: [] });
+        await Promise.resolve(); // the calculation has started when the copy is removed
+        releasePineInstance(name);
+        await pending;
+        expect(getStrategyReport('PINE_TEST')).toBeUndefined();
+        expect(getScriptAlertSources().some((s) => s.script === 'PINE_TEST')).toBe(false);
+        expect(getPineRuntimeDiagnostic('PINE_TEST')).toBeNull();
+      }
+    });
+
+    it('still reports once it has calculated and is on the chart', async () => {
+      const { name } = registerPineInstance(strategySpec, false);
+      await templates.get(name).calc(klines, { calcParams: [] });
+      expect(getStrategyReport('PINE_TEST')).toBeDefined();
+      expect(getScriptAlertSources().some((s) => s.script === 'PINE_TEST')).toBe(true);
+      releasePineInstance(name);
+      expect(getStrategyReport('PINE_TEST')).toBeUndefined();
+    });
+  });
+
   describe('the last tick of a burst', () => {
     const lastClose = (run: { plots: Array<{ values: Float64Array }> } | null) => (run ? run.plots[0].values[klines.length - 1] : NaN);
     const withClose = (close: number): KLineData[] => {
@@ -458,6 +487,36 @@ describe('copies of one script', () => {
       expect(run).not.toBeNull();
       expect(run!.plots[1].values[60]).toBeCloseTo(bars[60].close, 9);
       expect(run!.warnings.join(' ')).toMatch(/GBPUSD/);
+    });
+
+    it('shows the error of the script when the bars it was waiting for cannot be had', async () => {
+      // with the bars of GBPUSD the index is 0 and the script draws; without them x is na and the index is out of bounds
+      const code = 'x = request.security("GBPUSD", "15", close)\na = array.new_float(1, 3.0)\nplot(array.get(a, na(x) ? 5 : 0))';
+      registerPineDataProvider(async () => { throw new Error('offline'); });
+      expect(await new PineInstance(other(code)).run(klines, [])).toBeNull();
+      const d = getPineRuntimeDiagnostic('PINE_TEST')!;
+      expect(d).toMatchObject({ level: 'error', line: 5 });
+      expect(d.message).toMatch(/out of bounds/);
+      // the same script with the bars at hand draws and has no error
+      registerPineDataProvider(async (symbol) => answer(symbol));
+      const run = await new PineInstance(other(code)).run(klines, []);
+      expect(run!.plots[0].values[60]).toBe(3);
+      expect(getPineRuntimeDiagnostic('PINE_TEST')).toBeNull();
+    });
+
+    it('stops waiting for bars that do not arrive and runs the script without them', async () => {
+      vi.useFakeTimers();
+      try {
+        registerPineDataProvider(() => new Promise<never>(() => undefined));
+        const pending = new PineInstance(other('plot(request.security("GBPUSD", "15", close))\nplot(close)')).run(klines, []);
+        await vi.advanceTimersByTimeAsync(60000);
+        const run = await pending;
+        expect(run).not.toBeNull();
+        expect(run!.plots[1].values[60]).toBeCloseTo(bars[60].close, 9);
+        expect(run!.warnings.join(' ')).toMatch(/GBPUSD/);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('stops asking after three rounds', async () => {

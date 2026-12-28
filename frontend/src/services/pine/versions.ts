@@ -5,14 +5,24 @@ import { PineSyntaxError } from './lexer';
 
 export type PineVer = 1 | 2 | 3 | 4 | 5 | 6;
 
-/** `//@version=N` can sit on any line; the first one counts. No directive means version 1. */
-export function detectVersion(src: string): PineVer {
-  const re = /^[ \t]*\/\/[ \t]*@version[ \t]*=[ \t]*(\S*)/m;
-  const m = re.exec(src);
-  if (!m) return 1;
+const VERSION_LINE = /^[ \t]*\/\/[ \t]*@version[ \t]*=[ \t]*(\S*)/m;
+
+/** a byte order mark in front of the first line belongs to the file, not to the script */
+export const stripBom = (src: string): string => (src.charCodeAt(0) === 0xfeff ? src.slice(1) : src);
+
+export const hasVersionLine = (src: string): boolean => VERSION_LINE.test(stripBom(src));
+
+/**
+ * `//@version=N` can sit on any line; the first one counts. A script without one is version 1, as in the Pine
+ * reference, unless the caller knows better: a script saved by an earlier build was read as version 6.
+ */
+export function detectVersion(src: string, assumed: PineVer = 1): PineVer {
+  const text = stripBom(src);
+  const m = VERSION_LINE.exec(text);
+  if (!m) return assumed;
   const n = Number(m[1]);
   if (!Number.isInteger(n) || n < 1 || n > 6) {
-    const line = src.slice(0, m.index).split('\n').length;
+    const line = text.slice(0, m.index).split('\n').length;
     throw new PineSyntaxError(`Unsupported version '${m[1]}': use //@version=1 to //@version=6`, line, 1);
   }
   return n as PineVer;
@@ -104,7 +114,7 @@ for (const d of DAYS) RENAME_V3[d] = `dayofweek.${d}`;
 for (const t of INPUT_TYPES) RENAME_V3[`${t}`] = `input.${t}`;
 
 const TA_FUNCS = 'alma atr barssince bb bbw cci change cmo cog correlation cross crossover crossunder cum dev dmi ema falling highest highestbars hma kc kcw linreg lowest lowestbars macd median mfi mode mom percentile_linear_interpolation percentile_nearest_rank percentrank pivothigh pivotlow range rising rma roc rsi sar sma stdev stoch supertrend swma tr tsi valuewhen variance vwap vwma wma wpr'.split(' ');
-const TA_VARS = 'accdist iii nvi obv pvi pvt wad wvad'.split(' ');
+const TA_VARS = 'accdist iii nvi obv pvi pvt tr vwap wad wvad'.split(' ');
 const MATH_FUNCS = 'abs acos asin atan avg ceil cos exp floor log log10 max min pow random round round_to_mintick sign sin sqrt sum tan todegrees toradians'.split(' ');
 const REQUEST_FUNCS = 'security financial quandl dividends earnings splits'.split(' ');
 const TICKER_FUNCS = 'heikinashi kagi linebreak pointfigure renko'.split(' ');
@@ -148,9 +158,11 @@ export const PARAM_ALIASES: Record<string, Record<string, string>> = {
   'strategy.entry': { long: 'direction' },
   'strategy.order': { long: 'direction' },
   indicator: { resolution: 'timeframe', resolution_gaps: 'timeframe_gaps' },
+  // the reference names the parameters of fill(hline, hline) differently from fill(plot, plot)
+  fill: { hline1: 'plot1', hline2: 'plot2' },
 };
 
-/** positional order in v3 and v4, where `transp` sat inside the list */
+/** positional order in v3 and v4, where `transp` sat inside the list and `when` came before the comment of a strategy call */
 export const LEGACY_ARG_ORDER: Record<string, string[]> = {
   plot: ['series', 'title', 'color', 'linewidth', 'style', 'trackprice', 'transp', 'histbase', 'offset', 'join', 'editable', 'show_last', 'display'],
   plotshape: ['series', 'title', 'style', 'location', 'color', 'transp', 'offset', 'text', 'textcolor', 'editable', 'size', 'show_last', 'display'],
@@ -164,6 +176,11 @@ export const LEGACY_ARG_ORDER: Record<string, string[]> = {
   'request.security': ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol'],
   input: ['defval', 'title', 'type', 'minval', 'maxval', 'confirm', 'step', 'options', 'tooltip', 'inline', 'group'],
   indicator: ['title', 'shorttitle', 'overlay', 'format', 'precision', 'scale', 'max_bars_back', 'max_lines_count', 'max_labels_count', 'timeframe', 'timeframe_gaps', 'max_boxes_count'],
+  'strategy.entry': ['id', 'direction', 'qty', 'limit', 'stop', 'oca_name', 'oca_type', 'comment', 'when', 'alert_message'],
+  'strategy.order': ['id', 'direction', 'qty', 'limit', 'stop', 'oca_name', 'oca_type', 'comment', 'when', 'alert_message'],
+  'strategy.close': ['id', 'when', 'comment', 'qty', 'qty_percent', 'alert_message'],
+  'strategy.close_all': ['when', 'comment', 'alert_message'],
+  'strategy.exit': ['id', 'from_entry', 'qty', 'qty_percent', 'profit', 'limit', 'loss', 'stop', 'trail_price', 'trail_points', 'trail_offset', 'oca_name', 'comment', 'when', 'alert_message'],
 };
 
 /** transparency-carrying parameters: `transp` is folded into the colour with color.new */

@@ -7,6 +7,7 @@ import type { RequestNeed } from './requests';
 import type { Marker } from './strategyBroker';
 import type { StrategyReport } from './strategyTypes';
 import { AlertEventOut, AlertFreq, AlertsOut, emptyAlerts, fillPlaceholders } from './scriptAlerts';
+import { PineError } from './values';
 
 /** what a message placeholder can name, without the plots (those are read when the run ends) */
 export type AlertFacts = Omit<import('./scriptAlerts').PlaceholderFacts, 'plot'>;
@@ -111,6 +112,8 @@ export interface RunResult {
   alerts: AlertsOut;
   /** series of other symbols or timeframes the script asked for and the run did not have */
   requests: RequestNeed[];
+  /** the run stopped before its last bar for want of those series, to be run again once it has them (what it drew is only the start) */
+  partial?: boolean;
   /** what the Strategy Tester shows, for a script declared with strategy() */
   strategy: StrategyReport | null;
   /** where the strategy's orders were filled, for the chart */
@@ -119,6 +122,8 @@ export interface RunResult {
   /** why the chart shows nothing; empty when something is drawn */
   explain: string[];
 }
+
+const MAX_PLOT_COUNT = 64;
 
 const blankColors = (n: number) => new Array<string | undefined>(n).fill(undefined);
 const nanArray = (n: number) => new Float64Array(n).fill(NaN);
@@ -208,7 +213,18 @@ export class Outputs {
     return { conditions: this.alerts.conditions, events, anyCall: this.alerts.anyCall };
   }
 
+  /**
+   * A script may have 64 plot counts. The reference counts more than one for a call with series colours (up to
+   * seven for plotcandle) and for a fill with a series colour; counting one for each call is the least it can be,
+   * so a script refused here is refused there too.
+   */
+  private checkPlotCount(): void {
+    const count = this.plots.size + this.shapes.size + this.candles.size + this.bgcolors.size + this.barcolors.size + this.alerts.conditions.length;
+    if (count > MAX_PLOT_COUNT) throw new PineError(`The script uses ${count} plot counts; a script can have at most ${MAX_PLOT_COUNT}.`);
+  }
+
   finish(extraWarnings: string[] = [], timeAt: (i: number) => number = () => NaN, strategy: { report: StrategyReport; orders: Marker[] } | null = null): RunResult {
+    this.checkPlotCount();
     const sorted = <T extends { site: number }>(m: Map<number, T>) => [...m.values()].sort((a, b) => a.site - b.site);
     const result: RunResult = {
       n: this.n,

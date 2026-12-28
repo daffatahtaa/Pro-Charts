@@ -52,7 +52,7 @@ export function registerStrategy(def: Def, defVar: DefVar, host: StrategyHost): 
     const b = c.rt.broker;
     if (!b) return undefined;
     const at = (name: string) => a[DECLARATION.split(',').indexOf(name)];
-    const d = defaultConfig();
+    const d = defaultConfig(c.rt.rules.version);
     const capital = num(at('initial_capital'));
     const currency = text(at('currency'));
     b.configure({
@@ -68,11 +68,15 @@ export function registerStrategy(def: Def, defVar: DefVar, host: StrategyHost): 
       mintick: host.mintick(c.rt),
       processOnClose: at('process_orders_on_close') === true,
       riskFreeRate: num(at('risk_free_rate')) ?? d.riskFreeRate,
+      closeRule: pick<'FIFO' | 'ANY'>(at('close_entries_rule'), ['FIFO', 'ANY'], d.closeRule),
+      nearestExitLevel: d.nearestExitLevel,
+      marginLong: Math.max(0, num(at('margin_long')) ?? d.marginLong),
+      marginShort: Math.max(0, num(at('margin_short')) ?? d.marginShort),
     });
     if (at('calc_on_order_fills') === true) b.notice('calc_on_order_fills is not simulated: the script runs once per bar, after the fills of the bar.');
     if (at('use_bar_magnifier') === true) b.notice('use_bar_magnifier is not simulated: orders fill along the price path of each bar of the chart.');
     if ((num(at('backtest_fill_limits_assumption')) ?? 0) > 0) b.notice('backtest_fill_limits_assumption is not simulated: limit orders fill as soon as the price touches them.');
-    if ((num(at('margin_long')) ?? 100) !== 100 || (num(at('margin_short')) ?? 100) !== 100) b.notice('Margin is not simulated: no order is refused for lack of funds and no position is liquidated.');
+    if ((num(at('margin_long')) ?? 0) > 0 || (num(at('margin_short')) ?? 0) > 0) b.notice('Margin is not simulated: no order is refused for lack of funds and no position is liquidated.');
     return undefined;
   });
 

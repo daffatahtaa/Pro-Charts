@@ -25,6 +25,58 @@ describe('version detection', () => {
   });
 });
 
+describe('the variables that moved into ta in v5', () => {
+  const v5 = (expr: string) => plotValues(runPine(`//@version=5\nindicator("t")\nplot(${expr})`, bars).result);
+  const old = (version: number, expr: string) => plotValues(runPine(`//@version=${version}\nstudy("t")\nplot(${expr})`, bars).result);
+
+  it.each([3, 4])('v%i reads tr and vwap as variables, and tr(true) and vwap(src) as functions', (version) => {
+    expect(old(version, 'rma(tr, 14)')).toEqual(v5('ta.rma(ta.tr, 14)'));
+    expect(old(version, 'sma(tr, 5)')).toEqual(v5('ta.sma(ta.tr, 5)'));
+    expect(old(version, 'vwap')).toEqual(v5('ta.vwap'));
+    expect(old(version, 'tr(true)')).toEqual(v5('ta.tr(true)'));
+    expect(old(version, 'vwap(close)')).toEqual(v5('ta.vwap(close)'));
+  });
+
+  it('leaves a variable of the script that has the same name alone', () => {
+    expect(lastOf('//@version=4\nstudy("t")\ntr = high - low\nplot(tr)')).toBeCloseTo(bars[299].high - bars[299].low, 10);
+  });
+
+  it('still refuses the bare names in v5', () => {
+    expect(() => compileScript('//@version=5\nindicator("t")\nplot(tr)')).toThrow(/Undeclared identifier 'tr'/);
+  });
+});
+
+describe('the order of the arguments of strategy calls before v5', () => {
+  // `when` came before comment and alert_message; v5 moved it to the end
+  const sizes = (version: number, body: string) => {
+    const head = `//@version=${version}\nstrategy("t", overlay=true, default_qty_type=strategy.fixed, default_qty_value=1)\n`;
+    return plotValues(runPine(`${head}${body}\nplot(strategy.position_size)`, bars).result);
+  };
+  const open = 'strategy.entry("L", strategy.long, when = bar_index == 10)\n';
+
+  it.each([3, 4])('v%i: strategy.close(id, when) and strategy.close_all(when) wait for their condition', (version) => {
+    const closed = sizes(version, `${open}strategy.close("L", bar_index == 20)`);
+    expect([closed[15], closed[25]]).toEqual([1, 0]);
+    const all = sizes(version, `${open}strategy.close_all(bar_index == 20)`);
+    expect([all[15], all[25]]).toEqual([1, 0]);
+  });
+
+  it.each([3, 4])('v%i: the when of strategy.entry, strategy.order and strategy.exit comes after the comment', (version) => {
+    const entry = sizes(version, 'strategy.entry("L", strategy.long, 1, na, na, "", "", "c", bar_index == 10)');
+    expect([entry[5], entry[15]]).toEqual([0, 1]);
+    const order = sizes(version, 'strategy.order("L", strategy.long, 1, na, na, "", "", "c", bar_index == 10)');
+    expect([order[5], order[15]]).toEqual([0, 1]);
+    const exit = sizes(version, `${open}strategy.exit("X", "L", na, na, na, na, na, close * 2, na, na, na, "", "c", bar_index == 20)`);
+    expect([exit[15], exit[25]]).toEqual([1, 0]);
+  });
+
+  it('v5 keeps when at the end, after disable_alert', () => {
+    const closed = sizes(5, `${open}strategy.close("L", when = bar_index == 20)`);
+    expect([closed[15], closed[25]]).toEqual([1, 0]);
+    expect(() => compileScript('//@version=5\nstrategy("t")\nstrategy.close("L", bar_index == 20)\nplot(close)')).not.toThrow();
+  });
+});
+
 describe('differences between versions', () => {
   it('lets v1 and v2 refer to the variable being declared, and rejects it from v3', () => {
     const body = 'plot(c)';
@@ -98,6 +150,58 @@ plot(array.size(log))`;
     expect(lastOf('//@version=4\nstudy("t")\nplot(rsi(close, open))')).toBeCloseTo(100 - 100 / (1 + bars[299].close / bars[299].open));
     const normal = lastOf('//@version=4\nstudy("t")\nplot(rsi(close, 14))');
     expect(normal).toBeCloseTo(lastOf('//@version=5\nindicator("t")\nplot(ta.rsi(close, 14))'));
+  });
+
+  it('reads rsi(a, b) with a length that is a parameter, a calculation or a choice of integers as the length form', () => {
+    const length = lastOf('//@version=5\nindicator("t")\nplot(ta.rsi(close, 14))');
+    const v4 = (setup: string, call: string) => lastOf(`//@version=4\nstudy("t")\n${setup}\nplot(${call})`);
+    expect(v4('f(len) => rsi(close, len)', 'f(14)')).toBeCloseTo(length);
+    expect(v4('', 'rsi(close, 7 * 2)')).toBeCloseTo(length);
+    expect(v4('len = input(7, "Length")', 'rsi(close, len * 2)')).toBeCloseTo(length);
+    expect(v4('', 'rsi(close, 3 > 2 ? 14 : 21)')).toBeCloseTo(length);
+    expect(v4('', 'rsi(close, -(-14))')).toBeCloseTo(length);
+    // a series on the right side is still a ratio
+    expect(v4('', 'rsi(close, open * 2)')).toBeCloseTo(100 - 100 / (1 + bars[299].close / (bars[299].open * 2)));
+  });
+
+  describe('rsi(a, b) of version 4 tells a length from a series when the script runs', () => {
+    const length = lastOf('//@version=5\nindicator("t")\nplot(ta.rsi(close, 14))');
+    const v4 = (setup: string, call: string) => lastOf(`//@version=4\nstudy("t")\n${setup}\nplot(${call})`);
+    const last = bars[299];
+    const prev = bars[298];
+    const ratio = (a: number, b: number) => 100 - 100 / (1 + a / b);
+    const SERIES = 'up = max(change(close), 0)\ndn = max(-change(close), 0)';
+
+    it.each([
+      ['a copy of a length', 'len = 14\nlen2 = len', 'rsi(close, len2)'],
+      ['the larger of a length and a number', 'len = 14', 'rsi(close, max(len, 2))'],
+      ['an input', '', 'rsi(close, input(14))'],
+      ['a rounded number', '', 'rsi(close, round(14.0))'],
+      ['an input with limits', 'len = input(14, minval = 1)', 'rsi(close, len)'],
+      ['the parameter of a function', 'f(len) => rsi(close, len)', 'f(14)'],
+    ])('reads %s as a length', (_what, setup, call) => {
+      expect(v4(setup, call)).toBeCloseTo(length);
+    });
+
+    it('reads two series as a ratio, also as the parameters of a function', () => {
+      const up = Math.max(last.close - prev.close, 0);
+      const dn = Math.max(prev.close - last.close, 0);
+      expect(v4(SERIES, 'rsi(up, dn)')).toBeCloseTo(ratio(up, dn));
+      expect(v4(`${SERIES}\ng(u, d) => rsi(u, d)`, 'g(up, dn)')).toBeCloseTo(ratio(up, dn));
+      expect(v4('', 'rsi(close, open)')).toBeCloseTo(ratio(last.close, last.open));
+    });
+
+    it('reads a series that is a whole number on the first bar and changes later as a ratio', () => {
+      // 3 on the first bar, 4 on the last: not a length
+      expect(v4('d = 3\nd := bar_index % 2 == 0 ? 3 : 4', 'rsi(close, d)')).toBeCloseTo(ratio(last.close, 4));
+    });
+
+    it('decides for each call of a function on its own', () => {
+      const src = '//@version=4\nstudy("t")\nd = 3\nd := bar_index % 2 == 0 ? 3 : 4\nh(a, b) => rsi(a, b)\nplot(h(close, 14))\nplot(h(close, d))';
+      const { result } = runPine(src, bars);
+      expect(plotValues(result, 0)[299]).toBeCloseTo(length);
+      expect(plotValues(result, 1)[299]).toBeCloseTo(ratio(last.close, 4));
+    });
   });
 
   it('wraps a negative array index in v6 and raises an error before', () => {

@@ -15,6 +15,7 @@ import { paintDrawings } from './drawPaint';
 import { paintGlyph } from './glyphs';
 import type { ColorBarsOut, FillOut, HlineOut, PlotOut, RunResult, ShapeOut } from './outputs';
 import type { Bar } from './values';
+import type { PineVer } from './versions';
 import { pineColorNew, pineColorT } from './pineTaLib';
 import { plainMessage } from './protocol';
 import { paintOrders } from './orderMarks';
@@ -574,6 +575,8 @@ export interface PineInstanceSpec {
   /** saved script name (`PINE_...`), the key the store and the diagnostics use */
   savedName: string;
   code: string;
+  /** the version of a script that has no `//@version` line */
+  version?: PineVer;
   title: string;
   shortTitle: string;
   /** overlay script: everything is drawn on the main chart */
@@ -586,6 +589,15 @@ const TICK_MIN_MS = 250;
 /** how long fetched bars of another symbol are used before they are fetched again, and how many rounds of fetching a run may take */
 const REQUEST_TTL_MS = 60000;
 const REQUEST_ROUNDS = 3;
+/** how long the bars of another symbol are waited for; without them the script runs with na where it needed them */
+const REQUEST_FETCH_MS = 15000;
+
+/** what `p` gives, or null when it fails or `ms` pass without an answer */
+const orNull = <T,>(p: Promise<T | null>, ms: number): Promise<T | null> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    p.then((v) => { clearTimeout(timer); resolve(v); }, () => { clearTimeout(timer); resolve(null); });
+  });
 let liveSeq = 0;
 
 const spacingSeconds = (data: KLineData[]): number => {
@@ -677,7 +689,9 @@ export class PineInstance {
     const started = Date.now();
     try {
       const ctx = execContextFor(spacing, bars[bars.length - 1].time);
-      const run = await this.runWithRequests({ code: this.spec.code, bars, ctx, inputs: params as any[], session: this.session });
+      const run = await this.runWithRequests({ code: this.spec.code, version: this.spec.version, bars, ctx, inputs: params as any[], session: this.session });
+      // the copy was taken off the chart while it ran: its reports were cleared and must stay cleared
+      if (this.disposed) return null;
       this.lastMs = Date.now() - started;
       this.done = { sig, shape, run, at: Date.now() };
       report(this.spec.savedName, run);
@@ -690,6 +704,7 @@ export class PineInstance {
       return run;
     } catch (err) {
       this.done = null;
+      if (this.disposed) return null;
       const e = err as { message?: string; line?: number };
       setPineRuntimeDiagnostic(this.spec.savedName, { level: 'error', message: plainMessage(String(e?.message ?? err)), line: e?.line, timestamp: Date.now() });
       return null;
@@ -716,7 +731,7 @@ export class PineInstance {
     let run = await runScript({ ...input, requestData });
     for (let round = 0; round < REQUEST_ROUNDS && run.requests.length > 0; round++) {
       const missing = run.requests.filter((r) => !(r.key in requestData));
-      const got = await Promise.all(missing.map(async (r) => [r.key, await fetchRequestedBars(r, span)] as const));
+      const got = await Promise.all(missing.map(async (r) => [r.key, await orNull(fetchRequestedBars(r, span), REQUEST_FETCH_MS)] as const));
       let any = false;
       for (const [key, bars] of got) {
         if (!bars) continue;
@@ -727,6 +742,9 @@ export class PineInstance {
       if (!any) break;
       run = await runScript({ ...input, requestData });
     }
+    // a run that stopped for want of bars that did not come is made once more without them: it gives na where it
+    // needed them, and when it fails, the failure is shown, not held back to wait for bars that are not coming
+    if (run.partial) run = await runScript({ ...input, requestData, giveUp: true });
     return run;
   }
 

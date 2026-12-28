@@ -23,6 +23,7 @@ import { deadlineIn, run } from './pine/interpreter';
 import { compileCached } from './pine/protocol';
 import { registerPineInstance, releasePineInstance, setPineRedraw } from './pine/renderer';
 import { sampleBars } from './pine/sample';
+import { hasVersionLine } from './pine/versions';
 
 export type {
   ParsedPineScript,
@@ -220,7 +221,7 @@ function infoOf(script: CompiledScript): PineScriptInfo {
 /** run the script over generated bars so mistakes that only show at run time surface in the editor */
 function dryRun(script: CompiledScript): string | null {
   try {
-    run(script, sampleBars(300), { symbol: 'SAMPLE', description: 'Sample', digits: 2, point: 0.01, timeframe: '15', timezone: 'UTC' }, { deadline: deadlineIn(150) });
+    run(script, sampleBars(300), { symbol: 'SAMPLE', description: 'Sample', digits: 2, point: 0.01, timeframe: '15', timezone: 'UTC' }, { deadline: deadlineIn(150), checking: true });
     return null;
   } catch (err) {
     const message = String((err as Error)?.message ?? err);
@@ -229,10 +230,11 @@ function dryRun(script: CompiledScript): string | null {
   }
 }
 
-export function validatePineScript(code: string): PineValidation {
+/** the checks of the editor: the script compiles, and it runs over sample bars; a script without a version line is read as `assumed` */
+function checkScript(code: string, assumed?: PineVersion): PineValidation {
   let script: CompiledScript;
   try {
-    script = compileCached(code);
+    script = compileCached(code, assumed);
   } catch (err) {
     const known = err instanceof PineSyntaxError || (err as Error)?.name === 'PineError';
     return { ok: false, phase: 'parse', error: known ? (err as Error).message : `Could not read the script: ${(err as Error)?.message ?? err}`, warnings: [] };
@@ -246,10 +248,33 @@ export function validatePineScript(code: string): PineValidation {
   return { ok: true, parsed, warnings: parsed.warnings };
 }
 
+/** the version of the saved script `id`, which a text without a `//@version` line replaces: 6 for a record that has none; undefined for a new script */
+function versionOfSaved(id?: string): PineVersion | undefined {
+  const saved = id ? getSavedPineIndicators().find((s) => s.id === id) : undefined;
+  return saved ? saved.version ?? 6 : undefined;
+}
+
+/**
+ * Check a script for the editor. `existingId` is the saved script the text will replace: a text without a
+ * version line is read as the version that script has, so saving it again does not change what it does.
+ */
+export function validatePineScript(code: string, existingId?: string): PineValidation {
+  const assumed = versionOfSaved(existingId);
+  const result = checkScript(code, assumed);
+  if (result.ok || hasVersionLine(code) || assumed === 6) return result;
+  // a new script without a version line is version 1, which is not what a script written today expects
+  if (!checkScript(code, 6).ok) return result;
+  return { ...result, error: `${result.error} The script has no //@version line, so it is read as version 1. It works as version 6: add //@version=6 as its first line.` };
+}
+
 // ------------------------------------------------------------------ saved scripts
 
+let lastStamp = 0;
+/** milliseconds since 1970 that are never the same twice: two scripts saved within one millisecond still get names of their own */
+const uniqueStamp = (): number => (lastStamp = Math.max(Date.now(), lastStamp + 1));
+
 export function compileAndRegisterPineScript(code: string, existingId?: string): SavedPineIndicator {
-  const check = validatePineScript(code);
+  const check = validatePineScript(code, existingId);
   if (!check.ok || !check.parsed) {
     throw new Error(check.error || 'Failed to compile Pine Script');
   }
@@ -257,8 +282,9 @@ export function compileAndRegisterPineScript(code: string, existingId?: string):
 
   const list = getSavedPineIndicators();
   const existing = existingId ? list.find((s) => s.id === existingId) : undefined;
-  const id = existing?.id || `pine_${Date.now()}`;
-  const name = existing?.name || `PINE_${Date.now().toString(36).toUpperCase()}`;
+  const stamp = existing ? 0 : uniqueStamp();
+  const id = existing?.id || `pine_${stamp}`;
+  const name = existing?.name || `PINE_${stamp.toString(36).toUpperCase()}`;
 
   const saved: SavedPineIndicator = {
     id,
@@ -296,7 +322,7 @@ export function hasPineForceOverlay(name: string): boolean {
   if (!saved || saved.isMain) return false;
   if (saved.needsMainPane !== undefined) return saved.needsMainPane;
   try {
-    const compiled = compileCached(saved.code);
+    const compiled = compileCached(saved.code, saved.version ?? 6);
     return compiled.meta.forceOverlay || compiled.meta.barcolors > 0 || compiled.kind === 'strategy';
   } catch {
     return false;
@@ -311,7 +337,7 @@ export function mountPine(savedName: string): { name: string; mainName?: string 
   const saved = getSavedPineIndicators().find((p) => p.name === savedName);
   if (!saved) return null;
   return registerPineInstance(
-    { savedName, code: saved.code, title: saved.title, shortTitle: saved.shortTitle, isMain: saved.isMain, defaults: saved.inputs.map((i) => i.defaultVal) },
+    { savedName, code: saved.code, version: saved.version ?? 6, title: saved.title, shortTitle: saved.shortTitle, isMain: saved.isMain, defaults: saved.inputs.map((i) => i.defaultVal) },
     hasPineForceOverlay(savedName)
   );
 }

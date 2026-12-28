@@ -99,6 +99,13 @@ describe('dueEvents', () => {
     expect(due.map((e) => e.time)).toEqual([T + P, T + 2 * P]);
   });
 
+  it('takes every call of an alert() that asks for all of them, and one of the others', () => {
+    const any = { condition: ANY_CALL, mode: 'bar' as const, lastBarTime: T };
+    const calls = (freq: 'all' | 'bar') => [ev(T + P, { title: ANY_CALL, freq, message: 'a' }), ev(T + P, { title: ANY_CALL, freq, message: 'b' }), ev(T + 2 * P, { title: ANY_CALL, freq, message: 'c' })];
+    expect(dueEvents(calls('all'), any, P, T + 2 * P + 1000).map((e) => e.message)).toEqual(['a', 'b', 'c']);
+    expect(dueEvents(calls('bar'), any, P, T + 2 * P + 1000).map((e) => e.message)).toEqual(['a', 'c']);
+  });
+
   it('follows its own condition only', () => {
     expect(dueEvents([ev(T + P, { title: 'Down' })], waiting, P, T + P + 1)).toEqual([]);
   });

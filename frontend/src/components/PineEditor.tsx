@@ -13,18 +13,20 @@ export interface PineEditorProps {
   onChange: (code: string) => void;
   /** Ctrl+Enter or Cmd+Enter */
   onCompile: () => void;
+  /** the saved script the text will replace, if any: a text without a version line is checked as that script's version */
+  scriptId?: string;
 }
 
 /**
  * The Pine source editor (CodeMirror) with the list of problems under it. Loaded on demand: see
  * pineEditor/PineEditorSlot.tsx. The behaviour lives in services/pine/editor.
  */
-export const PineEditor: React.FC<PineEditorProps> = ({ value, onChange, onCompile }) => {
+export const PineEditor: React.FC<PineEditorProps> = ({ value, onChange, onCompile, scriptId }) => {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const extensions = useRef<Extension[]>([]);
-  const latest = useRef({ onChange, onCompile });
-  latest.current = { onChange, onCompile }; // the editor outlives renders: it calls whatever is current
+  const latest = useRef({ onChange, onCompile, scriptId });
+  latest.current = { onChange, onCompile, scriptId }; // the editor outlives renders: it calls whatever is current
   const [checked, setChecked] = useState<PineValidation | null>(null);
 
   // Both effects are layout effects on purpose: they run inside the commit, before any later keystroke. A
@@ -35,7 +37,7 @@ export const PineEditor: React.FC<PineEditorProps> = ({ value, onChange, onCompi
         onChange: (code) => latest.current.onChange(code),
         onCompile: () => latest.current.onCompile(),
         onChecked: setChecked,
-        validate: validatePineScript,
+        validate: (code) => validatePineScript(code, latest.current.scriptId),
       },
       document.documentElement.dataset.theme !== 'light'
     );

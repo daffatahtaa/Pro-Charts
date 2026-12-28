@@ -11,6 +11,7 @@
 // same bar). With process_orders_on_close the market orders are filled at the close of the bar that placed them.
 
 import type { Bar } from './values';
+import type { PineVer } from './versions';
 
 export type Dir = 'long' | 'short';
 export type QtyType = 'fixed' | 'cash' | 'percent_of_equity';
@@ -36,15 +37,23 @@ export interface BrokerConfig {
   processOnClose: boolean;
   /** percent per year, for the Sharpe and Sortino ratios */
   riskFreeRate: number;
+  /** which open trades a close order takes first: the oldest of the position, or the ones of the entry it names */
+  closeRule: 'FIFO' | 'ANY';
+  /** version 6: an exit with a price and a distance in ticks for the same level uses the one the price reaches first */
+  nearestExitLevel: boolean;
+  /** percent of the price of a position that has to be held in funds, for long and for short; 0 asks for nothing */
+  marginLong: number;
+  marginShort: number;
 }
 
-export const defaultConfig = (): BrokerConfig => ({
+/** what strategy() uses for what the script does not set; the reference changed these between versions */
+export const defaultConfig = (version: PineVer = 5): BrokerConfig => ({
   title: '',
   currency: 'USD',
-  initialCapital: 1_000_000,
+  initialCapital: version === 4 || version === 6 ? 100_000 : 1_000_000,
   pyramiding: 0,
-  qtyType: 'fixed',
-  qtyValue: 1,
+  qtyType: version >= 6 ? 'percent_of_equity' : 'fixed',
+  qtyValue: version >= 6 ? 100 : 1,
   commissionType: 'percent',
   commissionValue: 0,
   slippage: 0,
@@ -52,6 +61,10 @@ export const defaultConfig = (): BrokerConfig => ({
   pointValue: 1,
   processOnClose: false,
   riskFreeRate: 2,
+  closeRule: 'FIFO',
+  nearestExitLevel: version >= 6,
+  marginLong: version >= 6 ? 100 : 0,
+  marginShort: version >= 6 ? 100 : 0,
 });
 
 export interface Trade {
@@ -512,8 +525,8 @@ export class Broker {
       if (!this.matches(x, t)) continue;
       const sgn = sign(t.dir);
       const side = -sgn; // the order that closes it
-      const limit = x.limit ?? (x.profit !== undefined ? t.entryPrice + sgn * x.profit * tick : undefined);
-      const stop = x.stop ?? (x.loss !== undefined ? t.entryPrice - sgn * x.loss * tick : undefined);
+      const limit = this.level(x.limit, x.profit !== undefined ? t.entryPrice + sgn * x.profit * tick : undefined, sgn > 0 ? Math.min : Math.max);
+      const stop = this.level(x.stop, x.loss !== undefined ? t.entryPrice - sgn * x.loss * tick : undefined, sgn > 0 ? Math.max : Math.min);
       const exitWith = (u: number, price: number, slip: boolean, comment: string): void => {
         out.push({
           u, pri: slip ? 0 : 1, seq: x.seq,
@@ -545,10 +558,19 @@ export class Broker {
     }
   }
 
+  /**
+   * The level of an exit that gives it as a price and as a distance from the entry: the price, or in version 6
+   * the one that is reached first (`nearer` picks it).
+   */
+  private level(price: number | undefined, fromEntry: number | undefined, nearer: (a: number, b: number) => number): number | undefined {
+    if (price === undefined || fromEntry === undefined) return price ?? fromEntry;
+    return this.cfg.nearestExitLevel ? nearer(price, fromEntry) : price;
+  }
+
   private trailOf(x: ExitOrder, t: Trade): { activation: number; offset: number } | null {
     if (x.trailOffset === undefined) return null;
     const sgn = sign(t.dir);
-    const activation = x.trailPrice ?? (x.trailPoints !== undefined ? t.entryPrice + sgn * x.trailPoints * this.cfg.mintick : undefined);
+    const activation = this.level(x.trailPrice, x.trailPoints !== undefined ? t.entryPrice + sgn * x.trailPoints * this.cfg.mintick : undefined, sgn > 0 ? Math.min : Math.max);
     if (activation === undefined) return null;
     return { activation, offset: x.trailOffset * this.cfg.mintick };
   }
@@ -593,6 +615,10 @@ export class Broker {
     if (x.qty !== undefined) qty = Math.min(qty, x.qty);
     else if (x.qtyPct !== undefined) qty = (t.qty * Math.min(100, Math.max(0, x.qtyPct))) / 100;
     if (!(qty > 0)) return;
+    if (x.from !== '' && this.cfg.closeRule === 'FIFO' && this.s.trades.some((o) => o.seq < t.seq && o.entryId !== t.entryId)) {
+      // ponytail: an exit order is kept on the trade it names; the reference closes the oldest trades first, so this differs when entries are stacked
+      this.notice(`An exit order closed the trade of entry "${t.entryId}" while an older trade of another entry was open. With close_entries_rule = "FIFO" the Pine reference closes the oldest trades first; this tester closes the trade the exit names.`);
+    }
     this.closeTrade(t, qty, price, x.id, comment, i, bar.time);
   }
 
@@ -604,10 +630,13 @@ export class Broker {
     this.advance(path, u);
     if (o.kind === 'close' || o.kind === 'close_all') {
       const targets = s.trades.filter((t) => o.kind === 'close_all' || t.entryId === o.id);
+      if (targets.length === 0) return;
       const total = targets.reduce((n, t) => n + t.qty, 0);
-      let left = o.qty !== undefined ? o.qty : o.qtyPct !== undefined ? (total * o.qtyPct) / 100 : Infinity;
+      let left = Math.min(total, o.qty !== undefined ? o.qty : o.qtyPct !== undefined ? (total * o.qtyPct) / 100 : total);
       const label = o.kind === 'close' ? `Close entry(s) order ${o.id}` : 'Close position order';
-      for (const t of targets) {
+      // the size comes from the entry the order names; the trades it takes it from are the oldest ones unless the rule is ANY
+      const queue = o.kind === 'close' && this.cfg.closeRule === 'FIFO' ? s.trades.slice() : targets;
+      for (const t of queue) {
         if (!(left > 0)) break;
         const q = Math.min(t.qty, left);
         left -= q;
@@ -622,10 +651,12 @@ export class Broker {
     if (!(qty > 0)) { this.reject(`${o.id}: the quantity is zero`); return; }
     const opposite = s.trades.filter((t) => t.dir !== dir);
     const oppositeQty = opposite.reduce((n, t) => n + t.qty, 0);
+    const funds = this.equity(price); // what the size of the entry was worked out from, before anything closes
     if (o.kind === 'entry') {
       const same = s.trades.filter((t) => t.dir === dir).length;
       if (oppositeQty === 0 && same >= Math.max(1, this.cfg.pyramiding)) { this.reject(`pyramiding:${Math.max(1, this.cfg.pyramiding)}`); return; }
       for (const t of opposite) this.closeTrade(t, t.qty, price, o.id, o.comment, i, bar.time);
+      this.checkFunds(dir, qty, price, funds);
       this.openTrade(dir, o.id, qty, price, o.comment, i, bar.time, u);
     } else {
       let toClose = Math.min(qty, oppositeQty);
@@ -636,9 +667,25 @@ export class Broker {
         this.closeTrade(t, q, price, o.id, o.comment, i, bar.time);
       }
       const rest = qty - Math.min(qty, oppositeQty);
-      if (rest > EPS) this.openTrade(dir, o.id, rest, price, o.comment, i, bar.time, u);
+      if (rest > EPS) {
+        this.checkFunds(dir, rest, price, funds);
+        this.openTrade(dir, o.id, rest, price, o.comment, i, bar.time, u);
+      }
     }
     this.afterFill(o, qty);
+  }
+
+  /**
+   * Where a margin is asked for, the reference opens no entry that needs more funds than the strategy has: the
+   * position, with this entry, may not be worth more than the funds at that margin. This opens it and says so.
+   */
+  private checkFunds(dir: Dir, qty: number, price: number, funds: number): void {
+    const margin = dir === 'long' ? this.cfg.marginLong : this.cfg.marginShort;
+    if (!(margin > 0)) return;
+    const held = this.s.trades.reduce((n, t) => (t.dir === dir ? n + t.qty : n), 0);
+    if ((held + qty) * price * this.cfg.pointValue * (margin / 100) > funds * (1 + 1e-6)) {
+      this.notice(`An entry took the position beyond the funds of the strategy at a margin of ${margin}%. The reference does not open such an entry, so its trades and results can differ from these.`);
+    }
   }
 
   /** orders in the same one-cancels-other group as a filled order are cancelled, or cut by what filled */
