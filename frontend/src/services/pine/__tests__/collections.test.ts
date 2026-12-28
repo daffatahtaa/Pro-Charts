@@ -60,8 +60,9 @@ plot(array.percentrank(array.from(10.0, 20.0, 30.0, 40.0), 1))`);
     expect(v[0]).toBe(3);
     expect(v[1]).toBe(5);
     expect(v[2]).toBe(1);
-    expect(v[3]).toBe(2);
-    expect(v[4]).toBeCloseTo(2.2, 10);
+    // the k-th smallest of five values stands at (k - 0.5) / 5, so 25 % is between the first and the second
+    expect(v[3]).toBeCloseTo(1.75, 10);
+    expect(v[4]).toBeCloseTo(2, 10);
     expect(v[5]).toBe(50);
   });
 

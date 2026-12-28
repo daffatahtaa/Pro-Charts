@@ -144,9 +144,9 @@ function shapeImpl(kind: 'shape' | 'char'): Impl {
 def('plotshape', 'series,title,style,location,color,offset,text,textcolor,editable,size,show_last,display,format,precision,force_overlay,transp', shapeImpl('shape'));
 def('plotchar', 'series,title,char,location,color,offset,text,textcolor,editable,size,show_last,display,format,precision,force_overlay,transp', shapeImpl('char'));
 
-def('plotarrow', 'series,title,colorup,colordown,offset,minheight,maxheight,editable,show_last,display,format,precision,transp', (a, c) => {
+def('plotarrow', 'series,title,colorup,colordown,offset,minheight,maxheight,editable,show_last,display,format,precision,force_overlay,transp', (a, c) => {
   const site = siteOf(c);
-  const [series, title, colorup, colordown, offset, minheight, maxheight, , , display, , , transp] = a;
+  const [series, title, colorup, colordown, offset, minheight, maxheight, , , display, , , force, transp] = a;
   const rt = c.rt;
   const s = rt.out.shape(site, () => ({
     kind: 'arrow' as const,
@@ -156,7 +156,7 @@ def('plotarrow', 'series,title,colorup,colordown,offset,minheight,maxheight,edit
     size: 'auto',
     offset: Math.trunc(num(offset, 0)),
     visible: displayVisible(display),
-    forceOverlay: false,
+    forceOverlay: Boolean(force),
     minheight: num(minheight, 5),
     maxheight: num(maxheight, 100),
   }));
@@ -593,10 +593,12 @@ for (const [name, fn] of Object.entries(TA)) {
       case 'ta.highest': case 'ta.lowest': case 'ta.highestbars': case 'ta.lowestbars': return ['source', 'length'];
       case 'ta.pivothigh': case 'ta.pivotlow': return ['source', 'leftbars', 'rightbars'];
       case 'ta.change': return ['source', 'length'];
-      case 'ta.kc': return ['series', 'length', 'mult', 'useTrueRange'];
+      case 'ta.kc': case 'ta.kcw': return ['series', 'length', 'mult', 'useTrueRange'];
+      case 'ta.cmo': case 'ta.mfi': return ['series', 'length'];
+      case 'ta.correlation': return ['source1', 'source2', 'length'];
       case 'ta.rsi': return ['source', 'length', '__ratio'];
       case 'ta.stdev': case 'ta.variance': return ['source', 'length', 'biased'];
-      case 'ta.alma': return ['series', 'length', 'offset', 'sigma'];
+      case 'ta.alma': return ['series', 'length', 'offset', 'sigma', 'floor'];
       case 'ta.linreg': return ['source', 'length', 'offset'];
       case 'ta.cross': case 'ta.crossover': case 'ta.crossunder': return ['source1', 'source2'];
       case 'ta.valuewhen': return ['condition', 'source', 'occurrence'];
@@ -659,7 +661,7 @@ const MATH_FNS: Record<string, (...x: number[]) => any> = {
   log: Math.log, log10: Math.log10, sign: Math.sign, sin: Math.sin, sqrt: Math.sqrt, tan: Math.tan,
   todegrees: PINE_MATH_OBJECT.todegrees, toradians: PINE_MATH_OBJECT.toradians,
 };
-for (const [k, f] of Object.entries(MATH_FNS)) def(`math.${k}`, ['number'], (a) => (isNa(a[0]) ? NA : f(Number(a[0]))));
+for (const [k, f] of Object.entries(MATH_FNS)) def(`math.${k}`, paramsOfV6(`math.${k}`), (a) => (isNa(a[0]) ? NA : f(Number(a[0]))));
 def('math.pow', ['base', 'exponent'], (a) => Math.pow(a[0], a[1]));
 def('math.round', ['number', 'precision'], (a) => PINE_MATH_OBJECT.round(a[0], a[1]));
 def('math.max', null, (a) => (a.some(isNa) ? NA : Math.max(...a.map(Number))), { variadic: true });

@@ -82,10 +82,12 @@ export const ARRAY_MORE: Record<string, any> = {
   percentile_linear_interpolation: (a: any[], p: any) => {
     const s = nums(listOf(a, 'array.percentile_linear_interpolation')).sort(ascending);
     if (!s.length) return NaN;
-    const pos = (Math.min(100, Math.max(0, Number(p))) / 100) * (s.length - 1);
+    // linear interpolation between the closest ranks: the k-th smallest of n values stands at (k - 0.5) / n
+    const pos = (Math.min(100, Math.max(0, Number(p))) / 100) * s.length - 0.5;
+    if (pos <= 0) return s[0];
+    if (pos >= s.length - 1) return s[s.length - 1];
     const lo = Math.floor(pos);
-    const hi = Math.ceil(pos);
-    return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+    return s[lo] + (s[lo + 1] - s[lo]) * (pos - lo);
   },
   /** the share of the elements (in percent) that are less than or equal to the element at `index` */
   percentrank: (a: any[], index: any) => {

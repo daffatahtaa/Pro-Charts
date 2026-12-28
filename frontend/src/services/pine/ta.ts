@@ -70,11 +70,11 @@ function swmaStep(st: St, src: number): number {
   return (b[n - 4] * 1 + b[n - 3] * 2 + b[n - 2] * 2 + b[n - 1] * 1) / 6;
 }
 
-function almaStep(st: St, src: number, len: number, offset = 0.85, sigma = 6): number {
+function almaStep(st: St, src: number, len: number, offset = 0.85, sigma = 6, floor = false): number {
   const b = hist(st, 'b', src);
   len = Math.trunc(len);
   if (b.length < len) return nan;
-  const m = Math.floor(offset * (len - 1));
+  const m = floor ? Math.floor(offset * (len - 1)) : offset * (len - 1);
   const s = len / sigma;
   let norm = 0;
   let sum = 0;
@@ -281,7 +281,7 @@ function bbStep(st: St, src: number, len: number, mult: number): number[] {
 function kcStep(st: St, rt: Rt, src: number, len: number, mult: number, useTr = true): number[] {
   const basis = emaStep(sub(st, 'e'), src, len);
   const b = rt.bars[rt.bar];
-  const range = useTr ? trStep(sub(st, 't'), rt, true) : b.high - b.low;
+  const range = useTr ? trStep(sub(st, 't'), rt, false) : b.high - b.low; // ta.tr: na on the first bar
   const r = emaStep(sub(st, 'r'), range, len);
   return [basis, basis + r * mult, basis - r * mult];
 }
@@ -324,7 +324,7 @@ function tsiStep(st: St, src: number, shortLen: number, longLen: number): number
   const ch = isN(prev) ? nan : src - prev;
   const num = emaStep(sub(st, 'n2'), emaStep(sub(st, 'n1'), ch, longLen), shortLen);
   const den = emaStep(sub(st, 'd2'), emaStep(sub(st, 'd1'), Math.abs(ch), longLen), shortLen);
-  return (100 * num) / den;
+  return num / den;
 }
 
 function dmiStep(st: St, rt: Rt, diLen: number, adxLen: number): number[] {
@@ -335,7 +335,7 @@ function dmiStep(st: St, rt: Rt, diLen: number, adxLen: number): number[] {
   const down = p ? p.low - b.low : nan;
   const plusDm = isN(up) ? nan : up > down && up > 0 ? up : 0;
   const minusDm = isN(down) ? nan : down > up && down > 0 ? down : 0;
-  const tr = rmaStep(sub(st, 'tr'), trStep(sub(st, 't'), rt, true), diLen);
+  const tr = rmaStep(sub(st, 'tr'), trStep(sub(st, 't'), rt, false), diLen); // ta.tr: na on the first bar, like plusDm
   const plus = (100 * rmaStep(sub(st, 'p'), plusDm, diLen)) / tr;
   const minus = (100 * rmaStep(sub(st, 'm'), minusDm, diLen)) / tr;
   const sum = plus + minus;
@@ -367,46 +367,34 @@ function supertrendStep(st: St, rt: Rt, factor: number, atrLen: number): number[
 }
 
 function sarStep(st: St, rt: Rt, start: number, inc: number, max: number): number {
-  const b = rt.bars[rt.bar];
-  if (rt.bar === 0) {
-    st.init = true;
-    return nan;
-  }
-  const p = rt.bars[rt.bar - 1];
-  if (st.init) {
-    st.init = false;
-    st.long = b.close > p.close;
-    st.sar = st.long ? p.low : p.high;
-    st.ep = st.long ? b.high : b.low;
+  const i = rt.bar;
+  if (i === 0) return nan;
+  const b = rt.bars[i];
+  const p = rt.bars[i - 1];
+  if (i === 1) {
+    st.up = b.close > p.close;
+    st.ep = st.up ? b.high : b.low;
+    st.sar = st.up ? p.low : p.high;
+    st.first = true;
     st.af = start;
-    return st.sar;
   }
-  let sar = st.sar + st.af * (st.ep - st.sar);
-  if (st.long) {
-    sar = Math.min(sar, p.low, rt.bar > 1 ? rt.bars[rt.bar - 2].low : p.low);
-    if (b.low < sar) {
-      st.long = false;
-      sar = st.ep;
-      st.ep = b.low;
-      st.af = start;
-    } else if (b.high > st.ep) {
-      st.ep = b.high;
-      st.af = Math.min(st.af + inc, max);
-    }
-  } else {
-    sar = Math.max(sar, p.high, rt.bar > 1 ? rt.bars[rt.bar - 2].high : p.high);
-    if (b.high > sar) {
-      st.long = true;
-      sar = st.ep;
-      st.ep = b.high;
-      st.af = start;
-    } else if (b.low < st.ep) {
-      st.ep = b.low;
-      st.af = Math.min(st.af + inc, max);
-    }
+  st.sar += st.af * (st.ep - st.sar);
+  // the reversal is tested on the value before it is held back by the last two bars
+  if (st.up ? st.sar > b.low : st.sar < b.high) {
+    st.first = true;
+    st.up = !st.up;
+    st.sar = st.up ? Math.min(b.low, st.ep) : Math.max(b.high, st.ep);
+    st.ep = st.up ? b.high : b.low;
+    st.af = start;
   }
-  st.sar = sar;
-  return sar;
+  if (!st.first && (st.up ? b.high > st.ep : b.low < st.ep)) {
+    st.ep = st.up ? b.high : b.low;
+    st.af = Math.min(st.af + inc, max);
+  }
+  const p2 = i > 1 ? rt.bars[i - 2] : undefined;
+  st.sar = st.up ? Math.min(st.sar, p.low, p2 ? p2.low : Infinity) : Math.max(st.sar, p.high, p2 ? p2.high : -Infinity);
+  st.first = false;
+  return st.sar;
 }
 
 /** volume weighted average price; it starts again every day, or where `anchor` is true. With `mult` the result is [vwap, upper, lower] */
@@ -533,7 +521,7 @@ export const TA: Record<string, TaFn> = {
   'ta.vwma': (st, a, rt) => smaStep(sub(st, 'n'), a[0] * bar(rt).volume, a[1]) / smaStep(sub(st, 'd'), bar(rt).volume, a[1]),
   'ta.hma': (st, a) => hmaStep(st, a[0], a[1]),
   'ta.swma': (st, a) => swmaStep(st, a[0]),
-  'ta.alma': (st, a) => almaStep(st, a[0], a[1], a[2] ?? 0.85, a[3] ?? 6),
+  'ta.alma': (st, a) => almaStep(st, a[0], a[1], a[2] ?? 0.85, a[3] ?? 6, a[4] === true),
   'ta.stdev': (st, a) => stdevStep(st, a[0], a[1], a[2] ?? true),
   'ta.variance': (st, a) => varianceStep(st, a[0], a[1], a[2] ?? true),
   'ta.dev': (st, a) => devStep(st, a[0], a[1]),
@@ -603,8 +591,9 @@ export const TA: Record<string, TaFn> = {
   },
   'ta.rci': (st, a) => rciStep(st, a[0], a[1]),
   'ta.pivot_point_levels': (st, a, rt) => pivotLevelsStep(st, rt, String(a[0]), a[1], a[2] === true),
-  'ta.pivothigh': (st, a, rt) => (a[2] === undefined ? pivotStep(st, bar(rt).high, a[0], a[1], true) : pivotStep(st, a[0], a[1], a[2], true)),
-  'ta.pivotlow': (st, a, rt) => (a[2] === undefined ? pivotStep(st, bar(rt).low, a[0], a[1], false) : pivotStep(st, a[0], a[1], a[2], false)),
+  // without a source the pivot is found on the highs (or lows): ta.pivothigh(5, 5), or named without `source`
+  'ta.pivothigh': (st, a, rt) => (a[2] === undefined ? pivotStep(st, bar(rt).high, a[0], a[1], true) : pivotStep(st, a[0] === undefined ? bar(rt).high : a[0], a[1], a[2], true)),
+  'ta.pivotlow': (st, a, rt) => (a[2] === undefined ? pivotStep(st, bar(rt).low, a[0], a[1], false) : pivotStep(st, a[0] === undefined ? bar(rt).low : a[0], a[1], a[2], false)),
   'ta.crossover': (st, a) => {
     const r = !isN(st.pa) && !isN(st.pb) && a[0] > a[1] && st.pa <= st.pb;
     st.pa = a[0];
@@ -659,10 +648,12 @@ export const TA: Record<string, TaFn> = {
     const w = windowOf(hist(st, 'b', a[0]), a[1]);
     if (!w || w.some(isN)) return nan;
     const s = [...w].sort((x, y) => x - y);
-    const pos = (a[2] / 100) * (s.length - 1);
+    // linear interpolation between the closest ranks: the k-th smallest of n values stands at (k - 0.5) / n
+    const pos = (a[2] / 100) * s.length - 0.5;
+    if (pos <= 0) return s[0];
+    if (pos >= s.length - 1) return s[s.length - 1];
     const lo = Math.floor(pos);
-    const hi = Math.ceil(pos);
-    return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+    return s[lo] + (s[lo + 1] - s[lo]) * (pos - lo);
   },
 };
 

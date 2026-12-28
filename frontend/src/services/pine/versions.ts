@@ -148,6 +148,8 @@ export const PARAM_ALIASES: Record<string, Record<string, string>> = {
   'strategy.entry': { long: 'direction' },
   'strategy.order': { long: 'direction' },
   indicator: { resolution: 'timeframe', resolution_gaps: 'timeframe_gaps' },
+  // the reference names the parameters of fill(hline, hline) differently from fill(plot, plot)
+  fill: { hline1: 'plot1', hline2: 'plot2' },
 };
 
 /** positional order in v3 and v4, where `transp` sat inside the list */
