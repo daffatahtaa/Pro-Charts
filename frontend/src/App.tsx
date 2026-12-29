@@ -20,6 +20,7 @@ import {
 import { useChartStore } from './store/useChartStore';
 import { SnapshotMenuDropdown } from './components/SnapshotMenuDropdown';
 import { TopToolbar } from './components/TopToolbar';
+import { HEADER_BOX } from './components/ui/header';
 import { WorkspaceTabsBar } from './components/WorkspaceTabsBar';
 import { LeftDrawingBar } from './components/LeftDrawingBar';
 import { MultiChartGrid } from './components/MultiChartGrid';
@@ -280,7 +281,7 @@ export function App() {
     >
       {/* Header: workspace tabs and toolbar */}
       {!isChartFullscreen && (
-        <div className="ui-scaled shrink-0 rounded-md overflow-hidden bg-panel">
+        <div className={HEADER_BOX}>
           <WorkspaceTabsBar />
           <TopToolbar />
         </div>

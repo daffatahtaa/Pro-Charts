@@ -31,7 +31,7 @@ import { shortcutHint } from '../utils/shortcuts';
 import { LAYOUTS, paneIdsFor } from '../utils/layouts';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
-import { HEADER_BUTTON, HEADER_ICON } from './ui/headerButton';
+import { HEADER_BUTTON, HEADER_ICON } from './ui/header';
 import { Save as SaveIcon, Search as SearchIcon, Settings as GearIcon } from './icons';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
@@ -203,7 +203,7 @@ export const TopToolbar: React.FC = () => {
       : timeframe;
 
   return (
-    <header className="h-[38px] bg-surface border-b border-line flex items-center justify-between px-2 shrink-0 z-30">
+    <header className="h-[38px] bg-surface border-b border-line rounded-b-md flex items-center justify-between px-2 shrink-0 z-30">
       {/* Left group */}
       <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
         {/* Symbol Search Trigger */}

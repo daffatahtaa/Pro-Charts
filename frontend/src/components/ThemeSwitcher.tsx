@@ -11,7 +11,7 @@ import {
   THEMES,
   type ThemeName,
 } from '../services/theme';
-import { HEADER_BUTTON, HEADER_ICON } from './ui/headerButton';
+import { HEADER_BUTTON, HEADER_ICON } from './ui/header';
 
 const ICONS = { dark: Moon, light: Sun, navy: Waves } as const;
 
@@ -81,7 +81,7 @@ export const ThemeSwitcher: React.FC = () => {
       >
         <Current size={HEADER_ICON} />
       </button>
-      {/* fixed, like the other menus of the header: its container clips what hangs below it */}
+      {/* fixed, like the timeframe and chart style menus of the header */}
       {open && (
         <div
           role="menu"
