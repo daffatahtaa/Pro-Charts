@@ -31,6 +31,7 @@ import { shortcutHint } from '../utils/shortcuts';
 import { LAYOUTS, paneIdsFor } from '../utils/layouts';
 import { ChartType, getTimeframeSeconds, LayoutMode, parseInterval } from '../types/chart';
 import { ThemeSwitcher } from './ThemeSwitcher';
+import { HEADER_BUTTON, HEADER_ICON } from './ui/header';
 import { Save as SaveIcon, Search as SearchIcon, Settings as GearIcon } from './icons';
 import { SnapshotMenuDropdown } from './SnapshotMenuDropdown';
 
@@ -202,7 +203,7 @@ export const TopToolbar: React.FC = () => {
       : timeframe;
 
   return (
-    <header className="h-[38px] bg-surface border-b border-line flex items-center justify-between px-2 shrink-0 z-30">
+    <header className="h-[38px] bg-surface border-b border-line rounded-b-md flex items-center justify-between px-2 shrink-0 z-30">
       {/* Left group */}
       <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
         {/* Symbol Search Trigger */}
@@ -655,91 +656,94 @@ export const TopToolbar: React.FC = () => {
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => useChartStore.getState().setQuickSearchOpen(true)}
-          title={`Quick search${shortcutHint('search.quick')}`}
-          aria-label="Quick search"
-          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
-        >
-          <SearchIcon className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => useChartStore.getState().setShortcutsOpen(true)}
-          title={`Keyboard shortcuts${shortcutHint('help.shortcuts')}`}
-          aria-label="Keyboard shortcuts"
-          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
-        >
-          <Info className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => useChartStore.getState().setLayoutsModal('layouts')}
-          title="Layouts and templates"
-          aria-label="Layouts and templates"
-          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
-        >
-          <SaveIcon className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => useChartStore.getState().setChartSettingsModalOpen(true)}
-          title="Settings"
-          aria-label="Settings"
-          className="p-1.5 rounded text-fg hover:bg-line hover:text-strong transition-colors cursor-pointer"
-        >
-          <GearIcon className="w-4 h-4" />
-        </button>
-        <ThemeSwitcher />
-        {/* Fullscreen Mode Button [ ⛶ ] */}
-        <button
-          type="button"
-          onClick={toggleChartFullscreen}
-          title={`${isChartFullscreen ? 'Exit fullscreen' : 'Fullscreen mode'}${shortcutHint('view.fullscreen')}`}
-          className={`p-1.5 rounded transition-colors cursor-pointer ${
-            isChartFullscreen
-              ? 'text-accent bg-accent/15'
-              : 'text-fg hover:bg-line hover:text-strong'
-          }`}
-        >
-          {isChartFullscreen ? (
-            <Minimize className="w-4 h-4" />
-          ) : (
-            <Maximize className="w-4 h-4" />
-          )}
-        </button>
-
-        {/* Chart Snapshot Button [ 📷 ] + CHART SNAPSHOT Dropdown */}
-        <div className="relative" ref={snapshotRef}>
+        {/* The icons sit side by side, each with a click area of its own */}
+        <div className="flex items-center">
           <button
             type="button"
-            onClick={() => setSnapshotMenuOpen((v) => !v)}
-            title="Take a snapshot"
-            className={`p-1.5 rounded transition-colors cursor-pointer ${
-              snapshotMenuOpen
+            onClick={() => useChartStore.getState().setQuickSearchOpen(true)}
+            title={`Quick search${shortcutHint('search.quick')}`}
+            aria-label="Quick search"
+            className={`${HEADER_BUTTON} text-fg hover:bg-line hover:text-strong`}
+          >
+            <SearchIcon size={HEADER_ICON} />
+          </button>
+          <button
+            type="button"
+            onClick={() => useChartStore.getState().setShortcutsOpen(true)}
+            title={`Keyboard shortcuts${shortcutHint('help.shortcuts')}`}
+            aria-label="Keyboard shortcuts"
+            className={`${HEADER_BUTTON} text-fg hover:bg-line hover:text-strong`}
+          >
+            <Info size={HEADER_ICON} />
+          </button>
+          <button
+            type="button"
+            onClick={() => useChartStore.getState().setLayoutsModal('layouts')}
+            title="Layouts and templates"
+            aria-label="Layouts and templates"
+            className={`${HEADER_BUTTON} text-fg hover:bg-line hover:text-strong`}
+          >
+            <SaveIcon size={HEADER_ICON} />
+          </button>
+          <button
+            type="button"
+            onClick={() => useChartStore.getState().setChartSettingsModalOpen(true)}
+            title="Settings"
+            aria-label="Settings"
+            className={`${HEADER_BUTTON} text-fg hover:bg-line hover:text-strong`}
+          >
+            <GearIcon size={HEADER_ICON} />
+          </button>
+          <ThemeSwitcher />
+          {/* Fullscreen Mode Button [ ⛶ ] */}
+          <button
+            type="button"
+            onClick={toggleChartFullscreen}
+            title={`${isChartFullscreen ? 'Exit fullscreen' : 'Fullscreen mode'}${shortcutHint('view.fullscreen')}`}
+            className={`${HEADER_BUTTON} ${
+              isChartFullscreen
                 ? 'text-accent bg-accent/15'
                 : 'text-fg hover:bg-line hover:text-strong'
             }`}
           >
-            <Camera className="w-4 h-4" />
+            {isChartFullscreen ? (
+              <Minimize size={HEADER_ICON} />
+            ) : (
+              <Maximize size={HEADER_ICON} />
+            )}
           </button>
-          {snapshotMenuOpen && (
-            <SnapshotMenuDropdown onClose={() => setSnapshotMenuOpen(false)} />
-          )}
-        </div>
 
-        <button
-          onClick={toggleWatchlist}
-          title={watchlistVisible ? 'Hide Right Panel' : 'Show Right Panel'}
-          className={`p-1.5 rounded transition-colors ${
-            watchlistVisible
-              ? 'text-accent bg-accent/15'
-              : 'text-muted hover:bg-line hover:text-fg'
-          }`}
-        >
-          <PanelRight className="w-4 h-4" />
-        </button>
+          {/* Chart Snapshot Button [ 📷 ] + CHART SNAPSHOT Dropdown */}
+          <div className="relative" ref={snapshotRef}>
+            <button
+              type="button"
+              onClick={() => setSnapshotMenuOpen((v) => !v)}
+              title="Take a snapshot"
+              className={`${HEADER_BUTTON} ${
+                snapshotMenuOpen
+                  ? 'text-accent bg-accent/15'
+                  : 'text-fg hover:bg-line hover:text-strong'
+              }`}
+            >
+              <Camera size={HEADER_ICON} />
+            </button>
+            {snapshotMenuOpen && (
+              <SnapshotMenuDropdown onClose={() => setSnapshotMenuOpen(false)} />
+            )}
+          </div>
+
+          <button
+            onClick={toggleWatchlist}
+            title={watchlistVisible ? 'Hide Right Panel' : 'Show Right Panel'}
+            className={`${HEADER_BUTTON} ${
+              watchlistVisible
+                ? 'text-accent bg-accent/15'
+                : 'text-muted hover:bg-line hover:text-fg'
+            }`}
+          >
+            <PanelRight size={HEADER_ICON} />
+          </button>
+        </div>
       </div>
     </header>
   );

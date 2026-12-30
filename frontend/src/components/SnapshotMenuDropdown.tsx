@@ -21,7 +21,7 @@ export const SnapshotMenuDropdown: React.FC<SnapshotMenuDropdownProps> = ({ onCl
   return (
     <div
       data-no-marquee="true"
-      className="absolute right-0 top-[34px] w-[258px] bg-surface border border-line-strong rounded-lg shadow-2xl py-2 z-[70] text-[12.5px] text-fg"
+      className="absolute right-0 top-[38px] w-[258px] bg-surface border border-line-strong rounded-lg shadow-2xl py-2 z-[70] text-[12.5px] text-fg"
     >
       <div className="px-3.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
         CHART SNAPSHOT
