@@ -27,6 +27,7 @@ import { CUSTOM_SERIES, REBUILT_TYPES, klineTypeFor, liveHeikinAshi, toDisplayCa
 import { COMPARE_INDICATORS, SERIES_INDICATOR, registerSeriesIndicators, seriesStyle } from '../utils/chartSeries';
 import { COMPARE_COLORS } from '../utils/compare';
 import { indexedLabel, indexedText, zoomRange } from '../utils/priceScale';
+import { MEASURE_TOOL, dismissMeasure, hasMeasure } from '../utils/measure';
 
 registerSeriesIndicators();
 
@@ -125,7 +126,7 @@ function formatCountdown(secondsLeft: number): string {
 
 function isSystemOverlay(id: string, name: string): boolean {
   return (
-    name === 'rulerMeasure' ||
+    name === MEASURE_TOOL ||
     name === 'tradePositionLine' ||
     name === 'priceAlertLine' ||
     name === 'bidAskLine' ||
@@ -273,6 +274,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
   >(new Map());
   const scissorHoverRef = useRef<{ x: number; dataIndex: number } | null>(null);
   const inProgressOverlayIdRef = useRef<string | null>(null);
+  /** The measure once it is done. It is not a saved drawing, so this id is the only way back to it. */
+  const measureRef = useRef<string | null>(null);
   const syncYAxisRef = useRef<() => void>(() => {});
   /** What the chart's own handlers need to know about the price scale (they outlive a render) */
   const scaleRef = useRef({ indexed: false, lock: false, log: false });
@@ -714,6 +717,12 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         const state = useChartStore.getState();
         const ov: any = event.overlay;
 
+        // A finished measure stays on the chart until Esc, Delete or a click elsewhere takes it off (Issue #59)
+        if (ov && ov.name === MEASURE_TOOL) {
+          dismissMeasure(chartRef.current, measureRef);
+          measureRef.current = String(ov.id);
+        }
+
         // Deduplicate trailing double-click vertex on unlimited Path tool (Issue #12)
         if (ov && ov.name === 'pathTool' && Array.isArray(ov.points) && ov.points.length >= 2) {
           const deduped: any[] = [];
@@ -1027,6 +1036,12 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         return false;
       },
       onDeselected: (event: OverlayEvent) => {
+        // A click anywhere else on the chart ends the measure (Issue #59)
+        const measured: any = event?.overlay;
+        if (measured && measured.name === MEASURE_TOOL) {
+          if (String(measured.id) === measureRef.current) dismissMeasure(chartRef.current, measureRef);
+          return false;
+        }
         if (marqueeRef.current || marqueeJustFinishedRef.current) return false;
         useChartStore.getState().setSelectedOverlay(null);
         const ov: any = event?.overlay;
@@ -1535,8 +1550,10 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         });
       },
       clearAllOverlays: () => {
+        // The measure is not a saved drawing, so neither the list below nor the lock covers it (Issue #59)
+        dismissMeasure(chart, measureRef);
         const state = useChartStore.getState();
-        if (state.drawingsLocked) {
+        if (state.drawingsLocked && state.drawingsList.length > 0) {
           state.showToast('info', 'All drawings are globally locked — unlock them first to clear');
           return;
         }
@@ -2287,6 +2304,8 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
     // During active Bar Replay, timeframe switches are handled lookahead-free by reloadReplayForTimeframe
     if (useChartStore.getState().replay.isActive) return;
     let cancelled = false;
+    // A new symbol or interval is a new view: the measure of the old one goes (Issue #59)
+    dismissMeasure(chart, measureRef);
 
     setLoadingCandles(true);
     setLoadError(null);
@@ -3022,6 +3041,11 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
           st.bridge.deleteSelectedOverlay?.();
           return;
         }
+        // No drawing is selected: the measure on the chart goes (Issue #59)
+        if (dismissMeasure(chartRef.current, measureRef)) {
+          e.preventDefault();
+          return;
+        }
       }
       if (e.key === 'Escape') {
         if (marqueeRef.current) {
@@ -3059,6 +3083,9 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
         }
         if (useChartStore.getState().activeTool || inProgressOverlayIdRef.current) {
           finalizeOrCancelInProgressPath();
+        } else if (!isInputFocused && !document.querySelector('dialog[open]')) {
+          // Nothing else wanted the key: the measure goes (Issue #59)
+          dismissMeasure(chartRef.current, measureRef);
         }
       }
       if (e.key === 'Enter' && !isInputFocused) {
@@ -3580,6 +3607,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({ paneId = 'pane-1
       timestamp: clickedTs,
       dataIndex: clickedIdx,
       targetOverlayId,
+      measure: hasMeasure(chart, measureRef),
     });
   };
 

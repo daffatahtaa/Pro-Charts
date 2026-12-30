@@ -49,6 +49,8 @@ export interface ContextMenuState {
   timestamp: number | null;
   dataIndex: number | null;
   targetOverlayId?: string | null;
+  /** A finished measure is on the chart. It is not a saved drawing, but "Remove drawings" takes it off too. */
+  measure?: boolean;
 }
 
 export type { CopiedClipboardState };
@@ -221,7 +223,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
     onClose();
   };
 
-  const drawingsCount = drawingsList.length;
+  const drawingsCount = drawingsList.length + (menu.measure ? 1 : 0);
 
   // Context-Aware Drawing Right-Click Menu (Issues #14, #8, #9)
   const targetDrawing = menu.targetOverlayId

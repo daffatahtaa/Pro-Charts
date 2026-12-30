@@ -545,7 +545,11 @@ export const LeftDrawingBar: React.FC = () => {
         onClick={async () => {
           const st = useChartStore.getState();
           const count = st.drawingsList.length;
-          if (count === 0) return;
+          if (count === 0) {
+            // Nothing saved to confirm, but a measure on the chart still goes
+            bridge.clearAllOverlays?.();
+            return;
+          }
           const ok = await st.askConfirm({
             title: 'Remove all drawings',
             message: `Remove ${count} drawing${count === 1 ? '' : 's'} from ${st.symbol}?`,
