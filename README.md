@@ -20,7 +20,7 @@
 [![TypeScript 5](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Python-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![MetaTrader 5](https://img.shields.io/badge/MetaTrader_5-Live_IPC-2962FF?style=flat-square)](https://www.metatrader5.com/)
-[![Pine Script v6](https://img.shields.io/badge/Pine_Script-v4%20%7C%20v5%20%7C%20v6-089981?style=flat-square)](https://www.tradingview.com/pine-script-docs/)
+[![Pine Script v1–v6](https://img.shields.io/badge/Pine_Script-v1%E2%80%93v6-089981?style=flat-square)](https://www.tradingview.com/pine-script-docs/)
 [![DuckDB](https://img.shields.io/badge/DuckDB-Local_Cache-FFF000?style=flat-square&logo=duckdb&logoColor=black)](https://duckdb.org/)
 
 **Pro-Charts** is a free, self-hosted, open-source **TradingView alternative** built for Forex, Gold (`XAUUSD`), Crypto, and Indices traders. Stream zero-latency **MetaTrader 5 (MT5)** live WebSocket candles, manage single or **bulk orders (SL/TP & close)** directly from the chart, run custom **Pine Script v4 / v5 / v6** indicators (including `request.security`, `method`, `enum`, `map`, `matrix`), overlay **pair-correlated economic news**, draw with **unlimited drawings** (no 30-drawing account cap), and backtest with lookahead-free **Multi-Timeframe Bar Replay** — with zero monthly subscriptions or paywalls.
@@ -220,6 +220,10 @@ See the full release history in [`CHANGELOG.md`](./CHANGELOG.md).
 
 ### 🔥 Last 5 Major Releases
 
+- **`v3.0.0` — Pine Script Engine for v1–v6, New Interface & Local API Security**
+  - New Pine Script engine with its own parser and interpreter for v1 to v6 (nothing runs as JavaScript) in a Web Worker: `request.security`, strategies with a Strategy Tester, drawing objects, script alerts, a CodeMirror editor, and a legend that says why a script draws nothing.
+  - New interface: Dark, Light and Navy themes, an own icon set, a watchlist grouped by asset class without broker names, 18 chart types, up to 16 synced chart panes, quick search (`Ctrl/Cmd + K`), named layouts and templates, and alerts on lines and channels with an alert history.
+  - The backend only answers on this computer, prices are never made up, other Expert Advisors are left alone, and saved account passwords move to the operating system's credential store.
 - **`v2.6.0` — Bulk Order Management, Full Pine v6 Compatibility, Pair-Correlated News & Multi-Chart Drawing Suite**
   - Expanded Pine Script v6 engine (`method`, `enum`, `map`, `matrix`, MTF `request.security`, dynamic `ta.*`, diagnostics) with Vitest coverage.
   - Added pair-correlated bottom chart economic news overlay (`ChartNewsOverlay` + `news_service.py`) with impact filters and Bar Replay lookahead masking.
@@ -234,10 +238,6 @@ See the full release history in [`CHANGELOG.md`](./CHANGELOG.md).
 - **`v2.3.0` — TradingView Bar Replay Pro (Deep History, Intra-Bar & Lookahead-Free MTF)**
   - Backend `/api/mt5/candles/window` & `/api/mt5/candles/earliest` endpoints for arbitrary historical date jumps.
   - Universal `replayTimeMs` clock, intra-bar sub-candle aggregation (`1h → 15m/5m/1m`), auto-extending forward buffer, lookahead-free MTF switching, split-screen secondary pane sync, and `SELECT STARTING POINT` toolbar & `Date...` modal.
-- **`v2.2.0` — `Ctrl + Drag` Multi-Select Marquee, Drawing Grouping & Boxless Labels**
-  - `Ctrl + Drag` blue translucent marquee selection with persistent anchor handles, `Ctrl + G` / `Ctrl + Shift + G` grouping, Object Tree group folders, and batch actions.
-  - Boxless TradingView drawing typography with centered line-splitting on horizontal lines and 1px hairline rendering.
-
 ### 🛠️ Latest 3 Minor Revisions
 
 - **`v2.5.3` — Pine v6 `xloc.bar_time` Canvas Projection & Auto Chart-TF Detection** — Binary-search timestamp interpolation for `box.new` / `label.new` (`xloc.bar_time`) and automatic chart timeframe detection (`detectedChartSec`) for `timeframe.in_seconds()`.

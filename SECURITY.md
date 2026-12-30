@@ -13,8 +13,8 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `2.6.x` | Yes |
-| `< 2.6.0` | No — please update to the latest `main` branch |
+| `3.0.x` | Yes |
+| `< 3.0.0` | No — please update to the latest `main` branch |
 
 ## Reporting a Vulnerability
 
