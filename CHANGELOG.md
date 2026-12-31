@@ -6,9 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [Unreleased] — Data Integrity & Local API Security (#44)
+## [3.0.0] — Pine Script Engine for v1–v6, New Interface & Local API Security
 
-**Upgrade note:** install the new requirement with `pip install -r backend/requirements.txt` (`start-dev.bat` does this for an existing environment).
+**Upgrade notes:**
+- `start-dev.bat` installs the backend and frontend packages added since an existing copy was set up. Without the launcher, run `pip install -r backend/requirements.txt` and `npm install` in `frontend`.
+- The backend only answers on this computer (`127.0.0.1`): opening the app from another device on the network no longer works.
+- The one-click SELL and BUY buttons start switched off (Chart settings > Trading).
+- Pine scripts run on a new engine that follows the Pine reference, so some results differ from earlier builds (see the entries marked #53).
 
 ### Changed
 - **No invented prices:** with MetaTrader 5 unavailable, or for a symbol the broker does not have, the app shows "—" instead of generated prices. The simulation runs only in `sim` mode (`PROCHARTS_PROVIDER=auto|mt5|sim`), is labelled "Simulated" and is never cached.
@@ -81,8 +85,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Report file names are built from a sanitised session id.
 - Drawings placed in the empty space after the last candle (or before the first loaded candle) keep their time position after switching timeframe, loading more history, using replay or jumping to a date, and clicking one without dragging no longer saves it again (#47).
 - **Follow-ups from #44 (#46, part 1):** drawings and alerts saved under one name of an instrument (`XAUUSD`) show under its other names (`GOLD`, `XAUUSDm`), matched by alias group, and saving moves them to the name in use. A symbol just added to Market Watch (bid 0) shows "—" until its first quote. `GOLD365`, `SILVER365`, `WTI365`, `NAT.GAS365`, `NDX365` and `*.SynthX` get the asset class of the instrument they are named after instead of Other. A page opened before the backend was ready retries the state sync in the background and reloads when the backend's values replaced its own.
-
----
 - **Alerts for every symbol (#46, part 2b):** price alerts are checked for all symbols, not only the one on the chart, and an alert on a line is checked against the line's price at the time.
 - **Undo and redo (#46, part 2b):** Ctrl/Cmd+Z and Ctrl/Cmd+Y run once per key press (they ran twice) and wait while a dialog is open.
 - **Chart names in multi-chart layouts (#46, part 2b):** a pane opened on its own symbol showed the first symbol's name (a EURUSD pane was titled "Gold / U.S. Dollar"); each pane now shows its own. In percent scale the Ask and Bid labels are no longer cut off, and the shortcuts dialog keeps keys such as Alt+1…9 on one line.
@@ -104,6 +106,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A Pine script waiting for bars that never come shows why (#53, part 3 re-review):** while a `request.security()` lacked the bars of another symbol, a failure of the script was held back, and when the bars never came the error was never shown. The bars are waited for at most 15 seconds, and a run that stopped for want of bars that did not come is made once more without them: it gives na where it needed them, and when it fails, the error is shown in the legend.
 - **Header menus cut off (#46):** the layout picker and the snapshot menu opened below the header, where the box around the header hid them (since the interface shell of part 1): the button turned active and nothing showed. The box no longer clips, and the toolbar keeps its rounded bottom corners.
 - **The ruler can be removed again (#59):** a finished measurement (the ruler in the drawing bar, or Shift + click) stayed on the chart for good. It is not a saved drawing, so Esc, Delete, the trash button, the right-click menu and the object tree all passed it by, and only a new symbol or a page reload took it off. It now goes with Esc, Delete or Backspace, a click anywhere else on the chart, the trash button (it asks nothing when the measurement is all there is, also with the drawings locked), "Remove drawings" in the right-click menu (which counts it), and a change of symbol or interval. A new measurement replaces the old one. As in TradingView it stays a transient measurement: it is not saved and not listed in the object tree.
+- **The launcher installs new frontend packages:** `start-dev.bat` ran `npm install` only when `frontend/node_modules` was missing, so a copy set up before this release lacked the packages of the new Pine editor. It now installs them when they are missing, as it already did for the backend.
+
+---
 
 ## [2.6.0] — Bulk Order Management, Pine v6 Full Compatibility, Pair-Correlated News & Multi-Chart Drawing Suite
 

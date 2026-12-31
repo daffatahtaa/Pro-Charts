@@ -35,6 +35,14 @@ if not exist "%ROOT%\frontend\node_modules" (
   popd
 )
 
+:: An existing install needs packages added since it was created (checks the newest one)
+if not exist "%ROOT%\frontend\node_modules\@codemirror\view" (
+  echo [setup] Installing new frontend packages...
+  pushd "%ROOT%\frontend"
+  call npm install || (popd & goto :fail)
+  popd
+)
+
 :: 1. Start Backend (FastAPI + Uvicorn on Port 8000)
 echo [1/2] Starting Backend API on http://localhost:8000 ...
 start "MT5 Backend API (Port 8000)" cmd /k "cd /d "%ROOT%\backend" && ".\.venv\Scripts\uvicorn.exe" main:app --host 127.0.0.1 --port 8000 --reload"
