@@ -29,7 +29,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'tool.rect', label: 'Rectangle', group: 'Drawing', code: 'KeyR', alt: true, shift: true },
   { id: 'edit.copy', label: 'Copy the selected drawing', group: 'Drawing', code: 'KeyC', ctrl: true },
   { id: 'edit.paste', label: 'Paste the drawing (into any pane)', group: 'Drawing', code: 'KeyV', ctrl: true },
-  { id: 'edit.delete', label: 'Delete the selected drawing', group: 'Drawing', code: 'Delete' },
+  { id: 'edit.delete', label: 'Delete the selected drawing, or the measure', group: 'Drawing', code: 'Delete' },
   {
     id: 'edit.undo',
     label: 'Undo',
@@ -45,7 +45,7 @@ export const SHORTCUTS: Shortcut[] = [
     ctrl: true,
     also: [{ code: 'KeyZ', ctrl: true, shift: true }],
   },
-  { id: 'tool.cancel', label: 'Cancel the tool, close a menu', group: 'Drawing', code: 'Escape' },
+  { id: 'tool.cancel', label: 'Cancel the tool, close a menu, clear the measure', group: 'Drawing', code: 'Escape' },
 
   { id: 'scale.invert', label: 'Invert the price scale', group: 'Chart', code: 'KeyI', alt: true },
   { id: 'scale.log', label: 'Logarithmic price scale', group: 'Chart', code: 'KeyL', alt: true },
