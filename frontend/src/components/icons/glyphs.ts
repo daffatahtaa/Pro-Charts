@@ -94,6 +94,7 @@ export const GLYPHS = {
   Sliders: { s: 'M8 5v18M14 5v18M20 5v18M5.5 10h5M11.5 18h5M17.5 8h5' },
   SlidersHorizontal: { s: 'M5 9h3M12 9h11M5 14h11M20 14h3M5 19h3M12 19h11' + circle(10, 9, 2) + circle(18, 14, 2) + circle(10, 19, 2) },
   Pencil: { s: pencil },
+  MoreHorizontal: { k: dots([7, 14], [14, 14], [21, 14]) },
   Edit3: { s: pencil + 'M5.5 24.5h17' },
   GripVertical: { k: dots([11, 8], [17, 8], [11, 14], [17, 14], [11, 20], [17, 20]) },
   GripHorizontal: { k: dots([8, 11], [8, 17], [14, 11], [14, 17], [20, 11], [20, 17]) },

@@ -21,7 +21,7 @@ export const {
   AlertCircle, Info, CheckCircle2, Lock, Unlock, Layers, Newspaper, BookOpen, Copy, Folder,
   FolderPlus, FolderMinus, ExternalLink, TrendingUp, Star, Volume2, VolumeX, Camera, Minimize,
   Maximize, UserCheck, Sparkles, Loader2, Crosshair, Download, BookmarkPlus, Zap, Sliders,
-  SlidersHorizontal, Pencil, Edit3, GripVertical, GripHorizontal, Ruler, Code2, Play, Pause,
+  SlidersHorizontal, Pencil, MoreHorizontal, Edit3, GripVertical, GripHorizontal, Ruler, Code2, Play, Pause,
   StepForward, StepBack, Rewind, Flag, List, Database, KeyRound, Server, Shield, ShieldCheck,
   Laptop, Trophy, History, Scissors, Pin, Tag, Palette, Square, ArrowUpRight, ArrowDownRight,
   MoveUpRight, Type, SeparatorVertical, GitCommitHorizontal, ArrowUpDown, Magnet, PenTool,

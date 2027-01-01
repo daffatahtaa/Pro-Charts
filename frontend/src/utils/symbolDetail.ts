@@ -73,3 +73,37 @@ export function eventTime(ms: number, now: number = Date.now()): string {
     ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
+
+export const DETAIL_MIN = 120;
+export const DETAIL_MAX = 900;
+export const DETAIL_DEFAULT = 360;
+
+/** Height asked for the details under the watchlist; the layout also keeps room for the list. */
+export const clampDetailHeight = (height: number): number =>
+  Number.isFinite(height) ? Math.round(Math.min(DETAIL_MAX, Math.max(DETAIL_MIN, height))) : DETAIL_DEFAULT;
+
+/** Opacity of a performance tile's colour: stronger for a bigger move, up to 15 percent. */
+export const tileAlpha = (pct: number): number => 0.08 + (Math.min(Math.abs(pct), 15) / 15) * 0.3;
+
+const two = (n: number) => String(n).padStart(2, '0');
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * When the last quote was made. MetaTrader stamps quotes with its server's wall clock, in an
+ * unknown time zone, so that is shown as it is; other feeds use real time, shown in local time.
+ * A quote more than a day old carries its date.
+ */
+export function quoteTime(ms: number, serverClock: boolean, now: number = Date.now()): string {
+  const d = new Date(ms);
+  const old = Math.abs(now - ms) > DAY;
+  if (serverClock) {
+    const clock = `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+    const date = old ? `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}, ` : '';
+    return `${date}${clock} server time`;
+  }
+  const offset = -d.getTimezoneOffset();
+  const minutes = Math.abs(offset) % 60;
+  const zone = `GMT${offset >= 0 ? '+' : '-'}${Math.floor(Math.abs(offset) / 60)}${minutes ? `:${two(minutes)}` : ''}`;
+  const date = old ? `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}, ` : '';
+  return `${date}${two(d.getHours())}:${two(d.getMinutes())} ${zone}`;
+}

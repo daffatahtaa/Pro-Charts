@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../types/chart';
-import { eventTime, nearest, performance, placeIn, rangeSince } from '../symbolDetail';
+import {
+  DETAIL_DEFAULT,
+  DETAIL_MAX,
+  DETAIL_MIN,
+  clampDetailHeight,
+  eventTime,
+  nearest,
+  performance,
+  placeIn,
+  quoteTime,
+  rangeSince,
+  tileAlpha,
+} from '../symbolDetail';
 
 const day = (y: number, m: number, d: number) => new Date(y, m - 1, d).getTime();
 const candle = (timestamp: number, close: number, low = close, high = close): Candle => ({
@@ -74,5 +86,27 @@ describe('symbol detail helpers', () => {
     const noon = new Date(2026, 11, 18, 12, 30).getTime();
     expect(eventTime(noon, new Date(2026, 11, 18, 20).getTime())).toBe('12:30');
     expect(eventTime(noon, new Date(2026, 11, 19, 8).getTime())).toBe('18 Dec');
+  });
+
+  it('keeps the details height within its limits', () => {
+    expect(clampDetailHeight(10)).toBe(DETAIL_MIN);
+    expect(clampDetailHeight(5000)).toBe(DETAIL_MAX);
+    expect(clampDetailHeight(NaN)).toBe(DETAIL_DEFAULT);
+  });
+
+  it('colours a bigger move more strongly, up to a limit', () => {
+    expect(tileAlpha(-1)).toBeLessThan(tileAlpha(10));
+    expect(tileAlpha(40)).toBe(tileAlpha(15));
+  });
+
+  it("shows a MetaTrader quote on the server's clock, with the date when it is old", () => {
+    const at = Date.UTC(2026, 11, 31, 4, 59);
+    expect(quoteTime(at, true, at + 3_600_000)).toBe('04:59 server time');
+    expect(quoteTime(at, true, at + 3 * 86_400_000)).toBe('31 Dec, 04:59 server time');
+  });
+
+  it('shows other quotes in local time with the zone', () => {
+    const at = new Date(2026, 11, 31, 4, 59).getTime();
+    expect(quoteTime(at, false, at)).toMatch(/^04:59 GMT[+-]\d{1,2}(:\d\d)?$/);
   });
 });

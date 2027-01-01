@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Symbol details (#62, part 1):** the panel under the watchlist has a new header with a badge, a note per symbol and an actions menu, then the price with its currency, time of the last quote and bid/ask, a day's range that expands to the 52-week range, and performance as a coloured 3×2 grid. The split between the watchlist and the details can be dragged, and is remembered.
+
 ## [3.0.0] — Pine Script Engine for v1–v6, New Interface & Local API Security
 
 **Upgrade notes:**
